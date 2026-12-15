@@ -1,6 +1,6 @@
-// Service Worker: macht die App offline nutzbar.
-// Bei jeder neuen Version VERSION erhöhen, dann holen sich alle Geräte die neuen Dateien.
-const VERSION = 'rhythmus-v4';
+﻿// Service Worker: macht die App offline nutzbar.
+// Bei jeder neuen Version VERSION erhÃ¶hen, dann holen sich alle GerÃ¤te die neuen Dateien.
+const VERSION = 'rhythmus-v5';
 const SHARE_CACHE = 'rhythmus-share';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './config.js', './css/app.css',
@@ -24,7 +24,7 @@ self.addEventListener('activate', (e) => {
 // Google-Anfragen gehen immer direkt ans Netz.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  // Screenshot über "Teilen" (Android): Bild zwischenspeichern, App mit ?share=1 öffnen
+  // Screenshot Ã¼ber "Teilen" (Android): Bild zwischenspeichern, App mit ?share=1 Ã¶ffnen
   if (e.request.method === 'POST' && url.origin === location.origin && url.pathname.endsWith('/share-target')) {
     e.respondWith((async () => {
       try {
@@ -34,7 +34,7 @@ self.addEventListener('fetch', (e) => {
           const c = await caches.open(SHARE_CACHE);
           await c.put('shared-image', new Response(file, { headers: { 'Content-Type': file.type } }));
         }
-      } catch (err) { /* Ohne Bild trotzdem die App öffnen */ }
+      } catch (err) { /* Ohne Bild trotzdem die App Ã¶ffnen */ }
       return Response.redirect(new URL('./?share=1#/woche', self.registration.scope).href, 303);
     })());
     return;

@@ -85,7 +85,9 @@ async function api(url, opts = {}) {
   }
   if (!res.ok) {
     const txt = await res.text().catch(() => '');
-    const err = new Error(`Google meldet Fehler ${res.status}`);
+    const err = new Error(res.status === 403 && /rate|limit|quota/i.test(txt)
+      ? 'Google bremst gerade (zu viele Einträge auf einmal). Es geht gleich automatisch weiter.'
+      : `Google meldet Fehler ${res.status}`);
     err.status = res.status; err.body = txt;
     throw err;
   }
@@ -244,20 +246,25 @@ function planEvents(plan) {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-/** bei Google-Ratenbegrenzung kurz warten und erneut versuchen */
-async function retry(fn, tries = 4) {
+/** Bremst Google (zu viele Anfragen), etwas warten und erneut versuchen */
+function isRateLimit(e) {
+  return e.status === 429 || e.status >= 500 || (e.status === 403 && /rate|limit|quota/i.test(e.body || ''));
+}
+
+async function retry(fn, tries = 6) {
   for (let i = 0; ; i++) {
     try { return await fn(); }
     catch (e) {
-      if (i >= tries - 1 || !(e.status === 403 || e.status === 429 || e.status >= 500)) throw e;
-      await sleep(600 * 2 ** i + Math.random() * 300);
+      if (i >= tries - 1 || !isRateLimit(e)) throw e;
+      await sleep(1000 * 2 ** i + Math.random() * 500); // 1, 2, 4, 8, 16 s
     }
   }
 }
 
 async function pool(items, n, fn) {
   let i = 0;
-  const run = async () => { while (i < items.length) { const k = i++; await retry(() => fn(items[k], k)); } };
+  // kleine Pause zwischen Schreibzugriffen schont Googles Kontingent
+  const run = async () => { while (i < items.length) { const k = i++; await retry(() => fn(items[k], k)); await sleep(120); } };
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
 }
 
@@ -305,15 +312,15 @@ export async function exportWeek(plan, onProgress = () => {}) {
   let done = 0;
   const tick = () => onProgress(++done, total);
   const json = { 'Content-Type': 'application/json' };
-  await pool(toDelete, 4, async (e) => {
+  await pool(toDelete, 2, async (e) => {
     await api(`${base}/${e.id}`, { method: 'DELETE' }).catch((err) => { if (err.status !== 410 && err.status !== 404) throw err; });
     tick();
   });
-  await pool(toUpdate, 4, async ({ id, ev }) => {
+  await pool(toUpdate, 2, async ({ id, ev }) => {
     await api(`${base}/${id}`, { method: 'PUT', headers: json, body: JSON.stringify(ev) });
     tick();
   });
-  await pool(toInsert, 4, async (ev) => {
+  await pool(toInsert, 2, async (ev) => {
     await api(base, { method: 'POST', headers: json, body: JSON.stringify(ev) });
     tick();
   });
@@ -366,12 +373,15 @@ export function scheduleCalendarSync(currentWeek, onDone = () => {}, delay = 400
     try {
       for (const ws of weeks) {
         const plan = getState().plans[ws];
-        if (plan) await exportWeek(plan);
+        if (plan) { await exportWeek(plan); onDone([ws]); }
       }
       setStatus({ state: 'ok', last: Date.now(), message: '' });
-      onDone(weeks);
     } catch (e) {
-      if (e.message !== 'needsLogin') setStatus({ state: 'error', message: `Kalender: ${e.message}` });
+      if (e.message !== 'needsLogin') {
+        setStatus({ state: 'error', message: `Kalender: ${e.message}` });
+        // Was schon übertragen ist, bleibt; der Rest folgt in einer Minute
+        if (isRateLimit(e) || e.status === 403) setTimeout(() => scheduleCalendarSync(currentWeek, onDone, 0), 60_000);
+      }
     } finally {
       calRunning = false;
       if (calAgain) { calAgain = false; scheduleCalendarSync(currentWeek, onDone, 1000); }
