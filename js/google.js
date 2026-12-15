@@ -1,5 +1,5 @@
 // Google-Anbindung: Anmeldung (Google Identity Services), Sync über einen versteckten
-// App-Ordner in Google Drive und Export in einen eigenen Google-Kalender "Rhythmus".
+// App-Ordner in Google Drive und Export in einen eigenen Google-Kalender "Rhythmika".
 
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES } from '../config.js';
 import { getState, absorb, snapshot, setSettings, DEFAULT_SETTINGS } from './store.js';
@@ -236,14 +236,37 @@ const CAL = 'https://www.googleapis.com/calendar/v3';
 async function ensureCalendar() {
   const id = getState().settings.calendarId;
   if (id) {
-    try { await api(`${CAL}/calendars/${encodeURIComponent(id)}`); return id; }
+    try {
+      const c = await api(`${CAL}/calendars/${encodeURIComponent(id)}`);
+      if (c.summary === 'Rhythmus') { // App heißt jetzt Rhythmika
+        await api(`${CAL}/calendars/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ summary: 'Rhythmika', description: 'Wochenplan aus der Rhythmika-App. Wird bei jedem Übernehmen neu geschrieben.' }) }).catch(() => {});
+      }
+      return id;
+    }
     catch (e) { if (e.message === 'needsLogin') throw e; /* gelöscht? neu anlegen */ }
   }
+  // Gibt es schon einen App-Kalender (z. B. vom anderen Gerät angelegt)? Dann den nehmen –
+  // sonst entstehen zwei Kalender mit doppelten Einträgen. Bei mehreren: den zuletzt benutzten.
+  try {
+    const list = await api(`${CAL}/users/me/calendarList?minAccessRole=owner&maxResults=250`);
+    const mine = (list.items || []).filter((c) => /^(Rhythmus|Rhythmika)$/.test(c.summary || '') && /Rhythm/.test(c.description || ''));
+    if (mine.length) {
+      let best = mine[0];
+      if (mine.length > 1) {
+        const stamps = await Promise.all(mine.map((c) => api(`${CAL}/calendars/${encodeURIComponent(c.id)}/events?maxResults=1&orderBy=updated`)
+          .then((r) => Date.parse(r.updated || 0) || 0).catch(() => 0)));
+        best = mine[stamps.indexOf(Math.max(...stamps))];
+      }
+      setSettings({ calendarId: best.id });
+      return best.id;
+    }
+  } catch (e) { if (e.message === 'needsLogin') throw e; }
   const cal = await api(`${CAL}/calendars`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      summary: 'Rhythmus',
-      description: 'Wochenplan aus der Rhythmus-App. Wird bei jedem Übernehmen neu geschrieben.',
+      summary: 'Rhythmika',
+      description: 'Wochenplan aus der Rhythmika-App. Wird bei jedem Übernehmen neu geschrieben.',
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
   });
@@ -271,7 +294,7 @@ function blockToEvent(b, ws) {
     : { useDefault: false, overrides: [] };
   const ev = {
     summary: `${b.emoji ? b.emoji + ' ' : ''}${b.title}${b.mini ? ' (Mini)' : ''}`,
-    description: [b.sub, kindLabel[b.kind] ? `Rhythmus · ${kindLabel[b.kind]}` : 'Rhythmus'].filter(Boolean).join('\n'),
+    description: [b.sub, kindLabel[b.kind] ? `Rhythmika · ${kindLabel[b.kind]}` : 'Rhythmika'].filter(Boolean).join('\n'),
     start: { dateTime: toRfc3339(b.date, b.start) },
     end: { dateTime: toRfc3339(b.date, b.end) },
     reminders,
@@ -336,7 +359,7 @@ async function pool(items, n, fn) {
 }
 
 /**
- * Gleicht den Kalender "Rhythmus" mit dem Wochenplan ab: Neues wird eingetragen,
+ * Gleicht den Kalender "Rhythmika" mit dem Wochenplan ab: Neues wird eingetragen,
  * Geändertes aktualisiert, Entferntes gelöscht. Unveränderte Termine bleiben unberührt.
  */
 export async function exportWeek(plan, onProgress = () => {}) {

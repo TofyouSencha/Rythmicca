@@ -1,4 +1,4 @@
-# Rhythmus
+# Rhythmika
 
 Wochen- und Tagesplaner für Schichtdienst, mit Habit-Tracker und sanftem Rückblick.
 

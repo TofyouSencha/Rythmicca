@@ -182,7 +182,7 @@ function cleanupSeeds(s) {
       removed++;
     }
   }
-  if (removed) console.info(`Rhythmus: ${removed} doppelte Beispiel-Gewohnheiten entfernt`);
+  if (removed) console.info(`Rhythmika: ${removed} doppelte Beispiel-Gewohnheiten entfernt`);
   return removed;
 }
 

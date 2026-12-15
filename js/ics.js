@@ -13,7 +13,7 @@ function escTxt(s) { return String(s || '').replace(/[\\;,]/g, (c) => '\\' + c).
 export function planToIcs(plan) {
   const ex = getState().settings.export;
   const now = stamp(new Date().toISOString().slice(0, 10), 0);
-  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rhythmus//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Rhythmus'];
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rhythmika//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Rhythmika'];
   for (const b of plan.blocks) {
     let blk = b;
     if (b.kind === 'sleep') {
@@ -26,7 +26,7 @@ export function planToIcs(plan) {
       `DTSTART:${stamp(blk.date, blk.start)}`,
       `DTEND:${stamp(blk.date, blk.end)}`,
       `SUMMARY:${escTxt(`${blk.emoji ? blk.emoji + ' ' : ''}${blk.title}`)}`,
-      blk.sub ? `DESCRIPTION:${escTxt(blk.sub)}` : 'DESCRIPTION:Rhythmus');
+      blk.sub ? `DESCRIPTION:${escTxt(blk.sub)}` : 'DESCRIPTION:Rhythmika');
     if (blk.kind === 'routine' || blk.kind === 'task' || blk.kind === 'winddown') {
       lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escTxt(blk.title)}`,
         `TRIGGER:-PT${blk.kind === 'winddown' ? 0 : 10}M`, 'END:VALARM');

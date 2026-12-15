@@ -1,6 +1,6 @@
-# Rhythmus – Einrichtung
+# Rhythmika – Einrichtung
 
-Rhythmus ist eine Web-App (PWA). Sie läuft im Browser und lässt sich auf Android und am PC
+Rhythmika ist eine Web-App (PWA). Sie läuft im Browser und lässt sich auf Android und am PC
 wie eine normale App installieren. Alle Daten liegen auf deinem Gerät. Wenn du willst,
 gleicht dein Google-Konto sie zwischen den Geräten ab.
 
@@ -22,7 +22,7 @@ Die Einrichtung hat drei Teile. Du machst sie nur einmal, zusammen etwa 20–30 
    ```
    git init
    git add .
-   git commit -m "Rhythmus"
+   git commit -m "Rhythmika"
    git branch -M main
    git remote add origin https://github.com/TofyouSencha/Rythmicca.git
    git push -u origin main
@@ -41,13 +41,13 @@ Google verlangt, dass jede App, die auf Kalender oder Drive zugreift, eine eigen
 „Client-ID“ hat. Die legst du einmalig kostenlos an.
 
 1. Öffne <https://console.cloud.google.com/> und melde dich mit deinem Google-Konto an.
-2. Oben links **Projekt auswählen → Neues Projekt**, Name z. B. `Rhythmus`, **Erstellen**.
+2. Oben links **Projekt auswählen → Neues Projekt**, Name z. B. `Rhythmika`, **Erstellen**.
 3. **APIs aktivieren:** Menü → *APIs & Dienste → Bibliothek*
    - „**Google Calendar API**“ suchen → **Aktivieren**
    - „**Google Drive API**“ suchen → **Aktivieren**
 4. **OAuth-Zustimmungsbildschirm** (*APIs & Dienste → OAuth-Zustimmungsbildschirm*, heißt
    teils auch „Google Auth Platform“):
-   - Nutzertyp **Extern**, App-Name `Rhythmus`, deine E-Mail als Support- und Entwickler-Kontakt
+   - Nutzertyp **Extern**, App-Name `Rhythmika`, deine E-Mail als Support- und Entwickler-Kontakt
    - Unter **Zielgruppe / Testnutzer** deine eigene Google-Adresse hinzufügen
    - Die App bleibt im Status **„Test“**. Das ist für die private Nutzung genau richtig.
 5. **Client-ID erstellen:** *APIs & Dienste → Anmeldedaten → Anmeldedaten erstellen →
@@ -67,7 +67,7 @@ Google verlangt, dass jede App, die auf Kalender oder Drive zugreift, eine eigen
    ist deine eigene App. Klicke auf **Weiter** und erlaube beide Berechtigungen.
 
 **Was die App darf:** nur einen versteckten App-Ordner in deinem Drive (für den Sync) und
-nur Kalender, die sie selbst anlegt (den Kalender „Rhythmus“). Deine anderen Kalender und
+nur Kalender, die sie selbst anlegt (den Kalender „Rhythmika“). Deine anderen Kalender und
 Dateien kann sie weder sehen noch ändern.
 
 **Gut zu wissen:** Aus Sicherheitsgründen gilt eine Google-Anmeldung im Browser eine Stunde.
@@ -86,7 +86,7 @@ Daten überall gleich.
 
 ---
 
-## So benutzt du Rhythmus
+## So benutzt du Rhythmika
 
 1. **Woche → Schichten**: pro Tag Früh, Spät oder Frei antippen, Zeiten anpassen.
    Zuletzt benutzte Zeiten stehen als Schnellauswahl bereit, und „Wie letzte Woche“ kopiert
@@ -96,7 +96,7 @@ Daten überall gleich.
    Aufgaben (wichtige zuerst, vor ihrer Deadline).
 3. **Anpassen**: Block antippen, dann Tag, Uhrzeit oder Dauer ändern. Angepasste Blöcke bleiben
    beim „Neu vorschlagen“ an ihrem Platz.
-4. **In Google Kalender übernehmen**: schreibt alles in den Kalender „Rhythmus“, mit
+4. **In Google Kalender übernehmen**: schreibt alles in den Kalender „Rhythmika“, mit
    Erinnerungen für Gewohnheiten, Aufgaben und das Abschalten. Was übertragen wird, stellst
    du in den Einstellungen ein.
 5. **Heute**: Fokus des Tages, Abendplan (Abschalten, Schlafen, Wecker) und Tagesablauf.
@@ -110,7 +110,7 @@ Daten überall gleich.
 
 - **Schichtplan aus Screenshot:** Einmalig in den Einstellungen einen kostenlosen Gemini-Schlüssel
   von <https://aistudio.google.com/apikey> eintragen (pro Gerät). Dann in **Woche** auf
-  „Aus Screenshot“ tippen. Auf dem Handy geht es auch direkt: Screenshot → Teilen → Rhythmus.
+  „Aus Screenshot“ tippen. Auf dem Handy geht es auch direkt: Screenshot → Teilen → Rhythmika.
   Tage ohne Eintrag zwischen erkannten Tagen werden als frei übernommen. Du prüfst alles vor dem Übernehmen.
 - **Duschen nach dem Sport:** Gewohnheiten → Sport → „Duschen danach“ (volle Einheit / Mini-Version).
   Pro Termin lässt es sich auch einzeln an- und abwählen.
@@ -128,7 +128,7 @@ Daten überall gleich.
 - **Symbole:** Einstellungen → Symbole: z. B. 🚌 statt 🚗 für die Anfahrt.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.
-- **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmus“.
+- **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmika“.
   Anleitung in den Einstellungen unter „Widget für den Startbildschirm“.
 
 ## Für später

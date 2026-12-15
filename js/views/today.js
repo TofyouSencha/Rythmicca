@@ -78,7 +78,7 @@ export function render() {
   if (!st.meta.onboarded) {
     html += `
       <section class="card welcome">
-        <h2>Willkommen bei Rhythmus 🌿</h2>
+        <h2>Willkommen bei Rhythmika 🌿</h2>
         <p class="muted">In drei Schritten zu deiner Woche:</p>
         <ol class="steps">
           <li><strong>Schichten eintragen</strong>: in der Wochenansicht, ein Tipp pro Tag.</li>
