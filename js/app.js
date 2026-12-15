@@ -128,5 +128,11 @@ render();
 if (google.hasToken()) google.syncNow();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  // Neue Version installiert? Einmal neu laden, damit sie sofort gilt.
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloaded = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (hadController && !reloaded && !document.querySelector('dialog[open]')) { reloaded = true; location.reload(); }
+  });
   navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service Worker', e));
 }
