@@ -20,6 +20,9 @@ const ROUTES = {
 };
 
 const main = document.getElementById('view');
+
+// Zurück von der Google-Anmeldung (Handy)? Zuerst auswerten, bevor der Router die Adresse liest.
+const oauth = google.handleRedirect();
 let current = 'heute';
 
 function route() {
@@ -139,6 +142,7 @@ setInterval(() => {
 }, 60_000);
 
 render();
+if (oauth) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
 if (google.hasToken()) google.syncNow();
 kickCalendar(3000);
 

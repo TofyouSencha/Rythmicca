@@ -35,9 +35,71 @@ function loadGis() {
   });
 }
 
+// ---------- Anmeldung per Weiterleitung (Handy / installierte App) ----------
+// In einer installierten App auf Android landet das Google-Popup in einem eigenen Tab
+// und kann die Anmeldung nicht zurückgeben. Dort leiten wir stattdessen ganz zu Google
+// weiter; Google schickt uns mit dem Zugriffsschlüssel zurück zur App.
+
+const STATE_KEY = 'rhythmus.oauthState';
+
+function useRedirect() {
+  return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches ||
+    navigator.standalone === true || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+}
+
+function redirectUri() {
+  return location.origin + location.pathname.replace(/index\.html$/, '');
+}
+
+function startRedirect() {
+  const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+  const back = location.hash && !location.hash.startsWith('#access_token') ? location.hash : '#/einstellungen';
+  localStorage.setItem(STATE_KEY, JSON.stringify({ state, back, t: Date.now() }));
+  const q = new URLSearchParams({
+    client_id: GOOGLE_CLIENT_ID,
+    redirect_uri: redirectUri(),
+    response_type: 'token',
+    scope: GOOGLE_SCOPES,
+    include_granted_scopes: 'true',
+    state,
+  });
+  if (!isLinked()) q.set('prompt', 'consent');
+  // kurz warten, damit gerade Geändertes sicher gespeichert ist
+  setTimeout(() => location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q}`), 120);
+}
+
+/**
+ * Beim Start aufrufen: Kommt die App gerade von der Google-Anmeldung zurück?
+ * Gibt { ok, error } zurück oder null, wenn nichts zu tun war.
+ */
+export function handleRedirect() {
+  const h = location.hash;
+  if (!/^#(access_token|error|state)=/.test(h) && !/[#&](access_token|error)=/.test(h)) return null;
+  const p = new URLSearchParams(h.slice(1));
+  let saved = null;
+  try { saved = JSON.parse(localStorage.getItem(STATE_KEY) || 'null'); } catch { saved = null; }
+  localStorage.removeItem(STATE_KEY);
+  history.replaceState(null, '', location.pathname + location.search + (saved?.back || '#/einstellungen'));
+  if (!saved || saved.state !== p.get('state')) return { ok: false, error: 'Anmeldung konnte nicht zugeordnet werden – bitte nochmal versuchen.' };
+  if (p.get('error')) return { ok: false, error: p.get('error') === 'access_denied' ? 'Anmeldung abgebrochen.' : `Google meldet: ${p.get('error')}` };
+  const granted = (p.get('scope') || '').split(' ');
+  if (!GOOGLE_SCOPES.split(' ').every((sc) => granted.includes(sc))) {
+    return { ok: false, error: 'Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.' };
+  }
+  token = { access: p.get('access_token'), exp: Date.now() + (Number(p.get('expires_in')) || 3600) * 1000 };
+  localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+  localStorage.setItem(LINKED_KEY, '1');
+  setStatus({ state: 'ok', message: '' });
+  return { ok: true };
+}
+
 /** Anmelden bzw. Zugriff erneuern. Muss durch einen Klick ausgelöst werden. */
 export async function connect() {
   if (!isConfigured()) throw new Error('Noch keine Google-Client-ID in config.js eingetragen.');
+  if (useRedirect()) {
+    startRedirect();
+    return new Promise(() => {}); // die Seite verlässt die App; es geht nach der Rückkehr weiter
+  }
   await loadGis();
   return new Promise((resolve, reject) => {
     const client = window.google.accounts.oauth2.initTokenClient({
