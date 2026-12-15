@@ -1,5 +1,5 @@
 // Google-Anbindung: Anmeldung (Google Identity Services), Sync über einen versteckten
-// App-Ordner in Google Drive und Export in einen eigenen Google-Kalender "Rhythmika".
+// App-Ordner in Google Drive und Export in einen eigenen Google-Kalender "Rhythmicca".
 
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES } from '../config.js';
 import { getState, absorb, snapshot, setSettings, setMeta, DEFAULT_SETTINGS } from './store.js';
@@ -244,9 +244,9 @@ async function ensureCalendar() {
   if (id) {
     try {
       const c = await api(`${CAL}/calendars/${encodeURIComponent(id)}`);
-      if (c.summary === 'Rhythmus') { // App heißt jetzt Rhythmika
+      if (c.summary === 'Rhythmus' || c.summary === 'Rhythmika') { // App heißt jetzt Rhythmicca
         await api(`${CAL}/calendars/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ summary: 'Rhythmika', description: 'Wochenplan aus der Rhythmika-App. Wird bei jedem Übernehmen neu geschrieben.' }) }).catch(() => {});
+          body: JSON.stringify({ summary: 'Rhythmicca', description: 'Wochenplan aus der Rhythmicca-App. Wird bei jedem Übernehmen neu geschrieben.' }) }).catch(() => {});
       }
       return id;
     }
@@ -255,8 +255,8 @@ async function ensureCalendar() {
   const cal = await api(`${CAL}/calendars`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      summary: 'Rhythmika',
-      description: 'Wochenplan aus der Rhythmika-App. Wird bei jedem Übernehmen neu geschrieben.',
+      summary: 'Rhythmicca',
+      description: 'Wochenplan aus der Rhythmicca-App. Wird bei jedem Übernehmen neu geschrieben.',
       timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
     }),
   });
@@ -284,7 +284,7 @@ function blockToEvent(b, ws) {
     : { useDefault: false, overrides: [] };
   const ev = {
     summary: `${b.emoji ? b.emoji + ' ' : ''}${b.title}${b.mini ? ' (Mini)' : ''}`,
-    description: [b.sub, kindLabel[b.kind] ? `Rhythmika · ${kindLabel[b.kind]}` : 'Rhythmika'].filter(Boolean).join('\n'),
+    description: [b.sub, kindLabel[b.kind] ? `Rhythmicca · ${kindLabel[b.kind]}` : 'Rhythmicca'].filter(Boolean).join('\n'),
     start: { dateTime: toRfc3339(b.date, b.start) },
     end: { dateTime: toRfc3339(b.date, b.end) },
     reminders,
@@ -349,7 +349,7 @@ async function pool(items, n, fn) {
 }
 
 /**
- * Gleicht den Kalender "Rhythmika" mit dem Wochenplan ab: Neues wird eingetragen,
+ * Gleicht den Kalender "Rhythmicca" mit dem Wochenplan ab: Neues wird eingetragen,
  * Geändertes aktualisiert, Entferntes gelöscht. Unveränderte Termine bleiben unberührt.
  */
 export async function exportWeek(plan, onProgress = () => {}) {

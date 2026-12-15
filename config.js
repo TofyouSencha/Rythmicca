@@ -5,7 +5,7 @@ export const GOOGLE_CLIENT_ID = '767067735634-3edd1do48sh291kt4vj4lmt7igc72qnq.a
 
 // Berechtigungen:
 //  - drive.appdata: nur ein versteckter App-Ordner in deinem Drive (für den Sync), sonst nichts
-//  - calendar.app.created: nur Kalender, die diese App selbst anlegt ("Rhythmika") – deine
+//  - calendar.app.created: nur Kalender, die diese App selbst anlegt ("Rhythmicca") – deine
 //    anderen Kalender kann die App weder sehen noch ändern
 export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/drive.appdata',

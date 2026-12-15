@@ -66,7 +66,7 @@ function calendarCard(s) {
   return `
     <section class="card">
       <div class="card-head"><h2>${icon('calendar', 18)} Google Kalender</h2></div>
-      <label class="switch"><input type="checkbox" data-act="bool" name="autoCalendar" ${s.autoCalendar ? 'checked' : ''}><span>Änderungen automatisch übertragen<br><span class="muted small">Neue Pläne und verschobene Blöcke landen nach ein paar Sekunden im Kalender „Rhythmika“, solange du verbunden bist.</span></span></label>
+      <label class="switch"><input type="checkbox" data-act="bool" name="autoCalendar" ${s.autoCalendar ? 'checked' : ''}><span>Änderungen automatisch übertragen<br><span class="muted small">Neue Pläne und verschobene Blöcke landen nach ein paar Sekunden im Kalender „Rhythmicca“, solange du verbunden bist.</span></span></label>
       <p class="small strong cal-title">Was übernommen wird – und in welcher Farbe</p>
       <div class="cal-rows">${rows}</div>
       <button class="btn ghost" data-act="widgetHelp">${icon('widget', 16)} Widget für den Startbildschirm</button>
@@ -102,13 +102,13 @@ export function render() {
       <div class="row gap wrap"><button class="btn ghost" data-act="syncNow">${icon('sync', 16)} Jetzt synchronisieren</button>
       <button class="btn ghost danger-text" data-act="disconnect">Trennen</button></div>`;
   } else {
-    googleCard = `<p class="muted">Verbinde dein Google-Konto: Deine Daten werden dann über einen versteckten App-Ordner in deinem Google Drive zwischen Handy und PC abgeglichen, und dein Plan landet im eigenen Kalender „Rhythmika“.</p>
+    googleCard = `<p class="muted">Verbinde dein Google-Konto: Deine Daten werden dann über einen versteckten App-Ordner in deinem Google Drive zwischen Handy und PC abgeglichen, und dein Plan landet im eigenen Kalender „Rhythmicca“.</p>
       ${google.isLinked() ? '<p class="hint">Die Anmeldung gilt aus Sicherheitsgründen eine Stunde. Ein Tipp genügt, um weiterzumachen.</p>' : ''}
       <button class="btn primary" data-act="connect">${icon('cloud', 16)} ${google.isLinked() ? 'Wieder verbinden' : 'Mit Google verbinden'}</button>`;
   }
 
   return `
-    <header class="page-head"><p class="eyebrow">Rhythmika</p><h1>Einstellungen</h1></header>
+    <header class="page-head"><p class="eyebrow">Rhythmicca</p><h1>Einstellungen</h1></header>
 
     <section class="card">
       <div class="card-head"><h2>${icon('moon', 18)} Schlaf</h2></div>
@@ -158,7 +158,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>
-    <p class="muted small center">Rhythmika · v1.5</p>`;
+    <p class="muted small center">Rhythmicca · v1.6</p>`;
 }
 
 export const handlers = {
@@ -176,7 +176,7 @@ export const handlers = {
       if (!f) return;
       try {
         const data = JSON.parse(await f.text());
-        if (!data.settings || !data.routines) throw new Error('Keine Rhythmika-Sicherung');
+        if (!data.settings || !data.routines) throw new Error('Keine Rhythmicca-Sicherung');
         if (await confirmSheet('Sicherung laden?', 'Die Sicherung wird mit deinen aktuellen Daten zusammengeführt (neuere Einträge gewinnen).', 'Laden')) {
           replaceAll(data);
           toast('Sicherung geladen ✓');
@@ -192,7 +192,7 @@ export const handlers = {
       const cur = { ...DEFAULT_SETTINGS.calColors, ...(getState().settings.calColors || {}) };
       openSheet({
         title: `Farbe: ${COLOR_LABEL[key] || ''}`,
-        body: `<p class="muted small">So erscheinen diese Einträge in Google Kalender. „Kalenderfarbe“ übernimmt die Farbe des Kalenders „Rhythmika“.</p>
+        body: `<p class="muted small">So erscheinen diese Einträge in Google Kalender. „Kalenderfarbe“ übernimmt die Farbe des Kalenders „Rhythmicca“.</p>
           ${gcalSwatches('pick', cur[key])}`,
         handlers: { click: { pick: (b, _, { close }) => {
           setSettings({ calColors: { ...cur, [key]: b.dataset.val } });
@@ -210,7 +210,7 @@ export const handlers = {
       catch (e) { toast(e.message); }
     },
     disconnect: async () => {
-      if (await confirmSheet('Google trennen?', 'Deine Daten bleiben auf diesem Gerät und in deinem Drive erhalten. Der Kalender „Rhythmika“ bleibt bestehen.', 'Trennen')) google.disconnect();
+      if (await confirmSheet('Google trennen?', 'Deine Daten bleiben auf diesem Gerät und in deinem Drive erhalten. Der Kalender „Rhythmicca“ bleibt bestehen.', 'Trennen')) google.disconnect();
     },
     syncNow: async () => { if (await google.syncNow()) toast('Synchronisiert ✓'); },
     exportJson: () => download(`rhythmus-sicherung-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(snapshot(), null, 1), 'application/json'),

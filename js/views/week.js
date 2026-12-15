@@ -268,7 +268,7 @@ async function doExport(btn) {
     btn.disabled = true;
     const r = await google.exportWeek(plan, (done, total) => { btn.textContent = `Übertrage… ${Math.round((done / total) * 100)} %`; });
     put('plans', ws, { exportedAt: Date.now() });
-    toast(r.changed ? `${r.total} Termine im Kalender „Rhythmika“ ✓` : 'Kalender ist schon aktuell ✓');
+    toast(r.changed ? `${r.total} Termine im Kalender „Rhythmicca“ ✓` : 'Kalender ist schon aktuell ✓');
   } catch (e) {
     console.error(e);
     toast(e.message === 'needsLogin' ? 'Bitte erneut anmelden und nochmal tippen.' : `Das hat nicht geklappt: ${e.message}`);
