@@ -1,0 +1,114 @@
+// Zeit- und Datumshilfen. Zeiten werden intern als Minuten seit Mitternacht
+// des jeweiligen Tages gespeichert (dürfen > 1440 sein, z. B. 24:30 = 1470).
+
+export const DAY = 1440;
+export const WEEKDAYS = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+export const WEEKDAYS_LONG = ['Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag', 'Sonntag'];
+export const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+export function pad(n) { return String(n).padStart(2, '0'); }
+
+/** "07:30" -> 450 */
+export function toMin(hhmm) {
+  if (typeof hhmm === 'number') return hhmm;
+  const [h, m] = String(hhmm).split(':').map(Number);
+  return h * 60 + (m || 0);
+}
+
+/** 450 -> "07:30" (Werte über 24 h werden auf den Folgetag umgebrochen) */
+export function fmt(min) {
+  let m = Math.round(min);
+  m = ((m % DAY) + DAY) % DAY;
+  return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+}
+
+/** Dauer schön formatieren: 90 -> "1:30 Std", 45 -> "45 Min" */
+export function fmtDur(min) {
+  min = Math.round(min);
+  if (min < 60) return `${min} Min`;
+  const h = Math.floor(min / 60), m = min % 60;
+  if (!m) return `${h} Std`;
+  return `${h}:${pad(m)} Std`;
+}
+
+/** Date -> "2026-12-15" (lokale Zeit) */
+export function iso(d) {
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/** "2026-12-15" -> Date (lokal, 00:00) */
+export function parseIso(s) {
+  const [y, m, d] = s.split('-').map(Number);
+  return new Date(y, m - 1, d);
+}
+
+export function addDays(isoStr, n) {
+  const d = parseIso(isoStr);
+  d.setDate(d.getDate() + n);
+  return iso(d);
+}
+
+export function today() { return iso(new Date()); }
+
+export function nowMin() {
+  const d = new Date();
+  return d.getHours() * 60 + d.getMinutes();
+}
+
+/** Wochentag 0 = Montag … 6 = Sonntag */
+export function weekdayIdx(isoStr) {
+  return (parseIso(isoStr).getDay() + 6) % 7;
+}
+
+/** Montag der Woche, in der das Datum liegt */
+export function weekStart(isoStr) {
+  return addDays(isoStr, -weekdayIdx(isoStr));
+}
+
+export function weekDates(startIso) {
+  return Array.from({ length: 7 }, (_, i) => addDays(startIso, i));
+}
+
+/** ISO-Kalenderwoche */
+export function isoWeek(isoStr) {
+  const d = parseIso(isoStr);
+  d.setDate(d.getDate() + 3 - ((d.getDay() + 6) % 7));
+  const firstThursday = new Date(d.getFullYear(), 0, 4);
+  return 1 + Math.round(((d - firstThursday) / 864e5 - 3 + ((firstThursday.getDay() + 6) % 7)) / 7);
+}
+
+export function diffDays(a, b) {
+  return Math.round((parseIso(b) - parseIso(a)) / 864e5);
+}
+
+/** "Di, 15. Dez" */
+export function fmtDateShort(isoStr) {
+  const d = parseIso(isoStr);
+  return `${WEEKDAYS[weekdayIdx(isoStr)]}, ${d.getDate()}. ${MONTHS[d.getMonth()].slice(0, 3)}`;
+}
+
+/** "Dienstag, 15. Dezember" */
+export function fmtDateLong(isoStr) {
+  const d = parseIso(isoStr);
+  return `${WEEKDAYS_LONG[weekdayIdx(isoStr)]}, ${d.getDate()}. ${MONTHS[d.getMonth()]}`;
+}
+
+export function fmtRange(startIso) {
+  const a = parseIso(startIso), b = parseIso(addDays(startIso, 6));
+  if (a.getMonth() === b.getMonth()) return `${a.getDate()}.–${b.getDate()}. ${MONTHS[b.getMonth()]}`;
+  return `${a.getDate()}. ${MONTHS[a.getMonth()].slice(0, 3)} – ${b.getDate()}. ${MONTHS[b.getMonth()].slice(0, 3)}`;
+}
+
+/** RFC3339 mit lokalem Offset für Google Calendar */
+export function toRfc3339(isoStr, min) {
+  const d = parseIso(isoStr);
+  d.setMinutes(d.getMinutes() + Math.round(min));
+  const off = -d.getTimezoneOffset();
+  const sign = off >= 0 ? '+' : '-';
+  const oa = Math.abs(off);
+  return `${iso(d)}T${pad(d.getHours())}:${pad(d.getMinutes())}:00${sign}${pad(Math.floor(oa / 60))}:${pad(oa % 60)}`;
+}
+
+export function uid() {
+  return Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+}

@@ -1,0 +1,112 @@
+// Kleine UI-Bausteine: Escaping, Icons, Bottom-Sheets, Toasts.
+
+export function esc(s) {
+  return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+const P = {
+  today: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
+  week: '<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4"/>',
+  habits: '<path d="M12 21s-7-4.4-7-10.2A4.3 4.3 0 0 1 12 8a4.3 4.3 0 0 1 7 2.8C19 16.6 12 21 12 21z"/>',
+  tasks: '<rect x="3.5" y="3.5" width="17" height="17" rx="4"/><path d="m8 12 3 3 5-6"/>',
+  review: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/>',
+  settings: '<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>',
+  left: '<path d="m15 18-6-6 6-6"/>',
+  right: '<path d="m9 18 6-6-6-6"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
+  star: '<path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/>',
+  moon: '<path d="M20 14.5A8 8 0 0 1 9.5 4a8 8 0 1 0 10.5 10.5z"/>',
+  sync: '<path d="M21 12a9 9 0 0 1-15.5 6.2L3 16M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M3 21v-5h5"/>',
+  cloud: '<path d="M7 18a4.5 4.5 0 0 1-.5-9 6 6 0 0 1 11.6 1.5A3.8 3.8 0 0 1 17.5 18z"/>',
+  close: '<path d="M6 6l12 12M18 6 6 18"/>',
+  calendar: '<rect x="3" y="4.5" width="18" height="16" rx="3"/><path d="M3 9.5h18M8 2.5v4M16 2.5v4M8 14h3"/>',
+  shuffle: '<path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5"/>',
+  lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
+  alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
+};
+
+export function icon(name, size = 20) {
+  return `<svg class="ic" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${P[name] || ''}</svg>`;
+}
+
+// ---------- Sheets (Dialoge, die von unten hochfahren) ----------
+
+/**
+ * Öffnet ein Sheet. `handlers` = { click: {act: fn}, change: {...}, submit: {...} },
+ * angesprochen über data-act="name" an Elementen im Sheet.
+ */
+export function openSheet({ title, body, handlers = {}, onClose, wide = false }) {
+  const dlg = document.createElement('dialog');
+  dlg.className = 'sheet' + (wide ? ' wide' : '');
+  dlg.innerHTML = `
+    <div class="sheet-inner">
+      <header class="sheet-head">
+        <h2>${esc(title)}</h2>
+        <button class="icon-btn" data-act="__close" aria-label="Schließen">${icon('close')}</button>
+      </header>
+      <div class="sheet-body">${body}</div>
+    </div>`;
+  document.body.appendChild(dlg);
+  const close = () => {
+    dlg.classList.add('closing');
+    setTimeout(() => { dlg.close(); dlg.remove(); onClose?.(); }, 160);
+  };
+  const route = (type) => (e) => {
+    const el = e.target.closest('[data-act]');
+    if (type === 'click' && e.target === dlg) { close(); return; }
+    if (!el || !dlg.contains(el)) return;
+    const act = el.dataset.act;
+    if (type === 'click' && act === '__close') { close(); return; }
+    const fn = handlers[type]?.[act];
+    if (fn) { if (type === 'submit') e.preventDefault(); fn(el, e, { close, dlg }); }
+  };
+  dlg.addEventListener('click', route('click'));
+  dlg.addEventListener('change', route('change'));
+  dlg.addEventListener('input', route('input'));
+  dlg.addEventListener('submit', route('submit'));
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  dlg.showModal();
+  const first = dlg.querySelector('[autofocus]');
+  if (first) first.focus();
+  return { close, dlg };
+}
+
+export function confirmSheet(title, text, okLabel = 'OK', danger = false) {
+  return new Promise((resolve) => {
+    let result = false;
+    openSheet({
+      title,
+      body: `<p class="muted">${esc(text)}</p>
+        <div class="row end gap">
+          <button class="btn ghost" data-act="no">Abbrechen</button>
+          <button class="btn ${danger ? 'danger' : 'primary'}" data-act="yes">${esc(okLabel)}</button>
+        </div>`,
+      handlers: { click: { no: (_, __, { close }) => close(), yes: (_, __, { close }) => { result = true; close(); } } },
+      onClose: () => resolve(result),
+    });
+  });
+}
+
+let toastTimer = null;
+export function toast(msg) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = document.createElement('div');
+    el.id = 'toast';
+    el.setAttribute('role', 'status');
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+/** Segmentierte Auswahl */
+export function segmented(name, options, value, act = 'seg') {
+  return `<div class="seg" role="radiogroup">${Object.entries(options).map(([k, label]) =>
+    `<button type="button" role="radio" aria-checked="${k === String(value)}" class="${k === String(value) ? 'on' : ''}" data-act="${act}" data-name="${esc(name)}" data-val="${esc(k)}">${label}</button>`).join('')}</div>`;
+}

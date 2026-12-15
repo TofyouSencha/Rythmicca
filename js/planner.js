@@ -1,0 +1,358 @@
+// Der Wochenplaner. Reine Funktion ohne Seiteneffekte, damit er testbar ist.
+//
+// Reihenfolge:
+//  1. Schlaf: Ziel-Schlafenszeit halten, nur verschieben, wenn eine Schicht es erzwingt
+//     (früher Dienstbeginn -> früher ins Bett; späte Heimkehr -> später ins Bett).
+//     Optional wird der Vorabend sanft mitverschoben.
+//  2. Feste Blöcke: Fertigmachen & Essen, Anfahrt (+ Puffer), Schicht, Heimweg, Abschalten.
+//  3. Gewohnheiten: über die Woche verteilt, mit Blick auf Platz, Wunsch-Wochentage,
+//     Abstand zwischen Tagen und darauf, wie sich die Gewohnheit bei dieser Schichtart
+//     bisher angefühlt hat. Passt die volle Version nicht, gibt es die Mini-Version.
+//  4. Aufgaben: wichtige zuerst, vor ihrer Deadline, in die Lücken.
+
+import { addDays, toMin, weekdayIdx, uid, DAY } from './time.js';
+
+const OFF_DAY_FLEX_START = 10 * 60;  // flexible Dinge an freien Tagen nicht vor 10 Uhr
+const MORNING_END = 13 * 60;         // "vor der Arbeit" an freien Tagen = vormittags
+const EVENING_START = 18 * 60;
+
+function rng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a |= 0; a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+/** Zieht belegte Intervalle von freien Fenstern ab */
+function subtract(windows, busy) {
+  let out = windows;
+  for (const [bs, be] of busy) {
+    const next = [];
+    for (const [ws, we] of out) {
+      if (be <= ws || bs >= we) { next.push([ws, we]); continue; }
+      if (bs > ws) next.push([ws, bs]);
+      if (be < we) next.push([be, we]);
+    }
+    out = next;
+  }
+  return out.filter(([s, e]) => e - s >= 5);
+}
+
+function shiftInfo(shift, s) {
+  if (!shift || shift.deleted || shift.type === 'off' || !shift.start || !shift.end) return null;
+  const start = toMin(shift.start);
+  let end = toMin(shift.end);
+  if (end <= start) end += DAY;
+  const leave = start - s.workBuffer - s.commute;
+  const prepStart = leave - s.prep;
+  return { type: shift.type, start, end, leave, prepStart, home: end + s.commute };
+}
+
+/**
+ * Schlafenszeiten für eine Folge von Tagen berechnen.
+ * Gibt pro Datum { bed, wake, shortBy } zurück: bed = Schlafenszeit am Abend dieses Tages
+ * (Minuten ab Mitternacht dieses Tages, kann > 1440 sein), wake = Aufstehzeit an diesem Tag.
+ */
+export function computeSleep(dates, shifts, s) {
+  const sleep = Math.round(s.sleepHours * 60);
+  let target = toMin(s.bedtime);
+  if (target < 12 * 60) target += DAY;  // z. B. 00:30 -> 24:30
+  const info = dates.map((d) => shiftInfo(shifts[d], s));
+  const nights = [];
+  for (let i = 0; i < dates.length - 1; i++) {
+    const today = info[i], tomorrow = info[i + 1];
+    const lo = today ? today.home + s.unwindAfterWork : -Infinity;
+    const hi = tomorrow ? tomorrow.prepStart + DAY - sleep : Infinity;
+    let bed, shortBy = 0;
+    if (lo > hi) { bed = lo; shortBy = Math.round(lo - hi); }
+    else bed = clamp(target, lo, hi);
+    nights.push({ bed, lo, hi, shortBy, forced: bed !== target });
+  }
+  // Sanfte Übergänge: Muss man morgen deutlich früher ins Bett, geht man heute schon etwas früher.
+  if (s.gentleShift) {
+    for (let i = nights.length - 2; i >= 0; i--) {
+      const n = nights[i], next = nights[i + 1];
+      const jump = n.bed - next.bed;
+      if (jump > 45 && !n.forced) {
+        const eased = n.bed - Math.min(30, Math.round(jump / 3));
+        n.bed = Math.max(n.lo, eased);
+      }
+    }
+  }
+  const res = {};
+  for (let i = 0; i < dates.length; i++) {
+    const prev = nights[i - 1];
+    const naturalWake = prev ? prev.bed + sleep - DAY : toMin(s.bedtime) + sleep - DAY;
+    const must = info[i] ? info[i].prepStart : Infinity;
+    res[dates[i]] = {
+      wake: Math.round(Math.min(must, naturalWake)),
+      bed: nights[i] ? Math.round(nights[i].bed) : null,
+      shortBy: nights[i] ? nights[i].shortBy : 0,
+      shift: info[i],
+    };
+  }
+  return res;
+}
+
+/**
+ * @param {object} p
+ * @param {string} p.weekStart        Montag der Woche (ISO)
+ * @param {object} p.settings
+ * @param {object} p.shifts           { [iso]: {type,start,end} }
+ * @param {Array}  p.routines         aktive Gewohnheiten
+ * @param {Array}  p.tasks            offene Aufgaben
+ * @param {Array}  [p.keepBlocks]     Blöcke, die bleiben sollen (gesperrt oder in der Vergangenheit)
+ * @param {object} [p.notBefore]      { date, min } – nichts davor neu einplanen
+ * @param {object} [p.feel]           { [routineId]: { early|late|off: {sum,n} } }
+ * @param {number} [p.seed]
+ */
+export function planWeek(p) {
+  const s = p.settings;
+  const rand = rng(p.seed ?? 1);
+  const dates = Array.from({ length: 7 }, (_, i) => addDays(p.weekStart, i));
+  const span = [addDays(p.weekStart, -1), ...dates, addDays(p.weekStart, 7)];
+  const sleepInfo = computeSleep(span, p.shifts, s);
+  const keep = p.keepBlocks || [];
+  const blocks = [];
+  const warnings = [];
+  const unplaced = [];
+  const nb = p.notBefore || { date: '0000-00-00', min: 0 };
+
+  const isPast = (date, min = 0) => date < nb.date || (date === nb.date && min < nb.min);
+
+  // Gewohnheiten "vor dem Schlafen" (pro Tag nur eine)
+  const bedRoutine = {};
+
+  const day = {};
+  for (const d of dates) {
+    const si = sleepInfo[d];
+    day[d] = { ...si, type: si.shift ? si.shift.type : 'off', windows: [], taskUsed: 0, routinesHere: new Set() };
+  }
+
+  // ---------- 1+2: Schlaf & feste Blöcke ----------
+  for (const d of dates) {
+    const D = day[d];
+    const sh = D.shift;
+    const add = (b) => blocks.push({ id: uid(), date: d, ...b });
+
+    if (sh) {
+      add({ kind: 'prep', start: sh.prepStart, end: sh.leave, title: 'Fertigmachen & Essen', emoji: '🍳' });
+      add({ kind: 'commute', start: sh.leave, end: sh.start, title: 'Anfahrt',
+            sub: `${s.commute} Min Fahrt · ${s.workBuffer} Min Puffer`, emoji: '🚗' });
+      add({ kind: 'shift', start: sh.start, end: sh.end, title: sh.type === 'early' ? 'Frühschicht' : 'Spätschicht', emoji: '💼' });
+      add({ kind: 'commute', start: sh.end, end: sh.home, title: 'Heimweg', emoji: '🏠' });
+    }
+    if (D.bed != null) {
+      add({ kind: 'sleep', start: D.bed, end: sleepInfo[addDays(d, 1)].wake + DAY, title: 'Schlafen', emoji: '🌙' });
+      if (D.shortBy > 0) {
+        warnings.push({ date: d, text: `Nur ${((s.sleepHours * 60 - D.shortBy) / 60).toFixed(1).replace('.', ',')} Std Schlaf möglich – zwischen den Schichten ist es eng.` });
+      }
+    }
+
+    // freie Fenster: vom Aufstehen (+ ruhiger Start) bis zum Abschalten
+    const dayStart = D.wake + (sh && D.wake >= sh.prepStart ? 0 : s.morningSlack);
+    const dayEnd = (D.bed ?? (toMin(s.bedtime))) - s.windDown;
+    const busy = [];
+    if (sh) busy.push([sh.prepStart - s.gap, sh.home + s.gap]);
+    for (const k of keep.filter((b) => b.date === d && (b.kind === 'routine' || b.kind === 'task'))) {
+      busy.push([k.start - s.gap, k.end + s.gap]);
+    }
+    let win = subtract([[dayStart, dayEnd]], busy);
+    if (d === nb.date) win = subtract(win, [[-DAY, nb.min]]);
+    if (d < nb.date) win = [];
+    D.windows = win;
+  }
+
+  // Bereits feste Gewohnheits-/Aufgabenblöcke übernehmen
+  const keptRoutineCount = {};
+  for (const k of keep) {
+    if (!dates.includes(k.date)) continue;
+    if (k.kind !== 'routine' && k.kind !== 'task') continue;
+    blocks.push({ ...k });
+    if (k.kind === 'routine') {
+      keptRoutineCount[k.refId] = (keptRoutineCount[k.refId] || 0) + 1;
+      day[k.date].routinesHere.add(k.refId);
+    }
+    if (k.kind === 'task') day[k.date].taskUsed += k.end - k.start;
+  }
+  const keptTaskIds = new Set(keep.filter((k) => k.kind === 'task').map((k) => k.refId));
+
+  // ---------- 3: Gewohnheiten ----------
+  /** findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück. */
+  function findSlot(r, d, minDur, maxDur) {
+    const D = day[d];
+    const sh = D.shift;
+    if (r.placement === 'bedtime') {
+      if (D.bed == null || isPast(d, D.bed - maxDur)) return null;
+      const floor = sh ? sh.home + 15 : D.wake + 60;
+      for (const dur of [maxDur, minDur]) {
+        if (D.bed - dur >= floor) return { start: D.bed - dur, dur, bedtime: true };
+      }
+      return null;
+    }
+    let cands = [];
+    const W = D.windows;
+    const pick = (ranges, mode) => {
+      for (const dur of [maxDur, minDur]) {
+        const fits = ranges.filter(([a, b]) => b - a >= dur);
+        if (!fits.length) continue;
+        if (mode === 'late') { const [, b] = fits[fits.length - 1]; return { start: b - dur, dur }; }
+        const [a] = fits[0]; return { start: a, dur };
+      }
+      return null;
+    };
+    const clip = (lo, hi) => W.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)]).filter(([a, b]) => b - a >= 5);
+
+    switch (r.placement) {
+      case 'beforeWork':
+        if (sh) return pick(clip(-DAY, sh.prepStart), 'late');
+        return pick(clip(-DAY, MORNING_END), 'early');
+      case 'afterWork':
+        if (sh) return pick(clip(sh.home, 2 * DAY), 'early');
+        return pick(clip(14 * 60, 2 * DAY), 'early');
+      case 'evening': {
+        const ev = clip(EVENING_START, 2 * DAY);
+        return pick(ev, 'early') || pick(clip(16 * 60, 2 * DAY), 'late');
+      }
+      default: { // flex
+        if (sh) cands = clip(-DAY, 2 * DAY);
+        else cands = [...clip(OFF_DAY_FLEX_START, 2 * DAY), ...clip(-DAY, OFF_DAY_FLEX_START)];
+        // größtes passendes Fenster bevorzugen, damit Platz für anderes bleibt
+        for (const dur of [maxDur, minDur]) {
+          const fits = cands.filter(([a, b]) => b - a >= dur);
+          if (fits.length) return { start: fits[0][0], dur };
+        }
+        return null;
+      }
+    }
+  }
+
+  function consume(d, start, end) {
+    const D = day[d];
+    D.windows = subtract(D.windows, [[start - s.gap, end + s.gap]]);
+  }
+
+  const routines = (p.routines || []).filter((r) => r.active && !r.deleted && r.perWeek > 0);
+  const tight = routines.map((r) => {
+    const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur)).length;
+    return { r, ratio: n / Math.max(1, r.perWeek) };
+  }).sort((a, b) => (a.r.placement === 'bedtime') - (b.r.placement === 'bedtime') || a.ratio - b.ratio);
+
+  for (const { r } of tight) {
+    let need = Math.max(0, Math.min(7, r.perWeek) - (keptRoutineCount[r.id] || 0));
+    const chosen = dates.filter((d) => day[d].routinesHere.has(r.id));
+    const feel = p.feel?.[r.id] || {};
+
+    const scoreDay = (d, slot) => {
+      let sc = slot.dur >= r.maxDur ? 2 : 1;
+      const wd = weekdayIdx(d);
+      if (r.days?.length) sc += r.days.includes(wd) ? 2.5 : -1;
+      const f = feel[day[d].type];
+      if (f && f.n >= 2) sc += (f.sum / f.n) * 1.5;
+      if (chosen.length) {
+        const dist = Math.min(...chosen.map((c) => Math.abs(dates.indexOf(c) - dates.indexOf(d))));
+        sc += dist === 1 ? (r.perWeek >= 5 ? 0 : -1.2) : dist === 2 ? 0.2 : 0.6;
+      }
+      if (r.placement === 'bedtime') sc += 0; // gleichmäßig
+      return sc + rand() * 0.6;
+    };
+
+    const placeOne = (useMini) => {
+      let best = null;
+      for (const d of dates) {
+        if (day[d].routinesHere.has(r.id)) continue;
+        if (r.placement === 'bedtime' && bedRoutine[d]) continue;
+        const minD = useMini ? r.mini.dur : r.minDur;
+        const maxD = useMini ? r.mini.dur : r.maxDur;
+        const slot = findSlot(r, d, minD, maxD);
+        if (!slot) continue;
+        const sc = scoreDay(d, slot);
+        if (!best || sc > best.sc) best = { d, slot, sc };
+      }
+      if (!best) return false;
+      const { d, slot } = best;
+      const block = {
+        id: uid(), date: d, kind: 'routine', refId: r.id, start: slot.start, end: slot.start + slot.dur,
+        title: useMini ? r.mini.name : r.name, emoji: r.emoji, color: r.color, mini: !!useMini,
+      };
+      blocks.push(block);
+      day[d].routinesHere.add(r.id);
+      chosen.push(d);
+      if (slot.bedtime) bedRoutine[d] = block;
+      consume(d, block.start, block.end);
+      return true;
+    };
+
+    while (need > 0 && placeOne(false)) need--;
+    while (need > 0 && r.mini && placeOne(true)) need--;
+    if (need > 0) unplaced.push({ kind: 'routine', refId: r.id, title: r.name, missing: need });
+  }
+
+  // Abschalten vor dem Schlafen (umschließt ggf. die "vor dem Schlafen"-Gewohnheit)
+  for (const d of dates) {
+    const D = day[d];
+    if (D.bed == null) continue;
+    const br = bedRoutine[d] || blocks.find((b) => b.date === d && b.kind === 'routine' && b.end === D.bed);
+    const dur = br ? br.end - br.start : 0;
+    const total = Math.max(s.windDown, dur);
+    const floor = D.shift ? D.shift.home : -Infinity;
+    const wdStart = Math.max(floor, D.bed - total);
+    const wdEnd = D.bed - dur;
+    if (wdEnd - wdStart >= 5) {
+      blocks.push({ id: uid(), date: d, kind: 'winddown', start: wdStart, end: wdEnd, title: 'Abschalten', sub: 'Bildschirme weg, Licht dimmen', emoji: '🕯️' });
+    }
+  }
+
+  // ---------- 4: Aufgaben ----------
+  const tasks = (p.tasks || []).filter((t) => !t.done && !t.deleted && !keptTaskIds.has(t.id))
+    .sort((a, b) => (b.important - a.important) || ((a.due || '9999') < (b.due || '9999') ? -1 : (a.due || '9999') > (b.due || '9999') ? 1 : 0) || b.dur - a.dur);
+
+  for (const t of tasks) {
+    const cap = (d) => (day[d].shift ? s.taskMinShiftDay : s.taskMinFreeDay) - day[d].taskUsed;
+    const options = [];
+    for (const d of dates) {
+      if (t.due && d > t.due) continue;
+      if (cap(d) < t.dur) continue;
+      const W = day[d].windows;
+      // an freien Tagen erst ab 10 Uhr, sonst so früh wie möglich
+      const late = day[d].shift ? [] : W.map(([a, b]) => [Math.max(a, OFF_DAY_FLEX_START), b]);
+      const fit = [...late, ...W].find(([a, b]) => b - a >= t.dur);
+      if (!fit) continue;
+      options.push({ d, start: fit[0], cap: cap(d) });
+    }
+    if (!options.length) {
+      const longest = Math.max(0, ...dates.flatMap((d) => day[d].windows.map(([a, b]) => b - a)));
+      unplaced.push({
+        kind: 'task', refId: t.id, title: t.title,
+        reason: t.dur > longest ? 'Kein so langes freies Zeitfenster – vielleicht in kleinere Schritte teilen?' :
+          t.due ? 'Vor der Deadline ist kein Platz mehr frei.' : 'Diese Woche ist kein Platz mehr frei.',
+      });
+      continue;
+    }
+    // Wichtiges möglichst früh, Unwichtiges dorthin, wo am meisten Luft ist
+    const best = t.important ? options[0] : options.sort((a, b) => b.cap - a.cap || a.d.localeCompare(b.d))[0];
+    blocks.push({
+      id: uid(), date: best.d, kind: 'task', refId: t.id, start: best.start, end: best.start + t.dur,
+      title: t.title, emoji: t.important ? '⭐' : '•', important: !!t.important,
+    });
+    day[best.d].taskUsed += t.dur;
+    consume(best.d, best.start, best.start + t.dur);
+  }
+
+  blocks.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+  const nights = Object.fromEntries(dates.map((d) => [d, { bed: day[d].bed, wake: day[d].wake, shortBy: day[d].shortBy }]));
+  return { blocks, unplaced, warnings, nights };
+}
+
+/** Wie ist die Schlafenszeit-Konstanz? (Standardabweichung in Minuten) */
+export function spread(values) {
+  const v = values.filter((x) => x != null);
+  if (v.length < 2) return 0;
+  const m = v.reduce((a, b) => a + b, 0) / v.length;
+  return Math.round(Math.sqrt(v.reduce((a, b) => a + (b - m) ** 2, 0) / v.length));
+}

@@ -1,0 +1,122 @@
+import { esc, icon, openSheet, toast } from '../ui.js';
+import { fmt, fmtDur, fmtDateShort, uid, today } from '../time.js';
+import { list, put, remove, get } from '../store.js';
+import { taskSchedule } from '../logic.js';
+
+let showDone = false;
+
+function row(t) {
+  const sch = !t.done ? taskSchedule(t.id) : null;
+  const overdue = t.due && !t.done && t.due < today();
+  return `
+    <div class="task ${t.done ? 'done' : ''}" data-act="edit" data-id="${t.id}" role="button" tabindex="0">
+      <button class="chk ${t.done ? 'on' : ''}" data-act="toggle" data-id="${t.id}" aria-label="Erledigt">${icon('check', 16)}</button>
+      <div class="t-main">
+        <div class="t-title">${esc(t.title)}</div>
+        <div class="t-meta">
+          <span>${fmtDur(t.dur)}</span>
+          ${t.due ? `<span class="${overdue ? 'warn' : ''}">bis ${fmtDateShort(t.due)}</span>` : ''}
+          ${sch ? `<span class="planned">${icon('calendar', 12)} ${fmtDateShort(sch.date)} · ${fmt(sch.start)}</span>` : ''}
+        </div>
+      </div>
+      <button class="star ${t.important ? 'on' : ''}" data-act="star" data-id="${t.id}" aria-label="Wichtig">${icon('star', 18)}</button>
+    </div>`;
+}
+
+export function render() {
+  const all = list('tasks');
+  const open = all.filter((t) => !t.done);
+  const imp = open.filter((t) => t.important).sort((a, b) => (a.due || '9') .localeCompare(b.due || '9'));
+  const rest = open.filter((t) => !t.important).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+  const done = all.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 30);
+  return `
+    <header class="page-head"><p class="eyebrow">Was ansteht</p><h1>Aufgaben</h1></header>
+    <form class="card quick-add" data-act="add">
+      <input name="title" placeholder="Neue Aufgabe…" required autocomplete="off">
+      <div class="row gap wrap">
+        <select name="dur" aria-label="Dauer">
+          ${[15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${fmtDur(m)}</option>`).join('')}
+        </select>
+        <input type="date" name="due" aria-label="Deadline (optional)">
+        <label class="switch small"><input type="checkbox" name="important"><span>wichtig</span></label>
+        <button class="btn primary">${icon('plus', 16)} Hinzufügen</button>
+      </div>
+    </form>
+    <section class="card">
+      <div class="card-head"><h2>${icon('star', 16)} Wichtig</h2><span class="count">${imp.length}</span></div>
+      <div class="task-list">${imp.map(row).join('') || '<p class="muted small">Nichts Dringendes. 🌿</p>'}</div>
+    </section>
+    <section class="card">
+      <div class="card-head"><h2>Irgendwann</h2><span class="count">${rest.length}</span></div>
+      <div class="task-list">${rest.map(row).join('') || '<p class="muted small">Leer.</p>'}</div>
+    </section>
+    <p class="hint">Neue Aufgaben landen beim nächsten „Neu vorschlagen“ in deiner Woche. Wichtige zuerst, vor ihrer Deadline.</p>
+    ${done.length ? `
+      <button class="btn ghost small" data-act="showDone">${showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>
+      ${showDone ? `<section class="card"><div class="task-list">${done.map(row).join('')}</div></section>` : ''}` : ''}`;
+}
+
+function editor(t) {
+  openSheet({
+    title: 'Aufgabe',
+    body: `
+      <form data-act="save" class="stack">
+        <label class="field"><span>Titel</span><input name="title" value="${esc(t.title)}" required></label>
+        <div class="row gap">
+          <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" step="5" value="${t.dur}"></label>
+          <label class="field grow"><span>Deadline</span><input type="date" name="due" value="${t.due || ''}"></label>
+        </div>
+        <label class="switch"><input type="checkbox" name="important" ${t.important ? 'checked' : ''}><span>Wichtig</span></label>
+        <label class="field"><span>Notiz</span><textarea name="note" rows="2">${esc(t.note || '')}</textarea></label>
+        <div class="row between gap">
+          <button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Löschen</button>
+          <button class="btn primary">Speichern</button>
+        </div>
+      </form>`,
+    handlers: {
+      submit: {
+        save: (form, _, { close }) => {
+          const f = new FormData(form);
+          put('tasks', t.id, {
+            title: String(f.get('title')).trim(), dur: Math.max(5, Number(f.get('dur')) || 30),
+            due: f.get('due') || null, important: f.get('important') === 'on', note: String(f.get('note') || '').trim(),
+          });
+          close();
+        },
+      },
+      click: { del: (_, __, { close }) => { remove('tasks', t.id); close(); toast('Gelöscht'); } },
+    },
+  });
+}
+
+export const handlers = {
+  submit: {
+    add: (form) => {
+      const f = new FormData(form);
+      const title = String(f.get('title') || '').trim();
+      if (!title) return;
+      const id = uid();
+      put('tasks', id, {
+        id, title, dur: Number(f.get('dur')) || 30, due: f.get('due') || null,
+        important: f.get('important') === 'on', done: false, createdAt: Date.now(),
+      });
+      toast('Hinzugefügt');
+      requestAnimationFrame(() => document.querySelector('.quick-add [name=title]')?.focus());
+    },
+  },
+  click: {
+    toggle: (el, e) => {
+      e.stopPropagation();
+      const t = get('tasks', el.dataset.id);
+      put('tasks', t.id, { done: !t.done, doneAt: !t.done ? Date.now() : null });
+      if (!t.done) toast('Erledigt ✓');
+    },
+    star: (el, e) => {
+      e.stopPropagation();
+      const t = get('tasks', el.dataset.id);
+      put('tasks', t.id, { important: !t.important });
+    },
+    edit: (el) => editor(get('tasks', el.dataset.id)),
+    showDone: () => { showDone = !showDone; },
+  },
+};

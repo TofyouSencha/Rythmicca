@@ -1,0 +1,69 @@
+// Ausführen mit: node tests/planner.test.mjs
+import assert from 'node:assert/strict';
+import { planWeek, computeSleep } from '../js/planner.js';
+import { DEFAULT_SETTINGS } from '../js/settings-defaults.js';
+import { fmt, addDays } from '../js/time.js';
+
+const s = { ...DEFAULT_SETTINGS };
+const week = '2026-12-14'; // Montag
+const shifts = {
+  '2026-12-14': { type: 'early', start: '07:00', end: '15:30' },
+  '2026-12-15': { type: 'early', start: '09:00', end: '17:30' },
+  '2026-12-16': { type: 'off' },
+  '2026-12-17': { type: 'late', start: '13:30', end: '22:00' },
+  '2026-12-18': { type: 'late', start: '15:30', end: '24:00' },
+  '2026-12-19': { type: 'early', start: '08:00', end: '16:30' },
+  '2026-12-20': { type: 'off' },
+};
+const routines = [
+  { id: 'sport', name: 'Sport', emoji: '🏃', minDur: 60, maxDur: 60, perWeek: 2, placement: 'beforeWork', mini: { name: 'Mobility', dur: 15 }, active: true, days: [] },
+  { id: 'hobby', name: 'Hobby', emoji: '🎨', minDur: 60, maxDur: 120, perWeek: 4, placement: 'flex', mini: null, active: true, days: [] },
+  { id: 'lesen', name: 'Lesen', emoji: '📖', minDur: 20, maxDur: 20, perWeek: 5, placement: 'bedtime', mini: null, active: true, days: [] },
+];
+const tasks = [
+  { id: 't1', title: 'Steuer', dur: 90, important: true, due: '2026-12-17' },
+  { id: 't2', title: 'Keller aufräumen', dur: 120, important: false },
+  { id: 't3', title: 'Arzt anrufen', dur: 15, important: true },
+];
+
+const res = planWeek({ weekStart: week, settings: s, shifts, routines, tasks, seed: 7 });
+
+for (const d of Array.from({ length: 7 }, (_, i) => addDays(week, i))) {
+  const n = res.nights[d];
+  console.log(`\n${d}  Aufstehen ${fmt(n.wake)}  Bett ${fmt(n.bed)}`);
+  for (const b of res.blocks.filter((x) => x.date === d)) console.log(`  ${fmt(b.start)}–${fmt(b.end)}  ${b.kind.padEnd(8)} ${b.title}`);
+}
+console.log('\nNicht eingeplant:', res.unplaced);
+console.log('Hinweise:', res.warnings);
+
+// --- Prüfungen ---
+// Montag Frühschicht 7:00: los um 6:25, fertigmachen ab 5:25 -> aufstehen 5:25
+assert.equal(fmt(res.nights['2026-12-14'].wake), '05:25');
+// Sonntag davor muss also spätestens 20:55 ins Bett
+const sl = computeSleep(['2026-12-13', '2026-12-14'], shifts, s);
+assert.equal(fmt(sl['2026-12-13'].bed), '20:55');
+// Freier Tag ohne Zwang: Ziel-Schlafenszeit 22:30
+assert.equal(fmt(res.nights['2026-12-16'].bed), '22:30');
+// Nach Spätschicht bis 22:00: Heim 22:15 + 45 Min -> 23:00
+assert.equal(fmt(res.nights['2026-12-17'].bed), '23:00');
+// Gewohnheiten
+const count = (id) => res.blocks.filter((b) => b.refId === id).length;
+assert.equal(count('sport'), 2);
+assert.equal(count('hobby'), 4);
+assert.equal(count('lesen'), 5);
+// Wichtige Aufgabe mit Deadline liegt vor der Deadline
+const steuer = res.blocks.find((b) => b.refId === 't1');
+assert.ok(steuer && steuer.date <= '2026-12-17');
+// Keine Überschneidungen zwischen Nicht-Schlaf-Blöcken eines Tages
+for (const d of Object.keys(res.nights)) {
+  const bs = res.blocks.filter((b) => b.date === d && b.kind !== 'sleep').sort((a, b) => a.start - b.start);
+  for (let i = 1; i < bs.length; i++) {
+    assert.ok(bs[i].start >= bs[i - 1].end, `Überschneidung am ${d}: ${bs[i - 1].title} / ${bs[i].title}`);
+  }
+}
+// Sport "vor der Arbeit" liegt an Schichttagen vor dem Fertigmachen
+for (const b of res.blocks.filter((x) => x.refId === 'sport')) {
+  const prep = res.blocks.find((x) => x.date === b.date && x.kind === 'prep');
+  if (prep) assert.ok(b.end <= prep.start);
+}
+console.log('\n✓ Alle Prüfungen bestanden');

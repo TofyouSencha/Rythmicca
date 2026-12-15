@@ -1,0 +1,157 @@
+import { esc, icon, toast } from '../ui.js';
+import { fmt, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin } from '../time.js';
+import { get, getState, list } from '../store.js';
+import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
+import { blockRow, onCheck, blockSheet, shiftSheet, SHIFT_LABEL } from './common.js';
+
+function greeting() {
+  const h = new Date().getHours();
+  if (h < 5) return 'Gute Nacht';
+  if (h < 11) return 'Guten Morgen';
+  if (h < 17) return 'Hallo';
+  return 'Guten Abend';
+}
+
+function scale(name, value, labels, act) {
+  return `<div class="scale" role="radiogroup" aria-label="${esc(name)}">${labels.map((l, i) =>
+    `<button class="${value === i + 1 ? 'on' : ''}" data-act="${act}" data-val="${i + 1}" role="radio" aria-checked="${value === i + 1}" title="${i + 1}">${l}</button>`).join('')}</div>`;
+}
+
+export function render() {
+  const d = today();
+  const st = getState();
+  const shift = get('shifts', d);
+  const plan = getPlan(weekStart(d));
+  const blocks = blocksOn(d);
+  const night = nightOf(d);
+  const yesterdayNight = nightOf(addDays(d, -1));
+  const dayLog = getDay(d);
+  const n = nowMin();
+
+  // Begrüßung / Status
+  const shiftTxt = shift && shift.type !== 'off' && shift.start
+    ? `${SHIFT_LABEL[shift.type]}schicht ${shift.start}–${shift.end}`
+    : shift?.type === 'off' ? 'Heute frei' : '';
+
+  let html = `
+    <header class="page-head">
+      <p class="eyebrow">${fmtDateLong(d)}</p>
+      <h1>${greeting()}</h1>
+      ${shiftTxt ? `<p class="lede">${esc(shiftTxt)}</p>` : `<p class="lede"><button class="link" data-act="setShift" data-date="${d}">Schicht für heute eintragen</button></p>`}
+    </header>`;
+
+  // Willkommen / kein Plan
+  if (!st.meta.onboarded) {
+    html += `
+      <section class="card welcome">
+        <h2>Willkommen bei Rhythmus 🌿</h2>
+        <p class="muted">In drei Schritten zu deiner Woche:</p>
+        <ol class="steps">
+          <li><strong>Schichten eintragen</strong>: in der Wochenansicht, ein Tipp pro Tag.</li>
+          <li><strong>Gewohnheiten prüfen</strong>: Sport, Hobby und Lesen sind schon angelegt.</li>
+          <li><strong>Plan vorschlagen lassen</strong>, anpassen und in den Kalender übernehmen.</li>
+        </ol>
+        <a class="btn primary" href="#/woche">Zur Woche ${icon('right', 16)}</a>
+      </section>`;
+  } else if (!plan) {
+    html += `
+      <section class="card soft">
+        <p>Für diese Woche gibt es noch keinen Plan.</p>
+        <a class="btn primary" href="#/woche">Woche planen ${icon('right', 16)}</a>
+      </section>`;
+  } else if (planIsStale(weekStart(d))) {
+    html += `<section class="card notice">${icon('alert', 18)} <span>Schichten oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
+  }
+
+  // Morgen-Check-in: Schlaf
+  const h = new Date().getHours();
+  if (h >= 4 && h < 14 && !dayLog.sleep) {
+    const planned = yesterdayNight?.bed != null ? fmt(yesterdayNight.bed) : st.settings.bedtime;
+    html += `
+      <section class="card checkin">
+        <h2>Wie hast du geschlafen?</h2>
+        ${scale('Schlaf', dayLog.sleep, ['😴', '🥱', '😐', '🙂', '✨'], 'sleep')}
+        <label class="field inline"><span>Ins Bett gegangen um</span>
+          <input type="time" data-act="bedActual" value="${dayLog.bedActual || planned}">
+        </label>
+      </section>`;
+  }
+
+  // Fokus
+  const focus = blocks.filter((b) => b.kind === 'routine' || (b.kind === 'task' && b.important));
+  const side = blocks.filter((b) => b.kind === 'task' && !b.important);
+  if (focus.length) {
+    const doneN = focus.filter((b) => getCheck(b.date, b.id)?.done).length;
+    html += `
+      <section class="card">
+        <div class="card-head"><h2>Fokus heute</h2><span class="count">${doneN}/${focus.length}</span></div>
+        <div class="blk-list">${focus.map((b) => blockRow(b)).join('')}</div>
+      </section>`;
+  }
+  if (side.length) {
+    html += `
+      <section class="card">
+        <div class="card-head"><h2>Wenn Zeit ist</h2></div>
+        <div class="blk-list">${side.map((b) => blockRow(b)).join('')}</div>
+      </section>`;
+  }
+
+  // Heute Abend
+  if (night?.bed != null) {
+    const wakeTomorrow = nightOf(addDays(d, 1))?.wake;
+    const wd = blocks.find((b) => b.kind === 'winddown');
+    html += `
+      <section class="card night">
+        <div class="night-grid">
+          ${wd ? `<div><span class="lbl">Abschalten</span><span class="val">${fmt(wd.start)}</span></div>` : ''}
+          <div><span class="lbl">Schlafen</span><span class="val">${fmt(night.bed)}</span></div>
+          ${wakeTomorrow != null ? `<div><span class="lbl">Wecker</span><span class="val">${fmt(wakeTomorrow)}</span></div>` : ''}
+        </div>
+        ${night.shortBy > 0 ? `<p class="hint">${icon('moon', 14)} Heute wird die Nacht kürzer. Ein ruhiger Abend hilft.</p>` : ''}
+      </section>`;
+  }
+
+  // Tagesablauf
+  const timeline = blocks.filter((b) => b.kind !== 'sleep');
+  if (timeline.length) {
+    const wake = night?.wake;
+    html += `
+      <section class="card">
+        <div class="card-head"><h2>Tagesablauf</h2>${wake != null ? `<span class="muted small">Aufstehen ${fmt(wake)}</span>` : ''}</div>
+        <div class="blk-list timeline">${timeline.map((b) => blockRow(b, { showNow: true })).join('')}</div>
+      </section>`;
+  }
+
+  // Abend-Check-in
+  const showEvening = h >= 16 || dayLog.mood;
+  html += `
+    <section class="card checkin ${showEvening ? '' : 'quiet'}">
+      <h2>Wie war dein Tag?</h2>
+      <div class="scale-row"><span class="lbl">Stimmung</span>${scale('Stimmung', dayLog.mood, MOODS, 'mood')}</div>
+      <div class="scale-row"><span class="lbl">Energie</span>${scale('Energie', dayLog.energy, ['▁', '▂', '▄', '▆', '█'], 'energy')}</div>
+      <label class="field"><span>Was war gut? Was nicht? (optional)</span>
+        <textarea rows="2" data-act="dayNote" placeholder="Ein Satz genügt.">${esc(dayLog.note || '')}</textarea>
+      </label>
+    </section>`;
+
+  return html;
+}
+
+export const handlers = {
+  click: {
+    check: (el, e) => { e.stopPropagation(); onCheck(getPlan(weekStart(el.dataset.date)), el.dataset.id); },
+    block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
+    setShift: (el) => shiftSheet(el.dataset.date),
+    mood: (el) => { setDay(today(), { mood: Number(el.dataset.val) }); },
+    energy: (el) => { setDay(today(), { energy: Number(el.dataset.val) }); },
+    sleep: (el) => {
+      const inp = document.querySelector('[data-act=bedActual]');
+      setDay(today(), { sleep: Number(el.dataset.val), bedActual: inp?.value || null });
+      toast('Danke! Guten Start in den Tag.');
+    },
+  },
+  change: {
+    dayNote: (el) => setDay(today(), { note: el.value.trim() }),
+    bedActual: (el) => setDay(today(), { bedActual: el.value }),
+  },
+};

@@ -1,0 +1,116 @@
+# Rhythmus – Einrichtung
+
+Rhythmus ist eine Web-App (PWA). Sie läuft im Browser und lässt sich auf Android und am PC
+wie eine normale App installieren. Alle Daten liegen auf deinem Gerät. Wenn du willst,
+gleicht dein Google-Konto sie zwischen den Geräten ab.
+
+Die Einrichtung hat drei Teile. Du machst sie nur einmal, zusammen etwa 20–30 Minuten:
+
+1. **App veröffentlichen** über GitHub Pages, damit sie eine Web-Adresse hat
+2. **Google verbinden** für Sync und Kalender (optional, aber empfohlen)
+3. **Installieren** auf Handy und PC
+
+---
+
+## 1. App auf GitHub Pages veröffentlichen
+
+1. Auf <https://github.com/new> ein neues Repository anlegen, z. B. `rhythmus`.
+   - Sichtbarkeit: **Public**. Kostenloses GitHub Pages geht nur mit öffentlichen Repos.
+     Im Repo liegt nur der Programmcode, **keine deiner Daten**.
+2. Alle Dateien dieses Ordners hochladen. Entweder auf der Repo-Seite unter
+   „uploading an existing file“ per Drag & Drop oder per Git:
+   ```
+   git init
+   git add .
+   git commit -m "Rhythmus"
+   git branch -M main
+   git remote add origin https://github.com/TofyouSencha/Rythmicca.git
+   git push -u origin main
+   ```
+3. Im Repo: **Settings → Pages → Build and deployment → Source: „Deploy from a branch“**,
+   Branch `main`, Ordner `/ (root)`, **Save**.
+4. Nach etwa 1 Minute ist die App erreichbar unter
+   `https://tofyousencha.github.io/Rythmicca/`
+
+Die App funktioniert ab jetzt schon, nur noch ohne Google. Wochen kannst du dann als
+`.ics`-Datei exportieren und in jeden Kalender importieren.
+
+## 2. Google verbinden (Sync + Kalender)
+
+Google verlangt, dass jede App, die auf Kalender oder Drive zugreift, eine eigene
+„Client-ID“ hat. Die legst du einmalig kostenlos an.
+
+1. Öffne <https://console.cloud.google.com/> und melde dich mit deinem Google-Konto an.
+2. Oben links **Projekt auswählen → Neues Projekt**, Name z. B. `Rhythmus`, **Erstellen**.
+3. **APIs aktivieren:** Menü → *APIs & Dienste → Bibliothek*
+   - „**Google Calendar API**“ suchen → **Aktivieren**
+   - „**Google Drive API**“ suchen → **Aktivieren**
+4. **OAuth-Zustimmungsbildschirm** (*APIs & Dienste → OAuth-Zustimmungsbildschirm*, heißt
+   teils auch „Google Auth Platform“):
+   - Nutzertyp **Extern**, App-Name `Rhythmus`, deine E-Mail als Support- und Entwickler-Kontakt
+   - Unter **Zielgruppe / Testnutzer** deine eigene Google-Adresse hinzufügen
+   - Die App bleibt im Status **„Test“**. Das ist für die private Nutzung genau richtig.
+5. **Client-ID erstellen:** *APIs & Dienste → Anmeldedaten → Anmeldedaten erstellen →
+   OAuth-Client-ID*
+   - Anwendungstyp: **Webanwendung**
+   - **Autorisierte JavaScript-Quellen** hinzufügen:
+     - `https://tofyousencha.github.io`
+     - `http://localhost:8765` (nur für lokales Testen)
+   - **Erstellen** und die **Client-ID** kopieren (endet auf `.apps.googleusercontent.com`)
+6. In der Datei **`config.js`** eintragen:
+   ```js
+   export const GOOGLE_CLIENT_ID = '123456-abc.apps.googleusercontent.com';
+   ```
+   Danach die geänderte Datei wieder zu GitHub hochladen.
+7. In der App: **Einstellungen → Mit Google verbinden**.
+   Google zeigt einen Hinweis „Google hat diese App nicht überprüft“. Das ist normal, denn es
+   ist deine eigene App. Klicke auf **Weiter** und erlaube beide Berechtigungen.
+
+**Was die App darf:** nur einen versteckten App-Ordner in deinem Drive (für den Sync) und
+nur Kalender, die sie selbst anlegt (den Kalender „Rhythmus“). Deine anderen Kalender und
+Dateien kann sie weder sehen noch ändern.
+
+**Gut zu wissen:** Aus Sicherheitsgründen gilt eine Google-Anmeldung im Browser eine Stunde.
+Danach zeigt die Wolke oben ein orangefarbenes Symbol. Ein Tipp darauf, und es geht
+weiter. Deine Daten sind auch ohne Anmeldung immer lokal da.
+
+## 3. Installieren
+
+- **Android (Chrome):** App-Adresse öffnen → Menü ⋮ → **„App installieren“** bzw.
+  „Zum Startbildschirm hinzufügen“.
+- **PC (Chrome oder Edge):** App-Adresse öffnen → Installieren-Symbol rechts in der
+  Adressleiste (Bildschirm mit Pfeil) → **Installieren**.
+
+Melde dich auf beiden Geräten in der App mit demselben Google-Konto an, dann sind die
+Daten überall gleich.
+
+---
+
+## So benutzt du Rhythmus
+
+1. **Woche → Schichten**: pro Tag Früh, Spät oder Frei antippen, Zeiten anpassen.
+   Zuletzt benutzte Zeiten stehen als Schnellauswahl bereit, und „Wie letzte Woche“ kopiert
+   die Vorwoche.
+2. **Plan vorschlagen**: Die App plant zuerst den Schlaf (so konstant wie möglich), dann
+   Fertigmachen, Anfahrt mit Puffer und Heimweg, dann deine Gewohnheiten und zuletzt die
+   Aufgaben (wichtige zuerst, vor ihrer Deadline).
+3. **Anpassen**: Block antippen, dann Tag, Uhrzeit oder Dauer ändern. Angepasste Blöcke bleiben
+   beim „Neu vorschlagen“ an ihrem Platz.
+4. **In Google Kalender übernehmen**: schreibt alles in den Kalender „Rhythmus“, mit
+   Erinnerungen für Gewohnheiten, Aufgaben und das Abschalten. Was übertragen wird, stellst
+   du in den Einstellungen ein.
+5. **Heute**: Fokus des Tages, Abendplan (Abschalten, Schlafen, Wecker) und Tagesablauf.
+   Nach einer Gewohnheit ein Tipp auf 😊, 😐 oder 😕. Abends Stimmung und Energie eintragen,
+   morgens kurz den Schlaf bewerten.
+6. **Rückblick**: Woche oder Monat, also Stimmung, Gewohnheiten, Schlafkonstanz und was dir
+   guttut. Mit der Zeit erkennt die App Muster, z. B. dass sich Sport an Spätschicht-Tagen
+   besser anfühlt, und plant entsprechend.
+
+## Für später
+
+- **Updates einspielen:** Dateien bei GitHub ersetzen und in `sw.js` die `VERSION` erhöhen
+  (z. B. `rhythmus-v2`). Die Geräte laden die neue Version beim nächsten Öffnen.
+- **Lokal testen:** im App-Ordner `python -m http.server 8765` starten und
+  <http://localhost:8765> öffnen.
+- **Planer-Test:** `node tests/planner.test.mjs`
+- **Sicherung:** Einstellungen → „Sicherung herunterladen“ (JSON-Datei).
