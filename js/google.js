@@ -223,6 +223,11 @@ function blockToEvent(b, ws) {
   return ev;
 }
 
+/** Feste Termin-ID je Block (nur Zeichen 0-9 und a-v erlaubt) – verhindert doppelte Einträge */
+function eventId(blockId) {
+  return 'rh' + [...new TextEncoder().encode(blockId)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
 function hash(str) {
   let h = 5381;
   for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
@@ -292,6 +297,8 @@ export async function exportWeek(plan, onProgress = () => {}) {
   const events = planEvents(plan);
   const byBlock = new Map();
   const toDelete = [];
+  // Doppelte (gleicher Block) aufräumen; der Termin mit der festen ID bleibt
+  old.sort((a, b) => (b.id === eventId(b.extendedProperties?.private?.blockId || '')) - (a.id === eventId(a.extendedProperties?.private?.blockId || '')));
   for (const e of old) {
     const k = e.extendedProperties?.private?.blockId;
     if (!k || byBlock.has(k)) toDelete.push(e); else byBlock.set(k, e);
@@ -321,7 +328,14 @@ export async function exportWeek(plan, onProgress = () => {}) {
     tick();
   });
   await pool(toInsert, 2, async (ev) => {
-    await api(base, { method: 'POST', headers: json, body: JSON.stringify(ev) });
+    const id = eventId(ev.extendedProperties.private.blockId);
+    try {
+      await api(base, { method: 'POST', headers: json, body: JSON.stringify({ ...ev, id }) });
+    } catch (e) {
+      // Gibt es schon (z. B. gerade eben eingetragen oder früher gelöscht): überschreiben
+      if (e.status !== 409) throw e;
+      await api(`${base}/${id}`, { method: 'PUT', headers: json, body: JSON.stringify({ ...ev, status: 'confirmed' }) });
+    }
     tick();
   });
   markSynced(plan);
