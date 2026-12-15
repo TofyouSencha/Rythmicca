@@ -1,7 +1,7 @@
 // Hier die OAuth-Client-ID aus der Google Cloud Console eintragen
 // (Anleitung: ANLEITUNG.md, Abschnitt "Google verbinden").
 // Die Client-ID ist kein Geheimnis – sie darf öffentlich im Code stehen.
-export const GOOGLE_CLIENT_ID = '';
+export const GOOGLE_CLIENT_ID = '767067735634-3edd1do48sh291kt4vj4lmt7igc72qnq.apps.googleusercontent.com';
 
 // Berechtigungen:
 //  - drive.appdata: nur ein versteckter App-Ordner in deinem Drive (für den Sync), sonst nichts
