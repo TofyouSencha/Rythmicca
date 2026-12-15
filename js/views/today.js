@@ -17,6 +17,40 @@ function scale(name, value, labels, act) {
     `<button class="${value === i + 1 ? 'on' : ''}" data-act="${act}" data-val="${i + 1}" role="radio" aria-checked="${value === i + 1}" title="${i + 1}">${l}</button>`).join('')}</div>`;
 }
 
+function until(mins) {
+  if (mins < 1) return 'gleich';
+  if (mins < 60) return `in ${Math.round(mins)} Min`;
+  const h = Math.floor(mins / 60), m = Math.round(mins % 60);
+  return `in ${h} Std${m ? ` ${m} Min` : ''}`;
+}
+
+/** Karte "Jetzt / Als Nächstes" – der laufende und der nächste Block */
+function nowNext(blocks, night, n) {
+  const list = blocks.filter((b) => b.kind !== 'sleep');
+  if (!list.length) return '';
+  const cur = list.filter((b) => b.start <= n && b.end > n).sort((a, b) => b.start - a.start)[0];
+  let next = list.filter((b) => b.start > n).sort((a, b) => a.start - b.start)[0];
+  if (!next && night?.bed != null && night.bed > n) next = { title: 'Schlafen', emoji: '🌙', start: night.bed, end: night.bed, kind: 'sleep' };
+  if (!cur && !next) return '';
+  const pct = cur ? Math.round(((n - cur.start) / (cur.end - cur.start)) * 100) : 0;
+  return `
+    <section class="card now-next">
+      <div class="nn ${cur ? '' : 'free'}">
+        <span class="lbl">Jetzt</span>
+        ${cur
+          ? `<span class="nn-title"><span class="emo">${esc(cur.emoji || '')}</span> ${esc(cur.title)}</span>
+             <span class="nn-meta">bis ${fmt(cur.end)} · noch ${fmtDur(cur.end - n)}</span>
+             <span class="nn-bar k-${cur.kind} ${cur.color ? 'c-' + cur.color : ''}"><i style="width:${pct}%"></i></span>`
+          : '<span class="nn-title muted">Gerade nichts geplant</span><span class="nn-meta">Freie Zeit 🌿</span>'}
+      </div>
+      ${next ? `<div class="nn">
+        <span class="lbl">Als Nächstes · ${until(next.start - n)}</span>
+        <span class="nn-title"><span class="emo">${esc(next.emoji || '')}</span> ${esc(next.title)}</span>
+        <span class="nn-meta">${fmt(next.start)}${next.kind !== 'sleep' ? `–${fmt(next.end)}` : ''}</span>
+      </div>` : ''}
+    </section>`;
+}
+
 export function render() {
   const d = today();
   const st = getState();
@@ -62,6 +96,9 @@ export function render() {
   } else if (planIsStale(weekStart(d))) {
     html += `<section class="card notice">${icon('alert', 18)} <span>Schichten oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
   }
+
+  // Jetzt & gleich
+  html += nowNext(blocks, night, n);
 
   // Morgen-Check-in: Schlaf
   const h = new Date().getHours();

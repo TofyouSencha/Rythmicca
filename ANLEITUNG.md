@@ -106,6 +106,19 @@ Daten überall gleich.
    guttut. Mit der Zeit erkennt die App Muster, z. B. dass sich Sport an Spätschicht-Tagen
    besser anfühlt, und plant entsprechend.
 
+## Extras
+
+- **Schichtplan aus Screenshot:** Einmalig in den Einstellungen einen kostenlosen Gemini-Schlüssel
+  von <https://aistudio.google.com/apikey> eintragen (pro Gerät). Dann in **Woche** auf
+  „Aus Screenshot“ tippen. Auf dem Handy geht es auch direkt: Screenshot → Teilen → Rhythmus.
+  Tage ohne Eintrag zwischen erkannten Tagen werden als frei übernommen. Du prüfst alles vor dem Übernehmen.
+- **Duschen nach dem Sport:** Gewohnheiten → Sport → „Duschen danach“ (volle Einheit / Mini-Version).
+  Pro Termin lässt es sich auch einzeln an- und abwählen.
+- **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
+  jeweiligen Gewohnheiten-Editor.
+- **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmus“.
+  Anleitung in den Einstellungen unter „Widget für den Startbildschirm“.
+
 ## Für später
 
 - **Updates einspielen:** Dateien bei GitHub ersetzen und in `sw.js` die `VERSION` erhöhen

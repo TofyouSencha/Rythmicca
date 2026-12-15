@@ -1,4 +1,7 @@
-import { esc, icon, toast, confirmSheet, segmented } from '../ui.js';
+import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip } from '../ui.js';
+import { DEFAULT_SETTINGS, GCAL_COLORS } from '../settings-defaults.js';
+import * as gemini from '../gemini.js';
+import { widgetHelp } from './widget.js';
 import { fmt, toMin } from '../time.js';
 import { getState, setSettings, snapshot, replaceAll, resetAll } from '../store.js';
 import * as google from '../google.js';
@@ -9,10 +12,55 @@ function num(name, label, value, unit = 'Min', step = 5, min = 0, max = 600) {
     <span class="with-unit"><input type="number" data-act="num" name="${name}" value="${value}" step="${step}" min="${min}" max="${max}"><em>${unit}</em></span></label>`;
 }
 
-const EXPORT_LABELS = {
-  shift: 'Schichten', commute: 'Wege zur Arbeit', prep: 'Fertigmachen & Essen', routine: 'Gewohnheiten',
-  task: 'Aufgaben', winddown: 'Abschalten', bedtime: 'Schlafenszeit (Erinnerung)',
-};
+// [Export-Schalter, Farbschlüssel, Bezeichnung]
+const CAL_ROWS = [
+  ['shift', 'shift', 'Schichten'],
+  ['commute', 'commute', 'Wege zur Arbeit'],
+  ['prep', 'prep', 'Fertigmachen & Essen'],
+  ['routine', null, 'Gewohnheiten'],
+  ['shower', 'shower', 'Duschen'],
+  ['task', 'taskImportant', 'Wichtige Aufgaben'],
+  [null, 'task', 'Andere Aufgaben'],
+  ['winddown', 'winddown', 'Abschalten'],
+  ['bedtime', 'bedtime', 'Schlafenszeit (Erinnerung)'],
+];
+const COLOR_LABEL = Object.fromEntries(CAL_ROWS.filter((r) => r[1]).map((r) => [r[1], r[2]]));
+
+function calendarCard(s) {
+  const cc = { ...DEFAULT_SETTINGS.calColors, ...(s.calColors || {}) };
+  const ex = { ...DEFAULT_SETTINGS.export, ...s.export };
+  const rows = CAL_ROWS.map(([exp, col, label]) => {
+    const left = exp
+      ? `<label class="switch"><input type="checkbox" data-act="exp" name="${exp}" ${ex[exp] ? 'checked' : ''}><span>${label}</span></label>`
+      : `<span class="cal-sub">${label}</span>`;
+    const right = col
+      ? `<button type="button" class="gchip-btn" data-act="pickColor" data-key="${col}" aria-label="Farbe für ${label}: ${GCAL_COLORS[cc[col]]?.name || ''}">${gcalChip(cc[col])}</button>`
+      : `<a class="small" href="#/gewohnheiten">je Gewohnheit</a>`;
+    return `<div class="cal-row ${exp ? '' : 'sub'}">${left}${right}</div>`;
+  }).join('');
+  return `
+    <section class="card">
+      <div class="card-head"><h2>${icon('calendar', 18)} Google Kalender</h2></div>
+      <label class="switch"><input type="checkbox" data-act="bool" name="autoCalendar" ${s.autoCalendar ? 'checked' : ''}><span>Änderungen automatisch übertragen<br><span class="muted small">Neue Pläne und verschobene Blöcke landen nach ein paar Sekunden im Kalender „Rhythmus“, solange du verbunden bist.</span></span></label>
+      <p class="small strong cal-title">Was übernommen wird – und in welcher Farbe</p>
+      <div class="cal-rows">${rows}</div>
+      <button class="btn ghost" data-act="widgetHelp">${icon('widget', 16)} Widget für den Startbildschirm</button>
+    </section>`;
+}
+
+function geminiCard() {
+  const has = gemini.hasKey();
+  return `
+    <section class="card">
+      <div class="card-head"><h2>${icon('image', 18)} Schichtplan aus Screenshot</h2></div>
+      <p class="muted small">Die App liest Schichtzeiten und freie Tage aus einem Screenshot deiner Arbeits-App. Dafür nutzt sie Googles KI <strong>Gemini</strong> mit deinem eigenen, kostenlosen Schlüssel. Der Schlüssel bleibt nur auf diesem Gerät.</p>
+      ${has
+        ? `<p class="ok-line">${icon('check', 16)} Schlüssel gespeichert</p>
+           <div class="row gap wrap"><button class="btn ghost" data-act="geminiKey">${icon('key', 16)} Schlüssel ändern</button>
+           <button class="btn ghost danger-text" data-act="geminiForget">Entfernen</button></div>`
+        : `<button class="btn primary" data-act="geminiKey">${icon('key', 16)} Gemini-Schlüssel eintragen</button>`}
+    </section>`;
+}
 
 export function render() {
   const s = getState().settings;
@@ -67,11 +115,8 @@ export function render() {
       ${googleCard}
     </section>
 
-    <section class="card">
-      <div class="card-head"><h2>${icon('calendar', 18)} In den Kalender übernehmen</h2></div>
-      <div class="checks">${Object.entries(EXPORT_LABELS).map(([k, l]) =>
-        `<label class="switch"><input type="checkbox" data-act="exp" name="${k}" ${s.export[k] ? 'checked' : ''}><span>${l}</span></label>`).join('')}</div>
-    </section>
+    ${calendarCard(s)}
+    ${geminiCard()}
 
     <section class="card">
       <div class="card-head"><h2>Darstellung</h2></div>
@@ -87,7 +132,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>
-    <p class="muted small center">Rhythmus · v1.0</p>`;
+    <p class="muted small center">Rhythmus · v1.1</p>`;
 }
 
 export const handlers = {
@@ -114,8 +159,26 @@ export const handlers = {
   },
   click: {
     theme: (el) => setSettings({ theme: el.dataset.val }),
+    pickColor: (el) => {
+      const key = el.dataset.key;
+      const cur = { ...DEFAULT_SETTINGS.calColors, ...(getState().settings.calColors || {}) };
+      openSheet({
+        title: `Farbe: ${COLOR_LABEL[key] || ''}`,
+        body: `<p class="muted small">So erscheinen diese Einträge in Google Kalender. „Kalenderfarbe“ übernimmt die Farbe des Kalenders „Rhythmus“.</p>
+          ${gcalSwatches('pick', cur[key])}`,
+        handlers: { click: { pick: (b, _, { close }) => {
+          setSettings({ calColors: { ...cur, [key]: b.dataset.val } });
+          close();
+        } } },
+      });
+    },
+    widgetHelp: () => widgetHelp(),
+    geminiKey: () => gemini.keySheet(),
+    geminiForget: async () => {
+      if (await confirmSheet('Schlüssel entfernen?', 'Der Gemini-Schlüssel wird von diesem Gerät gelöscht. Den Schlüssel selbst kannst du in Google AI Studio löschen.', 'Entfernen', true)) gemini.setKey('');
+    },
     connect: async () => {
-      try { await google.connect(); toast('Verbunden ✓'); await google.syncNow(); }
+      try { await google.connect(); toast('Verbunden ✓'); await google.syncNow(); window.dispatchEvent(new Event('rhythmus:refresh')); }
       catch (e) { toast(e.message); }
     },
     disconnect: async () => {

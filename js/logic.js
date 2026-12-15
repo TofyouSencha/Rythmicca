@@ -2,7 +2,7 @@
 
 import { getState, put, list, get, setMeta } from './store.js';
 import { planWeek } from './planner.js';
-import { addDays, weekStart, today, nowMin, weekDates } from './time.js';
+import { addDays, weekStart, today, nowMin, weekDates, uid } from './time.js';
 
 export const PLACEMENTS = {
   beforeWork: 'Vor der Arbeit',
@@ -36,7 +36,7 @@ export function shiftHash(ws) {
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, calColors: _cc, autoCalendar: _a, geminiModel: _g, ...rest } = s;
   return rest;
 }
 
@@ -72,9 +72,12 @@ export function generatePlan(ws, { reshuffle = false } = {}) {
   const old = getPlan(ws);
   const t = today();
   const notBefore = { date: t, min: Math.ceil((nowMin() + 10) / 15) * 15 };
-  const keepBlocks = (old?.blocks || []).filter((b) =>
+  const kept = (old?.blocks || []).filter((b) =>
     (b.kind === 'routine' || b.kind === 'task') &&
     (b.locked || b.date < t || (b.date === t && b.end <= notBefore.min)));
+  const keptIds = new Set(kept.map((b) => b.id));
+  // Duschen gehört zu seiner Gewohnheit und bleibt mit ihr zusammen
+  const keepBlocks = [...kept, ...(old?.blocks || []).filter((b) => b.kind === 'shower' && keptIds.has(b.parent))];
   const seed = reshuffle ? Math.floor(Math.random() * 1e9) : (old?.seed ?? 1);
   const res = planWeek({
     weekStart: ws,
@@ -94,24 +97,52 @@ export function generatePlan(ws, { reshuffle = false } = {}) {
   return plan;
 }
 
+const byTime = (a, b) => a.date.localeCompare(b.date) || a.start - b.start;
+
+/** Block ändern. Ein zugehöriger Dusch-Block wandert mit. */
 export function updateBlock(ws, blockId, patch) {
   const p = getPlan(ws);
   if (!p) return;
-  let blocks = p.blocks.map((b) => (b.id === blockId ? { ...b, ...patch, locked: true } : b));
-  blocks.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+  const cur = p.blocks.find((b) => b.id === blockId);
+  if (!cur) return;
+  const next = { ...cur, ...patch, locked: true };
+  const blocks = p.blocks.map((b) => {
+    if (b.id === blockId) return next;
+    if (b.kind === 'shower' && b.parent === blockId) return { ...b, date: next.date, start: next.end, end: next.end + (b.end - b.start), locked: true };
+    return b;
+  }).sort(byTime);
   put('plans', ws, { blocks, exportedAt: null });
 }
 
 export function removeBlock(ws, blockId) {
   const p = getPlan(ws);
   if (!p) return;
-  put('plans', ws, { blocks: p.blocks.filter((b) => b.id !== blockId), exportedAt: null });
+  put('plans', ws, { blocks: p.blocks.filter((b) => b.id !== blockId && b.parent !== blockId), exportedAt: null });
+}
+
+/** Gibt es nach diesem Block eine Duschzeit? */
+export function showerOf(plan, blockId) {
+  return plan?.blocks.find((b) => b.kind === 'shower' && b.parent === blockId) || null;
+}
+
+/** Duschzeit nach einer Gewohnheit an- oder abwählen */
+export function setShower(ws, blockId, on, dur = 20) {
+  const p = getPlan(ws);
+  if (!p) return;
+  const b = p.blocks.find((x) => x.id === blockId);
+  if (!b) return;
+  let blocks = p.blocks.filter((x) => !(x.kind === 'shower' && x.parent === blockId));
+  if (on) {
+    blocks.push({ id: uid(), date: b.date, kind: 'shower', parent: b.id, start: b.end, end: b.end + dur, title: 'Duschen', emoji: '🚿', locked: true });
+  }
+  blocks = blocks.map((x) => (x.id === blockId ? { ...x, locked: true } : x)).sort(byTime);
+  put('plans', ws, { blocks, exportedAt: null });
 }
 
 export function addBlock(ws, block) {
   const p = getPlan(ws);
   if (!p) return;
-  const blocks = [...p.blocks, { ...block, locked: true }].sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+  const blocks = [...p.blocks, { ...block, locked: true }].sort(byTime);
   put('plans', ws, { blocks, exportedAt: null });
 }
 

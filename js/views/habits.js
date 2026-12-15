@@ -1,4 +1,5 @@
-import { esc, icon, openSheet, segmented, confirmSheet, toast } from '../ui.js';
+import { esc, icon, openSheet, segmented, confirmSheet, toast, gcalSwatches } from '../ui.js';
+import { APP_TO_GCAL, DEFAULT_SHOWER } from '../settings-defaults.js';
 import { fmtDur, WEEKDAYS, uid } from '../time.js';
 import { list, put, remove, get } from '../store.js';
 import { PLACEMENTS, COLORS, FEELINGS, feelStats } from '../logic.js';
@@ -45,7 +46,9 @@ export function render() {
 function editor(r) {
   const isNew = !r;
   r = r || { id: uid(), name: '', emoji: '✨', color: 'sage', minDur: 30, maxDur: 30, perWeek: 3, placement: 'flex', days: [], mini: null, active: true, order: list('routines').length };
-  let st = { placement: r.placement, color: r.color, days: [...(r.days || [])] };
+  let st = { placement: r.placement, color: r.color, days: [...(r.days || [])], gcal: r.gcalColor || null };
+  const shower = { ...DEFAULT_SHOWER, ...(r.shower || {}) };
+  const gcalVal = () => st.gcal || APP_TO_GCAL[st.color] || '2';
   const body = `
     <form data-act="save" class="stack">
       <div class="row gap">
@@ -64,12 +67,21 @@ function editor(r) {
       <div class="field"><span>Farbe</span>
         <div class="colors">${COLORS.map((c) => `<button type="button" class="sw c-${c} ${c === st.color ? 'on' : ''}" data-act="color" data-c="${c}" aria-label="${c}"></button>`).join('')}</div>
       </div>
+      <div class="field"><span>Farbe im Google Kalender</span>
+        <div class="gcal-wrap">${gcalSwatches('gcal', gcalVal(), { withDefault: false })}</div>
+      </div>
       <fieldset class="mini">
         <legend>Mini-Version <span class="muted small">für Tage, an denen es eng wird</span></legend>
         <div class="row gap">
           <label class="field grow"><span>Was</span><input name="miniName" value="${esc(r.mini?.name || '')}" placeholder="z. B. 10 Min Dehnen"></label>
           <label class="field"><span>Min</span><input type="number" name="miniDur" min="5" step="5" value="${r.mini?.dur || 10}"></label>
         </div>
+      </fieldset>
+      <fieldset class="mini">
+        <legend>🚿 Duschen danach <span class="muted small">wird direkt hinter der Einheit eingeplant</span></legend>
+        <label class="switch"><input type="checkbox" name="showerFull" ${shower.full ? 'checked' : ''}><span>Nach der vollen Einheit</span></label>
+        <label class="switch"><input type="checkbox" name="showerMini" ${shower.mini ? 'checked' : ''}><span>Nach der Mini-Version</span></label>
+        <label class="field set-row"><span>Dauer</span><span class="with-unit"><input type="number" name="showerDur" min="5" step="5" value="${shower.dur}"><em>Min</em></span></label>
       </fieldset>
       <label class="switch"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}><span>Aktiv (pausierte werden nicht eingeplant)</span></label>
       <div class="row between gap">
@@ -94,6 +106,12 @@ function editor(r) {
         color: (el, _, { dlg }) => {
           st.color = el.dataset.c;
           dlg.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === el));
+          // Google-Farbe folgt der App-Farbe, solange keine eigene gewählt wurde
+          if (!st.gcal) dlg.querySelector('.gcal-wrap').innerHTML = gcalSwatches('gcal', gcalVal(), { withDefault: false });
+        },
+        gcal: (el, _, { dlg }) => {
+          st.gcal = el.dataset.val;
+          dlg.querySelectorAll('.gsw').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
         },
         del: async (_, __, { close }) => {
           close();
@@ -118,6 +136,8 @@ function editor(r) {
             placement: st.placement, color: st.color, days: st.days,
             mini: miniName ? { name: miniName, dur: Math.max(5, Number(f.get('miniDur')) || 10) } : null,
             active: f.get('active') === 'on',
+            gcalColor: st.gcal,
+            shower: { full: f.get('showerFull') === 'on', mini: f.get('showerMini') === 'on', dur: Math.max(5, Number(f.get('showerDur')) || 20) },
             deleted: false,
           });
           close();

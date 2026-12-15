@@ -43,6 +43,15 @@ function subtract(windows, busy) {
   return out.filter(([s, e]) => e - s >= 5);
 }
 
+/** Duschzeit nach einer Gewohnheit (volle bzw. Mini-Version), 0 = keine */
+export function showerFor(r, useMini) {
+  const sh = r?.shower;
+  if (!sh) return 0;
+  return (useMini ? sh.mini : sh.full) ? Math.max(5, Number(sh.dur) || 20) : 0;
+}
+
+const KEEP_KINDS = new Set(['routine', 'task', 'shower']);
+
 function shiftInfo(shift, s) {
   if (!shift || shift.deleted || shift.type === 'off' || !shift.start || !shift.end) return null;
   const start = toMin(shift.start);
@@ -159,7 +168,7 @@ export function planWeek(p) {
     const dayEnd = (D.bed ?? (toMin(s.bedtime))) - s.windDown;
     const busy = [];
     if (sh) busy.push([sh.prepStart - s.gap, sh.home + s.gap]);
-    for (const k of keep.filter((b) => b.date === d && (b.kind === 'routine' || b.kind === 'task'))) {
+    for (const k of keep.filter((b) => b.date === d && KEEP_KINDS.has(b.kind))) {
       busy.push([k.start - s.gap, k.end + s.gap]);
     }
     let win = subtract([[dayStart, dayEnd]], busy);
@@ -172,7 +181,7 @@ export function planWeek(p) {
   const keptRoutineCount = {};
   for (const k of keep) {
     if (!dates.includes(k.date)) continue;
-    if (k.kind !== 'routine' && k.kind !== 'task') continue;
+    if (!KEEP_KINDS.has(k.kind)) continue;
     blocks.push({ ...k });
     if (k.kind === 'routine') {
       keptRoutineCount[k.refId] = (keptRoutineCount[k.refId] || 0) + 1;
@@ -183,8 +192,11 @@ export function planWeek(p) {
   const keptTaskIds = new Set(keep.filter((k) => k.kind === 'task').map((k) => k.refId));
 
   // ---------- 3: Gewohnheiten ----------
-  /** findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück. */
-  function findSlot(r, d, minDur, maxDur) {
+  /**
+   * findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück.
+   * `extra` = Zeit, die direkt danach zusätzlich frei sein muss (z. B. Duschen).
+   */
+  function findSlot(r, d, minDur, maxDur, extra = 0) {
     const D = day[d];
     const sh = D.shift;
     if (r.placement === 'bedtime') {
@@ -199,9 +211,9 @@ export function planWeek(p) {
     const W = D.windows;
     const pick = (ranges, mode) => {
       for (const dur of [maxDur, minDur]) {
-        const fits = ranges.filter(([a, b]) => b - a >= dur);
+        const fits = ranges.filter(([a, b]) => b - a >= dur + extra);
         if (!fits.length) continue;
-        if (mode === 'late') { const [, b] = fits[fits.length - 1]; return { start: b - dur, dur }; }
+        if (mode === 'late') { const [, b] = fits[fits.length - 1]; return { start: b - dur - extra, dur }; }
         const [a] = fits[0]; return { start: a, dur };
       }
       return null;
@@ -224,7 +236,7 @@ export function planWeek(p) {
         else cands = [...clip(OFF_DAY_FLEX_START, 2 * DAY), ...clip(-DAY, OFF_DAY_FLEX_START)];
         // größtes passendes Fenster bevorzugen, damit Platz für anderes bleibt
         for (const dur of [maxDur, minDur]) {
-          const fits = cands.filter(([a, b]) => b - a >= dur);
+          const fits = cands.filter(([a, b]) => b - a >= dur + extra);
           if (fits.length) return { start: fits[0][0], dur };
         }
         return null;
@@ -239,7 +251,7 @@ export function planWeek(p) {
 
   const routines = (p.routines || []).filter((r) => r.active && !r.deleted && r.perWeek > 0);
   const tight = routines.map((r) => {
-    const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur)).length;
+    const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur, showerFor(r, false))).length;
     return { r, ratio: n / Math.max(1, r.perWeek) };
   }).sort((a, b) => (a.r.placement === 'bedtime') - (b.r.placement === 'bedtime') || a.ratio - b.ratio);
 
@@ -269,7 +281,7 @@ export function planWeek(p) {
         if (r.placement === 'bedtime' && bedRoutine[d]) continue;
         const minD = useMini ? r.mini.dur : r.minDur;
         const maxD = useMini ? r.mini.dur : r.maxDur;
-        const slot = findSlot(r, d, minD, maxD);
+        const slot = findSlot(r, d, minD, maxD, r.placement === 'bedtime' ? 0 : showerFor(r, useMini));
         if (!slot) continue;
         const sc = scoreDay(d, slot);
         if (!best || sc > best.sc) best = { d, slot, sc };
@@ -281,10 +293,16 @@ export function planWeek(p) {
         title: useMini ? r.mini.name : r.name, emoji: r.emoji, color: r.color, mini: !!useMini,
       };
       blocks.push(block);
+      let end = block.end;
+      const shower = slot.bedtime ? 0 : showerFor(r, useMini);
+      if (shower) {
+        blocks.push({ id: uid(), date: d, kind: 'shower', parent: block.id, start: end, end: end + shower, title: 'Duschen', emoji: '🚿' });
+        end += shower;
+      }
       day[d].routinesHere.add(r.id);
       chosen.push(d);
       if (slot.bedtime) bedRoutine[d] = block;
-      consume(d, block.start, block.end);
+      consume(d, block.start, end);
       return true;
     };
 

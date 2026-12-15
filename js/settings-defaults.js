@@ -11,7 +11,31 @@ export const DEFAULT_SETTINGS = {
   gentleShift: true,       // Schlafenszeit am Vorabend sanft mitverschieben
   taskMinShiftDay: 60,     // max. Aufgabenzeit an Arbeitstagen
   taskMinFreeDay: 180,     // max. Aufgabenzeit an freien Tagen
-  export: { shift: true, commute: true, prep: true, routine: true, task: true, winddown: true, bedtime: true },
+  export: { shift: true, commute: true, prep: true, routine: true, shower: true, task: true, winddown: true, bedtime: true },
+  // Google-Kalender-Farben (colorId 1–11, '0' = Standardfarbe des Kalenders)
+  calColors: { shift: '8', commute: '8', prep: '8', shower: '8', taskImportant: '6', task: '7', winddown: '1', bedtime: '9' },
+  autoCalendar: true,      // Plan-Änderungen automatisch in den Kalender übertragen
   calendarId: null,
   theme: 'auto',
 };
+
+/** Google-Kalender-Farben (IDs und Farbtöne wie in Google Kalender) */
+export const GCAL_COLORS = {
+  '0': { name: 'Kalenderfarbe', hex: null },
+  '1': { name: 'Lavendel', hex: '#7986CB' },
+  '2': { name: 'Salbei', hex: '#33B679' },
+  '3': { name: 'Weintraube', hex: '#8E24AA' },
+  '4': { name: 'Flamingo', hex: '#E67C73' },
+  '5': { name: 'Banane', hex: '#F6BF26' },
+  '6': { name: 'Mandarine', hex: '#F4511E' },
+  '7': { name: 'Pfau', hex: '#039BE5' },
+  '8': { name: 'Graphit', hex: '#616161' },
+  '9': { name: 'Heidelbeere', hex: '#3F51B5' },
+  '10': { name: 'Basilikum', hex: '#0B8043' },
+  '11': { name: 'Tomate', hex: '#D50000' },
+};
+
+/** App-Farbe einer Gewohnheit -> passende Google-Farbe (wenn nichts eigenes gewählt ist) */
+export const APP_TO_GCAL = { sage: '2', sand: '5', dusk: '9', rose: '4', sky: '7', clay: '6' };
+
+export const DEFAULT_SHOWER = { full: false, mini: false, dur: 20 };

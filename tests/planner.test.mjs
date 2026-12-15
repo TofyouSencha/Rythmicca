@@ -66,4 +66,28 @@ for (const b of res.blocks.filter((x) => x.refId === 'sport')) {
   const prep = res.blocks.find((x) => x.date === b.date && x.kind === 'prep');
   if (prep) assert.ok(b.end <= prep.start);
 }
+
+// --- Duschen nach dem Sport (nur volle Einheit) ---
+const withShower = routines.map((r) => r.id === 'sport' ? { ...r, perWeek: 4, shower: { full: true, mini: false, dur: 20 } } : r);
+const r2 = planWeek({ weekStart: week, settings: s, shifts, routines: withShower, tasks, seed: 7 });
+const sportBlocks = r2.blocks.filter((b) => b.refId === 'sport');
+const showers = r2.blocks.filter((b) => b.kind === 'shower');
+console.log('\nSport mit Duschen:', sportBlocks.map((b) => `${b.date} ${fmt(b.start)} ${b.mini ? 'mini' : 'voll'}`), 'Duschen:', showers.length);
+assert.ok(showers.length >= 1);
+for (const b of sportBlocks) {
+  const sh = showers.find((x) => x.parent === b.id);
+  if (b.mini) assert.ok(!sh, 'Mini-Version ohne Duschen');
+  else {
+    assert.ok(sh, 'volle Einheit mit Duschen');
+    assert.equal(sh.start, b.end);
+    assert.equal(sh.end - sh.start, 20);
+    const prep = r2.blocks.find((x) => x.date === b.date && x.kind === 'prep');
+    if (prep) assert.ok(sh.end <= prep.start, 'Duschen endet vor dem Fertigmachen');
+  }
+}
+for (const d of Object.keys(r2.nights)) {
+  const bs = r2.blocks.filter((b) => b.date === d && b.kind !== 'sleep').sort((a, b) => a.start - b.start);
+  for (let i = 1; i < bs.length; i++) assert.ok(bs[i].start >= bs[i - 1].end, `Überschneidung am ${d}: ${bs[i - 1].title} / ${bs[i].title}`);
+}
+
 console.log('\n✓ Alle Prüfungen bestanden');

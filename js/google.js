@@ -2,7 +2,8 @@
 // App-Ordner in Google Drive und Export in einen eigenen Google-Kalender "Rhythmus".
 
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES } from '../config.js';
-import { getState, absorb, snapshot, setSettings } from './store.js';
+import { getState, absorb, snapshot, setSettings, DEFAULT_SETTINGS } from './store.js';
+import { APP_TO_GCAL } from './settings-defaults.js';
 import { toRfc3339, addDays } from './time.js';
 
 const TOKEN_KEY = 'rhythmus.token';
@@ -168,8 +169,6 @@ export function scheduleSync() {
 
 const CAL = 'https://www.googleapis.com/calendar/v3';
 
-const COLOR_IDS = { sage: '2', sand: '5', dusk: '9', rose: '4', sky: '7', clay: '6' };
-
 async function ensureCalendar() {
   const id = getState().settings.calendarId;
   if (id) {
@@ -188,25 +187,59 @@ async function ensureCalendar() {
   return cal.id;
 }
 
+/** Google-Farbe (colorId) für einen Block – aus den Einstellungen bzw. der Gewohnheit */
+export function colorFor(b) {
+  const st = getState();
+  const cc = { ...DEFAULT_SETTINGS.calColors, ...(st.settings.calColors || {}) };
+  let id;
+  if (b.kind === 'routine') {
+    const r = st.routines[b.refId];
+    id = r?.gcalColor || APP_TO_GCAL[r?.color || b.color] || '2';
+  } else if (b.kind === 'task') id = b.important ? cc.taskImportant : cc.task;
+  else id = cc[b.kind] ?? '8';
+  return id && id !== '0' ? String(id) : null;
+}
+
 function blockToEvent(b, ws) {
-  const kindLabel = { prep: 'Fertigmachen', commute: 'Weg', shift: 'Arbeit', routine: 'Gewohnheit', task: 'Aufgabe', winddown: 'Abschalten' };
-  let colorId = '8';
-  if (b.kind === 'routine') colorId = COLOR_IDS[b.color] || '2';
-  if (b.kind === 'task') colorId = b.important ? '6' : '7';
-  if (b.kind === 'winddown') colorId = '1';
+  const kindLabel = { prep: 'Fertigmachen', commute: 'Weg', shift: 'Arbeit', routine: 'Gewohnheit', task: 'Aufgabe', winddown: 'Abschalten', shower: 'Duschen' };
   const reminders = (b.kind === 'routine' || b.kind === 'task' || b.kind === 'winddown')
     ? { useDefault: false, overrides: [{ method: 'popup', minutes: b.kind === 'winddown' ? 0 : 10 }] }
     : { useDefault: false, overrides: [] };
-  return {
+  const ev = {
     summary: `${b.emoji ? b.emoji + ' ' : ''}${b.title}${b.mini ? ' (Mini)' : ''}`,
     description: [b.sub, kindLabel[b.kind] ? `Rhythmus · ${kindLabel[b.kind]}` : 'Rhythmus'].filter(Boolean).join('\n'),
     start: { dateTime: toRfc3339(b.date, b.start) },
     end: { dateTime: toRfc3339(b.date, b.end) },
-    colorId,
     reminders,
     transparency: b.kind === 'winddown' ? 'transparent' : 'opaque',
-    extendedProperties: { private: { app: 'rhythmus', week: ws, blockId: b.id } },
   };
+  const colorId = colorFor(b);
+  if (colorId) ev.colorId = colorId;
+  // Fingerabdruck: Nur geänderte Termine werden neu geschrieben
+  const sig = hash(JSON.stringify(ev));
+  ev.extendedProperties = { private: { app: 'rhythmus', week: ws, blockId: b.id, sig } };
+  return ev;
+}
+
+function hash(str) {
+  let h = 5381;
+  for (let i = 0; i < str.length; i++) h = ((h << 5) + h + str.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+/** Welche Termine gehören zu diesem Plan? (gemäß Export-Einstellungen) */
+function planEvents(plan) {
+  const ex = { ...DEFAULT_SETTINGS.export, ...getState().settings.export };
+  const ws = plan.weekStart;
+  const events = [];
+  for (const b of plan.blocks) {
+    if (b.kind === 'sleep') {
+      if (ex.bedtime) events.push(blockToEvent({ ...b, id: b.id + '-bed', kind: 'bedtime', title: 'Schlafenszeit', end: b.start + 15, emoji: '🌙' }, ws));
+      continue;
+    }
+    if (ex[b.kind]) events.push(blockToEvent(b, ws));
+  }
+  return events;
 }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -228,17 +261,20 @@ async function pool(items, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
 }
 
-/** Schreibt den Wochenplan in den Kalender "Rhythmus" (alte Einträge dieser Woche werden ersetzt). */
+/**
+ * Gleicht den Kalender "Rhythmus" mit dem Wochenplan ab: Neues wird eingetragen,
+ * Geändertes aktualisiert, Entferntes gelöscht. Unveränderte Termine bleiben unberührt.
+ */
 export async function exportWeek(plan, onProgress = () => {}) {
-  const s = getState().settings;
   const calId = await ensureCalendar();
   const ws = plan.weekStart;
+  const base = `${CAL}/calendars/${encodeURIComponent(calId)}/events`;
 
-  // alte Einträge dieser Woche finden
+  // vorhandene Einträge dieser Woche
   const old = [];
   let pageToken = '';
   do {
-    const url = `${CAL}/calendars/${encodeURIComponent(calId)}/events?maxResults=250&privateExtendedProperty=${encodeURIComponent('week=' + ws)}` +
+    const url = `${base}?maxResults=250&privateExtendedProperty=${encodeURIComponent('week=' + ws)}` +
       `&timeMin=${encodeURIComponent(toRfc3339(addDays(ws, -2), 0))}&timeMax=${encodeURIComponent(toRfc3339(addDays(ws, 9), 0))}` +
       (pageToken ? `&pageToken=${pageToken}` : '');
     const r = await api(url);
@@ -246,32 +282,99 @@ export async function exportWeek(plan, onProgress = () => {}) {
     pageToken = r.nextPageToken || '';
   } while (pageToken);
 
-  const ex = s.export;
-  const events = [];
-  for (const b of plan.blocks) {
-    if (b.kind === 'sleep') {
-      if (ex.bedtime) {
-        events.push(blockToEvent({ ...b, kind: 'bedtime', title: 'Schlafenszeit', end: b.start + 15, emoji: '🌙' }, ws));
-      }
-      continue;
-    }
-    if (ex[b.kind]) events.push(blockToEvent(b, ws));
+  const events = planEvents(plan);
+  const byBlock = new Map();
+  const toDelete = [];
+  for (const e of old) {
+    const k = e.extendedProperties?.private?.blockId;
+    if (!k || byBlock.has(k)) toDelete.push(e); else byBlock.set(k, e);
   }
+  const toInsert = [], toUpdate = [];
+  for (const ev of events) {
+    const k = ev.extendedProperties.private.blockId;
+    const cur = byBlock.get(k);
+    if (!cur) toInsert.push(ev);
+    else {
+      byBlock.delete(k);
+      if (cur.extendedProperties?.private?.sig !== ev.extendedProperties.private.sig) toUpdate.push({ id: cur.id, ev });
+    }
+  }
+  toDelete.push(...byBlock.values());
 
-  const total = old.length + events.length;
+  const total = toDelete.length + toInsert.length + toUpdate.length;
   let done = 0;
   const tick = () => onProgress(++done, total);
-  await pool(old, 4, async (e) => {
-    await api(`${CAL}/calendars/${encodeURIComponent(calId)}/events/${e.id}`, { method: 'DELETE' }).catch((err) => {
-      if (err.status !== 410 && err.status !== 404) throw err;
-    });
+  const json = { 'Content-Type': 'application/json' };
+  await pool(toDelete, 4, async (e) => {
+    await api(`${base}/${e.id}`, { method: 'DELETE' }).catch((err) => { if (err.status !== 410 && err.status !== 404) throw err; });
     tick();
   });
-  await pool(events, 4, async (ev) => {
-    await api(`${CAL}/calendars/${encodeURIComponent(calId)}/events`, {
-      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(ev),
-    });
+  await pool(toUpdate, 4, async ({ id, ev }) => {
+    await api(`${base}/${id}`, { method: 'PUT', headers: json, body: JSON.stringify(ev) });
     tick();
   });
-  return events.length;
+  await pool(toInsert, 4, async (ev) => {
+    await api(base, { method: 'POST', headers: json, body: JSON.stringify(ev) });
+    tick();
+  });
+  markSynced(plan);
+  return { total: events.length, changed: total };
+}
+
+// ---------- Automatischer Kalender-Abgleich ----------
+
+const CAL_SYNC_KEY = 'rhythmus.calSynced';
+
+function calSig(plan) {
+  return hash(JSON.stringify(planEvents(plan).map((e) => [e.extendedProperties.private.blockId, e.extendedProperties.private.sig])));
+}
+
+function readSynced() { try { return JSON.parse(localStorage.getItem(CAL_SYNC_KEY) || '{}'); } catch { return {}; } }
+
+function markSynced(plan) {
+  const m = readSynced();
+  m[plan.weekStart] = calSig(plan);
+  localStorage.setItem(CAL_SYNC_KEY, JSON.stringify(m));
+}
+
+/** Wochen (ab der aktuellen), deren Plan sich seit dem letzten Abgleich geändert hat */
+export function pendingCalendarWeeks(currentWeek) {
+  const st = getState();
+  if (!st.settings.autoCalendar) return [];
+  const m = readSynced();
+  return Object.values(st.plans)
+    .filter((p) => !p.deleted && p.weekStart >= currentWeek && p.blocks?.length)
+    .filter((p) => m[p.weekStart] !== calSig(p))
+    .map((p) => p.weekStart)
+    .sort();
+}
+
+let calTimer = null, calRunning = false, calAgain = false;
+/**
+ * Nach Änderungen kurz warten und dann geänderte Wochen in den Kalender übertragen.
+ * `onDone(weeks)` wird nach erfolgreichem Abgleich aufgerufen.
+ */
+export function scheduleCalendarSync(currentWeek, onDone = () => {}, delay = 4000) {
+  if (!isConfigured() || !hasToken() || !getState().settings.autoCalendar) return;
+  clearTimeout(calTimer);
+  calTimer = setTimeout(async () => {
+    if (calRunning) { calAgain = true; return; }
+    const weeks = pendingCalendarWeeks(currentWeek);
+    if (!weeks.length) return;
+    calRunning = true;
+    setStatus({ state: 'syncing' });
+    try {
+      for (const ws of weeks) {
+        const plan = getState().plans[ws];
+        if (plan) await exportWeek(plan);
+      }
+      setStatus({ state: 'ok', last: Date.now(), message: '' });
+      onDone(weeks);
+    } catch (e) {
+      if (e.message !== 'needsLogin') setStatus({ state: 'error', message: `Kalender: ${e.message}` });
+    } finally {
+      calRunning = false;
+      if (calAgain) { calAgain = false; scheduleCalendarSync(currentWeek, onDone, 1000); }
+    }
+  }, delay);
 }

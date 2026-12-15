@@ -12,12 +12,20 @@ const COLLECTIONS = ['shifts', 'routines', 'tasks', 'plans', 'checks', 'days'];
 import { DEFAULT_SETTINGS } from './settings-defaults.js';
 export { DEFAULT_SETTINGS };
 
+function withDefaults(set = {}) {
+  return {
+    ...DEFAULT_SETTINGS, ...set,
+    export: { ...DEFAULT_SETTINGS.export, ...(set.export || {}) },
+    calColors: { ...DEFAULT_SETTINGS.calColors, ...(set.calColors || {}) },
+  };
+}
+
 function seed() {
   const now = Date.now();
   const r = (o) => ({ id: uid(), active: true, deleted: false, days: [], _u: now, ...o });
   const routines = [
     r({ name: 'Sport', emoji: '🏃', color: 'sage', minDur: 60, maxDur: 60, perWeek: 2, placement: 'beforeWork',
-        mini: { name: '15 Min Mobility', dur: 15 }, order: 0 }),
+        mini: { name: '15 Min Mobility', dur: 15 }, shower: { full: true, mini: false, dur: 20 }, order: 0 }),
     r({ name: 'Hobby', emoji: '🎨', color: 'sand', minDur: 60, maxDur: 120, perWeek: 4, placement: 'flex',
         mini: null, order: 1 }),
     r({ name: 'Lesen', emoji: '📖', color: 'dusk', minDur: 20, maxDur: 20, perWeek: 5, placement: 'bedtime',
@@ -44,8 +52,12 @@ function load() {
     const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw);
-      s.settings = { ...DEFAULT_SETTINGS, ...s.settings, export: { ...DEFAULT_SETTINGS.export, ...(s.settings?.export || {}) } };
+      s.settings = withDefaults(s.settings);
       for (const c of COLLECTIONS) s[c] ||= {};
+      // Bestehendes "Sport" bekommt einmalig die Dusch-Option (volle Einheit an, Mini aus)
+      for (const r of Object.values(s.routines)) {
+        if (r.shower === undefined && /sport|training|laufen|gym|fitness/i.test(r.name || '')) r.shower = { full: true, mini: false, dur: 20 };
+      }
       s.meta ||= {};
       return s;
     }
@@ -108,7 +120,7 @@ export function merge(local, remote) {
   if (!remote) return local;
   const out = { ...local };
   out.settings = (remote.settings?._u || 0) > (local.settings?._u || 0)
-    ? { ...DEFAULT_SETTINGS, ...remote.settings, export: { ...DEFAULT_SETTINGS.export, ...(remote.settings.export || {}) } }
+    ? withDefaults(remote.settings)
     : local.settings;
   for (const c of COLLECTIONS) {
     const a = local[c] || {}, b = remote[c] || {};

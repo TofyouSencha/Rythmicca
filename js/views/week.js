@@ -5,6 +5,7 @@ import { getPlan, generatePlan, planIsStale } from '../logic.js';
 import { blockRow, blockSheet, shiftSheet, onCheck, SHIFT_LABEL } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
+import { importSheet } from './import.js';
 
 let ws = weekStart(today());
 
@@ -74,6 +75,8 @@ function dayCards(plan) {
   }).join('')}</div>`;
 }
 
+const autoCal = () => getState().settings.autoCalendar && google.isConfigured() && google.hasToken();
+
 export function render() {
   const plan = getPlan(ws);
   const stale = planIsStale(ws);
@@ -96,7 +99,10 @@ export function render() {
 
     <section class="card">
       <div class="card-head"><h2>Schichten</h2>
-        ${missing === 7 && prevHas ? `<button class="btn ghost small" data-act="copyPrev">Wie letzte Woche</button>` : ''}
+        <div class="row gap-s wrap end">
+          ${missing === 7 && prevHas ? `<button class="btn ghost small" data-act="copyPrev">Wie letzte Woche</button>` : ''}
+          <button class="btn ghost small" data-act="importShot">${icon('image', 15)} Aus Screenshot</button>
+        </div>
       </div>
       ${shiftStrip()}
       ${missing && missing < 7 ? `<p class="hint">${missing} ${missing === 1 ? 'Tag' : 'Tage'} ohne Eintrag zählen als frei.</p>` : ''}
@@ -121,7 +127,8 @@ export function render() {
         <button class="btn ${stale ? 'ghost' : 'primary'}" data-act="export">${icon('calendar', 16)} ${plan.exportedAt ? 'Kalender aktualisieren' : 'In Google Kalender übernehmen'}</button>
         <button class="btn ghost" data-act="ics" title="Kalenderdatei für jeden Kalender">.ics</button>
       </div>
-      ${plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${new Date(plan.exportedAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
+      ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender wird automatisch aktuell gehalten${plan.exportedAt ? ` · zuletzt ${new Date(plan.exportedAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</p>` :
+        plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${new Date(plan.exportedAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
       ${stale ? `<p class="hint">${icon('alert', 14)} Schichten oder Einstellungen haben sich seit dem Vorschlag geändert.</p>` : ''}
       ${warnings.map((w) => `<p class="hint warn">${icon('moon', 14)} ${WEEKDAYS[(parseIso(w.date).getDay() + 6) % 7]}: ${esc(w.text)}</p>`).join('')}
       ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
@@ -147,9 +154,9 @@ async function doExport(btn) {
   try {
     if (!google.hasToken()) await google.connect();
     btn.disabled = true;
-    const n = await google.exportWeek(plan, (done, total) => { btn.textContent = `Übertrage… ${Math.round((done / total) * 100)} %`; });
+    const r = await google.exportWeek(plan, (done, total) => { btn.textContent = `Übertrage… ${Math.round((done / total) * 100)} %`; });
     put('plans', ws, { exportedAt: Date.now() });
-    toast(`${n} Termine im Kalender „Rhythmus“ ✓`);
+    toast(r.changed ? `${r.total} Termine im Kalender „Rhythmus“ ✓` : 'Kalender ist schon aktuell ✓');
   } catch (e) {
     console.error(e);
     toast(e.message === 'needsLogin' ? 'Bitte erneut anmelden und nochmal tippen.' : `Das hat nicht geklappt: ${e.message}`);
@@ -173,11 +180,12 @@ export const handlers = {
     generate: () => { generatePlan(ws); toast('Dein Wochenplan ist da ✨'); },
     regen: async () => {
       const plan = getPlan(ws);
-      if (plan?.exportedAt && !(await confirmSheet('Neu vorschlagen?', 'Der Plan ändert sich. Übernimm ihn danach erneut in den Kalender, damit beides zusammenpasst.', 'Neu vorschlagen'))) return;
+      if (plan?.exportedAt && !autoCal() && !(await confirmSheet('Neu vorschlagen?', 'Der Plan ändert sich. Übernimm ihn danach erneut in den Kalender, damit beides zusammenpasst.', 'Neu vorschlagen'))) return;
       generatePlan(ws, { reshuffle: !planIsStale(ws) });
       toast('Neuer Vorschlag');
     },
     export: (el) => doExport(el),
+    importShot: () => importSheet(null, (w) => { ws = w; window.dispatchEvent(new Event('rhythmus:refresh')); }),
     ics: () => {
       const plan = getPlan(ws);
       if (!plan) return;

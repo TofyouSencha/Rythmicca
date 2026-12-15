@@ -3,7 +3,8 @@
 import { esc, icon, openSheet, segmented, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort } from '../time.js';
 import { put, remove, get, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower } from '../logic.js';
+import { DEFAULT_SHOWER } from '../settings-defaults.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei' };
 const SHIFT_DEFAULTS = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
@@ -19,6 +20,7 @@ export function blockRow(b, { checkable = true, showNow = false } = {}) {
   if (b.kind === 'routine' || b.kind === 'task') sub = fmtDur(dur) + (b.mini ? ' · Mini-Version' : '') + (b.locked ? ` · ${icon('lock', 12)}` : '');
   if (b.kind === 'sleep') sub = `bis ${fmt(b.end)} · ${fmtDur(dur).replace(' Std', ' Std')}`;
   if (b.kind === 'shift') sub = `bis ${fmt(b.end)}`;
+  if (b.kind === 'shower') sub = fmtDur(dur);
   const feel = check?.feeling ? `<span class="feel-tag" title="${FEELINGS[check.feeling].label}">${FEELINGS[check.feeling].emoji}</span>` : '';
   return `
   <div class="blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${done ? 'done' : ''} ${skipped ? 'skipped' : ''} ${now ? 'now' : ''}"
@@ -97,6 +99,17 @@ export function blockSheet(plan, id) {
   const b = findBlock(plan, id);
   if (!b) return;
   const editable = b.kind === 'routine' || b.kind === 'task';
+  if (b.kind === 'shower') {
+    const parent = plan.blocks.find((x) => x.id === b.parent);
+    openSheet({
+      title: '🚿 Duschen',
+      body: `<p class="big-time">${fmt(b.start)} – ${fmt(b.end)}</p>
+        <p class="muted">Gehört zu ${parent ? `<strong>${esc(parent.title)}</strong>` : 'der Einheit davor'} und wandert mit, wenn du sie verschiebst.</p>
+        <div class="row end"><button class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Duschen entfernen</button></div>`,
+      handlers: { click: { del: (_, __, { close }) => { removeBlock(plan.weekStart, b.id); close(); toast('Entfernt'); } } },
+    });
+    return;
+  }
   if (!editable) {
     const info = {
       shift: 'Deine Schicht. Ändern kannst du sie oben in der Wochenansicht unter „Schichten“.',
@@ -112,6 +125,10 @@ export function blockSheet(plan, id) {
     return;
   }
   const days = weekDates(weekStart(b.date));
+  const existing = showerOf(plan, b.id);
+  const hasShower = !!existing;
+  const r = b.kind === 'routine' ? get('routines', b.refId) : null;
+  const showerDur = existing ? existing.end - existing.start : (r?.shower?.dur || DEFAULT_SHOWER.dur);
   const body = `
     <form data-act="saveBlock" class="stack">
       <label class="field"><span>Tag</span>
@@ -121,6 +138,7 @@ export function blockSheet(plan, id) {
         <label class="field grow"><span>Beginn</span><input type="time" name="start" value="${fmt(b.start)}" required></label>
         <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" step="5" value="${b.end - b.start}" required></label>
       </div>
+      ${b.kind === 'routine' ? `<label class="switch"><input type="checkbox" name="shower" ${hasShower ? 'checked' : ''}><span>🚿 Danach duschen <span class="muted">(${showerDur} Min)</span></span></label>` : ''}
       <p class="hint">${icon('lock', 14)} Angepasste Blöcke bleiben beim „Neu vorschlagen“ an ihrem Platz.</p>
       <div class="row between gap">
         <button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Aus Plan entfernen</button>
@@ -137,9 +155,12 @@ export function blockSheet(plan, id) {
           const start = toMin(f.get('start'));
           const dur = Math.max(5, Number(f.get('dur')) || 30);
           const date = f.get('date');
+          const wantShower = b.kind === 'routine' && f.get('shower') === 'on';
           updateBlock(plan.weekStart, b.id, { date, start, end: start + dur });
+          if (b.kind === 'routine' && wantShower !== hasShower) setShower(plan.weekStart, b.id, wantShower, showerDur);
           close();
-          const clash = plan.blocks.filter((x) => x.id !== b.id && x.date === date && x.kind !== 'sleep' && x.start < start + dur && x.end > start);
+          const end = start + dur + (wantShower ? showerDur : 0);
+          const clash = plan.blocks.filter((x) => x.id !== b.id && x.parent !== b.id && x.date === date && x.kind !== 'sleep' && x.start < end && x.end > start);
           toast(clash.length
             ? `Verschoben – überschneidet sich mit ${clash.map((x) => x.title).join(', ')}. „Neu vorschlagen“ ordnet den Rest drumherum.`
             : 'Verschoben');

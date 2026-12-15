@@ -1,4 +1,6 @@
-import { subscribe, getState } from './store.js';
+import { subscribe, getState, put } from './store.js';
+import { weekStart, today as todayIso } from './time.js';
+import { importSheet } from './views/import.js';
 import { icon, toast } from './ui.js';
 import * as google from './google.js';
 import * as today from './views/today.js';
@@ -86,6 +88,7 @@ async function globalAction(a) {
     try {
       if (!google.hasToken()) await google.connect();
       if (await google.syncNow()) toast('Synchronisiert ✓');
+      kickCalendar(500);
     } catch (err) { toast(err.message); }
   }
 }
@@ -106,17 +109,28 @@ window.addEventListener('resize', () => {
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
+// Geänderte Wochenpläne automatisch in den Google-Kalender übertragen
+function kickCalendar(delay) {
+  google.scheduleCalendarSync(weekStart(todayIso()), (weeks) => {
+    const now = Date.now();
+    for (const w of weeks) put('plans', w, { exportedAt: now });
+  }, delay);
+}
+
 subscribe((reason) => {
   // Sheets offen? Hintergrund trotzdem aktualisieren – Fokus im Sheet bleibt erhalten.
   render();
   if (reason !== 'sync' && reason !== 'meta') google.scheduleSync();
+  if (reason === 'plans' || reason === 'settings' || reason === 'routines' || reason === 'sync' || reason === 'import') kickCalendar();
 });
+window.addEventListener('rhythmus:refresh', () => { render(); kickCalendar(1500); });
 google.onStatus(() => renderChrome());
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     render(); // Datum/Uhrzeit aktualisieren
     if (google.hasToken()) google.syncNow();
+    kickCalendar(1500);
   }
 });
 // Jede Minute die "Jetzt"-Markierung aktualisieren (nicht, wenn gerade getippt wird)
@@ -126,6 +140,24 @@ setInterval(() => {
 
 render();
 if (google.hasToken()) google.syncNow();
+kickCalendar(3000);
+
+// Bild über "Teilen" an die installierte App geschickt (Android): Import öffnen
+async function sharedImage() {
+  const params = new URLSearchParams(location.search);
+  if (!params.has('share')) return;
+  history.replaceState(null, '', location.pathname + '#/woche');
+  render();
+  try {
+    const c = await caches.open('rhythmus-share');
+    const res = await c.match('shared-image');
+    if (!res) { toast('Kein Bild angekommen – bitte nochmal teilen.'); return; }
+    const blob = await res.blob();
+    await c.delete('shared-image');
+    importSheet(blob, (w) => { location.hash = '#/woche'; week.setWeek(w); render(); });
+  } catch (e) { console.warn(e); }
+}
+sharedImage();
 
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   // Neue Version installiert? Einmal neu laden, damit sie sofort gilt.

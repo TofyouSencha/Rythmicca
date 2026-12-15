@@ -1,4 +1,5 @@
 // Kleine UI-Bausteine: Escaping, Icons, Bottom-Sheets, Toasts.
+import { GCAL_COLORS } from './settings-defaults.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -25,6 +26,10 @@ const P = {
   lock: '<rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M5 7l1 13h12l1-13M9 7V4h6v3"/>',
   alert: '<path d="M12 9v4M12 17h.01"/><path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z"/>',
+  image: '<rect x="3" y="3.5" width="18" height="17" rx="3"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5-5 3.5 3.5L15 14l5 4.5"/>',
+  drop: '<path d="M12 3.5s-6 6.6-6 10.8a6 6 0 0 0 12 0C18 10.1 12 3.5 12 3.5z"/>',
+  widget: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="17" height="7" rx="2"/>',
+  key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
 };
 
@@ -109,4 +114,18 @@ export function toast(msg) {
 export function segmented(name, options, value, act = 'seg') {
   return `<div class="seg" role="radiogroup">${Object.entries(options).map(([k, label]) =>
     `<button type="button" role="radio" aria-checked="${k === String(value)}" class="${k === String(value) ? 'on' : ''}" data-act="${act}" data-name="${esc(name)}" data-val="${esc(k)}">${label}</button>`).join('')}</div>`;
+}
+
+/** Auswahl einer Google-Kalender-Farbe (Farbkreise wie in Google Kalender) */
+export function gcalSwatches(act, value, { name = '', withDefault = true } = {}) {
+  return `<div class="gcal-sw" role="radiogroup">${Object.entries(GCAL_COLORS)
+    .filter(([id]) => withDefault || id !== '0')
+    .map(([id, c]) => `<button type="button" role="radio" aria-checked="${id === String(value)}" class="gsw ${id === String(value) ? 'on' : ''} ${c.hex ? '' : 'auto'}"
+      style="${c.hex ? `--g:${c.hex}` : ''}" data-act="${act}" data-name="${esc(name)}" data-val="${id}" title="${esc(c.name)}" aria-label="${esc(c.name)}"></button>`).join('')}</div>`;
+}
+
+/** Farbpunkt + Name, z. B. für Einstellungszeilen */
+export function gcalChip(id) {
+  const c = GCAL_COLORS[String(id)] || GCAL_COLORS['0'];
+  return `<span class="gchip"><span class="gdot ${c.hex ? '' : 'auto'}" style="${c.hex ? `--g:${c.hex}` : ''}"></span>${esc(c.name)}</span>`;
 }
