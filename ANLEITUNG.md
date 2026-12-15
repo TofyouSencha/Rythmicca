@@ -117,9 +117,15 @@ Daten überall gleich.
 - **Ausweichzeit:** Gewohnheiten → z. B. Sport → „Passt es da nicht, dann lieber …“: direkt nach der
   Arbeit, abends oder spät abends. Wird genutzt, wenn die Wunschzeit an einem Tag zu knapp ist.
 - **Feste Uhrzeiten:** Gewohnheiten → Neu (oder bearbeiten) → „Wann am liebsten?“ → **Feste Uhrzeit**.
-  Uhrzeit, Dauer, Tage und Rhythmus (jede Woche oder alle 2–4 Wochen, mit Startwoche) einstellen.
-  Der Termin wird sofort in die vorhandenen Wochenpläne eingetragen. Liegt Arbeit oder Schlaf darauf,
-  fällt er an dem Tag aus – das steht im Wochenplan unter „Nicht untergebracht“.
+  Uhrzeit und Dauer einstellen, dann im **Monatskalender** die Tage antippen. Wer ein Muster will,
+  wählt bei „Wiederholen“ z. B. „Alle 2 Wochen“ plus Wochentage – einzelne Tage lassen sich im
+  Kalender trotzdem auslassen (gestrichelt) oder dazunehmen. Der Termin wird sofort in die
+  vorhandenen Wochenpläne eingetragen. Liegt Arbeit oder Schlaf darauf, fällt er an dem Tag aus –
+  das steht im Wochenplan unter „Nicht untergebracht“.
+- **Verschieben per Ziehen:** In **Woche** Gewohnheiten und Aufgaben mit der Maus ziehen – auch auf
+  einen anderen Tag. Auf dem Handy oben „Raster“ wählen, den Eintrag kurz gedrückt halten und ziehen.
+  Verschobene Einträge sind gesperrt 🔒 und bleiben bei „Neu vorschlagen“ stehen.
+- **Symbole:** Einstellungen → Symbole: z. B. 🚌 statt 🚗 für die Anfahrt.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.
 - **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmus“.

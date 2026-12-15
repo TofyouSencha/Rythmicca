@@ -15,6 +15,7 @@ function withDefaults(set = {}) {
     ...DEFAULT_SETTINGS, ...set,
     export: { ...DEFAULT_SETTINGS.export, ...(set.export || {}) },
     calColors: { ...DEFAULT_SETTINGS.calColors, ...(set.calColors || {}) },
+    emojis: { ...DEFAULT_SETTINGS.emojis, ...(set.emojis || {}) },
   };
 }
 

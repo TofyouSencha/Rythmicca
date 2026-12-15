@@ -1,6 +1,6 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder neuen Version VERSION erhÃ¶hen, dann holen sich alle GerÃ¤te die neuen Dateien.
-const VERSION = 'rhythmus-v11';
+const VERSION = 'rhythmus-v12';
 const SHARE_CACHE = 'rhythmus-share';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './config.js', './css/app.css',

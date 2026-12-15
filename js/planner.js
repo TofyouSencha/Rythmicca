@@ -67,6 +67,20 @@ export function fixedActive(r, ws) {
   return ((w % n) + n) % n === 0;
 }
 
+/**
+ * Ist eine Gewohnheit mit fester Uhrzeit an diesem Tag dran?
+ * Muster (`every` 1–4 Wochen + Wochentage `days`) plus einzeln angeklickte Tage (`dates`)
+ * minus einzeln ausgelassene (`skip`). `every: 0` = nur die angeklickten Tage.
+ */
+export function fixedOn(r, d) {
+  if (r?.skip?.includes(d)) return false;
+  if (r?.dates?.includes(d)) return true;
+  const n = Number(r?.every ?? 1);
+  if (!(n >= 1)) return false;
+  if (r.days?.length && !r.days.includes(weekdayIdx(d))) return false;
+  return fixedActive(r, addDays(d, -weekdayIdx(d)));
+}
+
 const KEEP_KINDS = new Set(['routine', 'task', 'shower']);
 
 function shiftInfo(shift, s) {
@@ -165,13 +179,14 @@ export function planWeek(p) {
     const D = day[d];
     const sh = D.shift;
     const add = (b) => blocks.push({ id: uid(), date: d, ...b });
+    const E = s.emojis || {};
 
     if (sh) {
-      add({ kind: 'prep', start: sh.prepStart, end: sh.leave, title: 'Fertigmachen & Essen', emoji: '🍳' });
+      add({ kind: 'prep', start: sh.prepStart, end: sh.leave, title: 'Fertigmachen & Essen', emoji: E.prep || '🍳' });
       add({ kind: 'commute', start: sh.leave, end: sh.start, title: 'Anfahrt',
-            sub: `${s.commute} Min Fahrt · ${s.workBuffer} Min Puffer`, emoji: '🚗' });
-      add({ kind: 'shift', start: sh.start, end: sh.end, title: sh.type === 'early' ? 'Frühschicht' : 'Spätschicht', emoji: '💼' });
-      add({ kind: 'commute', start: sh.end, end: sh.home, title: 'Heimweg', emoji: '🏠' });
+            sub: `${s.commute} Min Fahrt · ${s.workBuffer} Min Puffer`, emoji: E.commuteTo || '🚗' });
+      add({ kind: 'shift', start: sh.start, end: sh.end, title: sh.type === 'early' ? 'Frühschicht' : 'Spätschicht', emoji: E.shift || '💼' });
+      add({ kind: 'commute', start: sh.end, end: sh.home, title: 'Heimweg', emoji: E.commuteHome || '🏠' });
     }
     if (D.bed != null) {
       add({ kind: 'sleep', start: D.bed, end: sleepInfo[addDays(d, 1)].wake + DAY, title: 'Schlafen', emoji: '🌙' });
@@ -212,7 +227,7 @@ export function planWeek(p) {
   // Kommen vor allem anderen dran. Liegt an einem Tag Arbeit oder Schlaf darauf, fällt
   // der Termin dort aus (mit Hinweis), statt verschoben zu werden.
   const fixedRoutines = (p.routines || []).filter((r) =>
-    r.active && !r.deleted && r.placement === 'fixed' && r.time && fixedActive(r, p.weekStart));
+    r.active && !r.deleted && r.placement === 'fixed' && r.time);
   for (const r of fixedRoutines) {
     const start = toMin(r.time);
     const dur = Math.max(5, Number(r.minDur) || 30);
@@ -220,7 +235,7 @@ export function planWeek(p) {
     const end = start + dur + shower;
     const missed = [];
     for (const d of dates) {
-      if (r.days?.length && !r.days.includes(weekdayIdx(d))) continue;
+      if (!fixedOn(r, d)) continue;
       const D = day[d];
       if (D.routinesHere.has(r.id) || isPast(d, start)) continue;
       const sh = D.shift;
@@ -388,7 +403,7 @@ export function planWeek(p) {
     const wdStart = Math.max(floor, D.bed - total);
     const wdEnd = D.bed - dur;
     if (wdEnd - wdStart >= 5) {
-      blocks.push({ id: uid(), date: d, kind: 'winddown', start: wdStart, end: wdEnd, title: 'Abschalten', sub: 'Bildschirme weg, Licht dimmen', emoji: '🕯️' });
+      blocks.push({ id: uid(), date: d, kind: 'winddown', start: wdStart, end: wdEnd, title: 'Abschalten', sub: 'Bildschirme weg, Licht dimmen', emoji: (s.emojis || {}).winddown || '🕯️' });
     }
   }
 

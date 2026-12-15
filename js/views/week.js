@@ -1,7 +1,7 @@
-import { esc, icon, toast, confirmSheet, openSheet } from '../ui.js';
+import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtDur, fmtRange, isoWeek, weekDates, weekStart, addDays, today, WEEKDAYS, parseIso, DAY } from '../time.js';
 import { get, put, getState, list } from '../store.js';
-import { getPlan, generatePlan, planIsStale } from '../logic.js';
+import { getPlan, generatePlan, planIsStale, updateBlock } from '../logic.js';
 import { blockRow, blockSheet, shiftSheet, onCheck, SHIFT_LABEL } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
@@ -10,6 +10,113 @@ import { importSheet } from './import.js';
 let ws = weekStart(today());
 
 export function setWeek(w) { ws = w; }
+
+// Handy: Liste oder Raster (am PC immer Raster)
+const VIEW_KEY = 'rhythmus.weekView';
+const viewMode = () => (localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list');
+
+// ---------- Ziehen & Ablegen im Wochenraster ----------
+// Maus: einfach ziehen. Touch: kurz gedrückt halten, dann ziehen (sonst scrollt die Seite normal).
+const DRAG_KINDS = new Set(['routine', 'task']);
+const SNAP = 5;
+let drag = null;
+let swallowUntil = 0;
+
+function dragTarget(x, y) {
+  const cols = [...drag.grid.querySelectorAll('.g-col')];
+  const rects = cols.map((c) => c.getBoundingClientRect());
+  let i = rects.findIndex((r) => x >= r.left && x <= r.right);
+  if (i < 0) i = x < rects[0].left ? 0 : x > rects[rects.length - 1].right ? cols.length - 1
+    : rects.reduce((bi, r, j) => (Math.abs(x - (r.left + r.right) / 2) < Math.abs(x - (rects[bi].left + rects[bi].right) / 2) ? j : bi), 0);
+  const dur = drag.b.end - drag.b.start;
+  let start = drag.lo + (y - drag.offY - rects[i].top) / drag.k;
+  start = Math.round(start / SNAP) * SNAP;
+  start = Math.max(drag.lo, Math.min(drag.hi - dur, start));
+  return { col: cols[i], date: cols[i].dataset.date, start, end: start + dur };
+}
+
+function dragMove(x, y) {
+  const t = dragTarget(x, y);
+  drag.target = t;
+  if (drag.ghost.parentNode !== t.col) t.col.appendChild(drag.ghost);
+  drag.ghost.style.top = `${(t.start - drag.lo) * drag.k + 1}px`;
+  drag.ghost.dataset.time = `${fmt(t.start)}–${fmt(t.end)}`;
+  // am Rand mitscrollen (Raster auf dem Handy scrollt seitlich, die Seite nach oben/unten)
+  const sc = drag.grid.querySelector('.g-scroll');
+  const r = sc.getBoundingClientRect();
+  if (x > r.right - 36) sc.scrollLeft += 14; else if (x < r.left + 60) sc.scrollLeft -= 14;
+  if (y > window.innerHeight - 50) window.scrollBy(0, 14); else if (y < 70) window.scrollBy(0, -14);
+}
+
+function dragStart() {
+  if (!drag || drag.active) return;
+  drag.active = true;
+  navigator.vibrate?.(12);
+  const g = drag.el.cloneNode(true);
+  g.classList.add('ghost');
+  g.removeAttribute('data-act');
+  drag.ghost = g;
+  drag.el.classList.add('dragging');
+  document.body.classList.add('is-dragging');
+  dragMove(drag.x, drag.y);
+}
+
+function dragEnd(commit) {
+  if (!drag) return;
+  clearTimeout(drag.timer);
+  const d = drag;
+  drag = null;
+  document.body.classList.remove('is-dragging');
+  if (!d.active) return;
+  swallowUntil = Date.now() + 500;
+  d.ghost?.remove();
+  d.el.classList.remove('dragging');
+  const t = d.target;
+  if (!commit || !t || (t.date === d.b.date && t.start === d.b.start)) return;
+  const plan = getPlan(ws);
+  updateBlock(ws, d.b.id, { date: t.date, start: t.start, end: t.end });
+  const clash = (plan?.blocks || []).filter((o) => o.date === t.date && o.id !== d.b.id && o.parent !== d.b.id &&
+    o.kind !== 'sleep' && o.start < t.end && o.end > t.start);
+  const day = WEEKDAYS[(parseIso(t.date).getDay() + 6) % 7];
+  toast(`${d.b.title}: ${day} ${fmt(t.start)} 🔒${clash.length ? ` – überschneidet sich mit ${clash[0].title}` : ''}`);
+}
+
+document.addEventListener('pointerdown', (e) => {
+  const el = e.target.closest?.('.week-grid .g-blk.drag');
+  if (!el || e.button > 0 || e.target.closest('.ghost')) return;
+  const b = getPlan(ws)?.blocks.find((x) => x.id === el.dataset.id);
+  const grid = el.closest('.week-grid');
+  if (!b || !grid) return;
+  const r = el.getBoundingClientRect();
+  drag = {
+    el, grid, b, x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, offY: e.clientY - r.top,
+    lo: Number(grid.dataset.lo), hi: Number(grid.dataset.hi), k: Number(grid.dataset.k),
+    touch: e.pointerType !== 'mouse', pid: e.pointerId, active: false, timer: null,
+  };
+  if (drag.touch) drag.timer = setTimeout(dragStart, 320);
+});
+document.addEventListener('pointermove', (e) => {
+  if (!drag || e.pointerId !== drag.pid) return;
+  drag.x = e.clientX; drag.y = e.clientY;
+  if (!drag.active) {
+    const dist = Math.hypot(e.clientX - drag.x0, e.clientY - drag.y0);
+    if (drag.touch) { if (dist > 10) dragEnd(false); return; } // Finger bewegt sich vorher: normal scrollen
+    if (dist < 5) return;
+    dragStart();
+  }
+  e.preventDefault();
+  dragMove(e.clientX, e.clientY);
+});
+document.addEventListener('pointerup', (e) => { if (drag && e.pointerId === drag.pid) dragEnd(true); });
+document.addEventListener('pointercancel', (e) => { if (drag && e.pointerId === drag.pid) dragEnd(false); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && drag?.active) dragEnd(false); });
+// Während des Ziehens nicht scrollen und kein Kontextmenü
+document.addEventListener('touchmove', (e) => { if (drag?.active) e.preventDefault(); }, { passive: false });
+document.addEventListener('contextmenu', (e) => { if (drag || e.target.closest?.('.week-grid .g-blk.drag')) e.preventDefault(); });
+// Klick nach dem Ablegen nicht als "Block öffnen" werten
+document.addEventListener('click', (e) => {
+  if (Date.now() < swallowUntil) { e.stopPropagation(); e.preventDefault(); swallowUntil = 0; }
+}, true);
 
 function shiftStrip() {
   return `<div class="shift-strip">${weekDates(ws).map((d, i) => {
@@ -41,11 +148,11 @@ function weekGrid(plan) {
     const shade = [];
     if (n.wake != null && n.wake > lo) shade.push(`<div class="g-sleep" style="top:0;height:${(n.wake - lo) * k}px"></div>`);
     if (n.bed != null && n.bed < hi) shade.push(`<div class="g-sleep" style="top:${(n.bed - lo) * k}px;height:${(hi - n.bed) * k}px"><span>${fmt(n.bed)}</span></div>`);
-    return `<div class="g-col ${d === today() ? 'today' : ''}" style="height:${H}px">
+    return `<div class="g-col ${d === today() ? 'today' : ''}" data-date="${d}" style="height:${H}px">
       ${shade.join('')}
       ${bs.map((b) => {
         const h = Math.max(6, (b.end - b.start) * k - 2);
-        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
+        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) ? 'drag' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
           style="top:${(b.start - lo) * k + 1}px;height:${h}px" title="${fmt(b.start)}–${fmt(b.end)} ${esc(b.title)}">
           ${h > 16 ? `<span class="gt">${esc(b.emoji || '')} ${esc(b.title)}</span>` : ''}
           ${h > 32 ? `<span class="gs">${fmt(b.start)}</span>` : ''}
@@ -54,9 +161,11 @@ function weekGrid(plan) {
     </div>`;
   };
   return `
-    <div class="week-grid">
+    <div class="week-grid" data-lo="${lo}" data-hi="${hi}" data-k="${k}"><div class="g-scroll"><div class="g-inner">
       <div class="g-headrow"><div></div>${dates.map((d, i) => `<div class="g-head ${d === today() ? 'today' : ''}">${WEEKDAYS[i]} <b>${parseIso(d).getDate()}</b></div>`).join('')}</div>
       <div class="g-body"><div class="g-axis" style="height:${H}px">${hours.join('')}</div>${dates.map(col).join('')}</div>
+    </div></div>
+    <p class="g-tip muted small">${matchMedia('(pointer: coarse)').matches ? 'Gewohnheiten und Aufgaben kurz gedrückt halten und ziehen, um sie zu verschieben.' : 'Gewohnheiten und Aufgaben lassen sich mit der Maus verschieben – auch auf einen anderen Tag.'}</p>
     </div>`;
 }
 
@@ -134,8 +243,11 @@ export function render() {
       ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
         `<p class="small muted">• ${esc(u.title)}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
     </section>
+    <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>
+    <div class="wk-views ${viewMode() === 'grid' ? 'grid-mode' : ''}">
     ${weekGrid(plan)}
-    ${dayCards(plan)}`;
+    ${dayCards(plan)}
+    </div>`;
   return html;
 }
 
@@ -185,6 +297,7 @@ export const handlers = {
       toast('Neuer Vorschlag');
     },
     export: (el) => doExport(el),
+    wkview: (el) => { localStorage.setItem(VIEW_KEY, el.dataset.val); },
     importShot: () => importSheet(null, (w) => { ws = w; window.dispatchEvent(new Event('rhythmus:refresh')); }),
     ics: () => {
       const plan = getPlan(ws);

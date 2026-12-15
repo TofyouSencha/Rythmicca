@@ -160,4 +160,36 @@ for (const [fb, check] of [
   console.log('Feste Uhrzeit:', eb.map((b) => `${b.date} ${fmt(b.start)}`).join(', '), '·', miss.reason);
 }
 
+// --- Feste Uhrzeit: angeklickte und ausgelassene Tage ---
+{
+  const base = { id: 'kurs', name: 'Kurs', emoji: '🧘', minDur: 60, maxDur: 60, perWeek: 1, placement: 'fixed', time: '18:00', days: [], mini: null, active: true };
+  const at = (r, ws, sh = {}) => planWeek({ weekStart: ws, settings: s, shifts: sh, routines: [r], tasks: [], seed: 3 }).blocks.filter((b) => b.refId === 'kurs').map((b) => b.date);
+  // nur angeklickte Tage
+  const only = { ...base, every: 0, dates: ['2026-12-22', '2026-12-26', '2027-01-05'] };
+  assert.deepEqual(at(only, '2026-12-21'), ['2026-12-22', '2026-12-26']);
+  assert.deepEqual(at(only, '2027-01-04'), ['2027-01-05']);
+  assert.deepEqual(at(only, '2027-01-11'), []);
+  // Muster alle 2 Wochen dienstags, ein Termin ausgelassen, einer zusätzlich
+  const pat = { ...base, every: 2, anchor: '2026-12-21', days: [1], skip: ['2027-01-05'], dates: ['2027-01-08'] };
+  assert.deepEqual(at(pat, '2026-12-21'), ['2026-12-22']);
+  assert.deepEqual(at(pat, '2026-12-28'), []);
+  assert.deepEqual(at(pat, '2027-01-04'), ['2027-01-08']);
+  assert.deepEqual(at(pat, '2027-01-18'), ['2027-01-19']);
+  // ältere Einträge ohne `every` gelten als "jede Woche"
+  assert.equal(at({ ...base, days: [0] }, '2026-12-21').length, 1);
+  // ein angeklickter Tag mit Spätschicht fällt aus (mit Hinweis)
+  const r = planWeek({ weekStart: '2026-12-21', settings: s, shifts: { '2026-12-22': { type: 'late', start: '13:30', end: '22:00' } }, routines: [only], tasks: [], seed: 3 });
+  assert.deepEqual(r.blocks.filter((b) => b.refId === 'kurs').map((b) => b.date), ['2026-12-26']);
+  assert.ok(r.unplaced.find((u) => u.refId === 'kurs').reason.includes('Di (Arbeit)'));
+  console.log('Feste Tage: angeklickt, ausgelassen und Muster – ok');
+}
+
+// --- Symbole für feste Blöcke ---
+{
+  const r = planWeek({ weekStart: week, settings: { ...s, emojis: { ...s.emojis, commuteTo: '🚌', commuteHome: '🚲' } }, shifts, routines: [], tasks: [], seed: 1 });
+  assert.ok(r.blocks.filter((b) => b.title === 'Anfahrt').every((b) => b.emoji === '🚌'));
+  assert.ok(r.blocks.filter((b) => b.title === 'Heimweg').every((b) => b.emoji === '🚲'));
+  assert.ok(r.blocks.filter((b) => b.kind === 'shift').every((b) => b.emoji === '💼'));
+}
+
 console.log('\n✓ Alle Prüfungen bestanden');

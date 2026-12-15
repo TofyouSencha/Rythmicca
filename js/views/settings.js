@@ -4,6 +4,31 @@ import * as gemini from '../gemini.js';
 import { widgetHelp } from './widget.js';
 import { fmt, toMin } from '../time.js';
 import { getState, setSettings, snapshot, replaceAll, resetAll } from '../store.js';
+import { applyEmojis } from '../logic.js';
+
+const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep', 'Fertigmachen & Essen'], ['shift', 'Schicht'], ['winddown', 'Abschalten']];
+const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
+
+function emojiCard(s) {
+  const E = { ...DEFAULT_SETTINGS.emojis, ...(s.emojis || {}) };
+  return `
+    <section class="card">
+      <div class="card-head"><h2>Symbole</h2></div>
+      <p class="muted small">Für Wege und feste Blöcke – im Plan und im Kalender. Antippen und ein Emoji eintippen oder einen Vorschlag wählen.</p>
+      ${EMOJI_ROWS.map(([k, label]) => `
+        <div class="emo-row">
+          <label class="emo-label"><input class="emo-in" data-act="emoji" name="${k}" value="${esc(E[k])}" maxlength="8" aria-label="Symbol für ${label}"><span>${label}</span></label>
+          <span class="emo-sugg">${EMOJI_SUGGEST[k].map((e) => `<button type="button" class="emo-pick ${e === E[k] ? 'on' : ''}" data-act="emojiPick" data-key="${k}" data-val="${e}" aria-label="${e}">${e}</button>`).join('')}</span>
+        </div>`).join('')}
+    </section>`;
+}
+
+function setEmoji(key, val) {
+  const v = String(val || '').trim();
+  if (!v) return;
+  setSettings({ emojis: { ...DEFAULT_SETTINGS.emojis, ...(getState().settings.emojis || {}), [key]: v } });
+  applyEmojis();
+}
 import * as google from '../google.js';
 import { download } from '../ics.js';
 
@@ -115,6 +140,7 @@ export function render() {
       ${googleCard}
     </section>
 
+    ${emojiCard(s)}
     ${calendarCard(s)}
     ${geminiCard()}
 
@@ -132,7 +158,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>
-    <p class="muted small center">Rhythmus · v1.3</p>`;
+    <p class="muted small center">Rhythmus · v1.4</p>`;
 }
 
 export const handlers = {
@@ -143,6 +169,7 @@ export const handlers = {
     },
     text: (el) => { if (el.value) setSettings({ [el.name]: el.value }); },
     bool: (el) => setSettings({ [el.name]: el.checked }),
+    emoji: (el) => setEmoji(el.name, el.value),
     exp: (el) => setSettings({ export: { ...getState().settings.export, [el.name]: el.checked } }),
     importJson: async (el) => {
       const f = el.files?.[0];
@@ -159,6 +186,7 @@ export const handlers = {
   },
   click: {
     theme: (el) => setSettings({ theme: el.dataset.val }),
+    emojiPick: (el) => setEmoji(el.dataset.key, el.dataset.val),
     pickColor: (el) => {
       const key = el.dataset.key;
       const cur = { ...DEFAULT_SETTINGS.calColors, ...(getState().settings.calColors || {}) };

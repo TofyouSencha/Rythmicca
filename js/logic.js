@@ -49,7 +49,7 @@ export function shiftHash(ws) {
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, calColors: _cc, autoCalendar: _a, geminiModel: _g, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, ...rest } = s;
   return rest;
 }
 
@@ -108,6 +108,29 @@ export function generatePlan(ws, { reshuffle = false } = {}) {
   });
   if (!st.meta.onboarded) setMeta({ onboarded: true });
   return plan;
+}
+
+/** Symbol-Schlüssel eines festen Blocks (für einstellbare Emojis) */
+export function emojiKey(b) {
+  if (b.kind === 'commute') return b.title === 'Heimweg' ? 'commuteHome' : 'commuteTo';
+  return { prep: 'prep', shift: 'shift', winddown: 'winddown' }[b.kind] || null;
+}
+
+/** Geänderte Symbole in die Wochenpläne ab dieser Woche übernehmen (ohne neu zu planen) */
+export function applyEmojis() {
+  const E = getState().settings.emojis || {};
+  const from = weekStart(today());
+  for (const p of list('plans')) {
+    if (!p.weekStart || p.weekStart < from) continue;
+    let changed = false;
+    const blocks = p.blocks.map((b) => {
+      const k = emojiKey(b);
+      if (!k || !E[k] || b.emoji === E[k]) return b;
+      changed = true;
+      return { ...b, emoji: E[k] };
+    });
+    if (changed) put('plans', p.weekStart, { blocks });
+  }
 }
 
 const byTime = (a, b) => a.date.localeCompare(b.date) || a.start - b.start;

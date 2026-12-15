@@ -1,9 +1,21 @@
 import { esc, icon, openSheet, segmented, confirmSheet, toast, gcalSwatches } from '../ui.js';
-import { APP_TO_GCAL, DEFAULT_SHOWER } from '../settings-defaults.js';
-import { fmtDur, fmtRange, WEEKDAYS, uid, today, weekStart, addDays } from '../time.js';
+import { APP_TO_GCAL, DEFAULT_SHOWER, GCAL_COLORS } from '../settings-defaults.js';
+
+/** Farbe, mit der die Gewohnheit im Google Kalender steht */
+const calHex = (r) => GCAL_COLORS[r.gcalColor || APP_TO_GCAL[r.color] || '2']?.hex || '#33B679';
+import { fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
 import { list, put, remove, get } from '../store.js';
 import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, feelStats, generatePlan } from '../logic.js';
-import { fixedActive } from '../planner.js';
+import { fixedActive, fixedOn } from '../planner.js';
+
+const REPEAT = { 0: 'Nur ausgewählte Tage', ...EVERY };
+
+/** Nächster Termin einer festen Gewohnheit (ISO-Datum oder null) */
+function nextDate(r) {
+  const t = today();
+  for (let i = 0; i < 200; i++) { const d = addDays(t, i); if (fixedOn(r, d)) return d; }
+  return null;
+}
 
 /** In wie vielen Wochen ist eine feste Gewohnheit wieder dran? (0 = diese Woche) */
 function nextActive(r) {
@@ -18,10 +30,11 @@ function daysText(days) {
 
 function summary(r) {
   if (r.placement === 'fixed') {
-    const n = Math.max(1, Number(r.every) || 1);
-    const k = nextActive(r);
-    const when = n > 1 ? ` (${k === 0 ? 'diese Woche dran' : k === 1 ? 'nächste Woche dran' : `in ${k} Wochen dran`})` : '';
-    return `${daysText(r.days)} um ${r.time || '–'} · ${fmtDur(r.minDur)} · ${EVERY[n] || `Alle ${n} Wochen`}${when}`;
+    const n = Number(r.every ?? 1);
+    const nd = nextDate(r);
+    const head = n >= 1 ? `${daysText(r.days)} um ${r.time || '–'} · ${fmtDur(r.minDur)} · ${EVERY[n] || `Alle ${n} Wochen`}`
+      : `Ausgewählte Tage um ${r.time || '–'} · ${fmtDur(r.minDur)}`;
+    return `${head} · ${nd ? `nächster: ${fmtDateShort(nd)}` : 'keine weiteren Termine'}`;
   }
   const dur = r.minDur === r.maxDur ? fmtDur(r.minDur) : `${fmtDur(r.minDur)}–${fmtDur(r.maxDur)}`;
   const freq = r.perWeek >= 7 ? 'täglich' : `${r.perWeek}× pro Woche`;
@@ -51,7 +64,7 @@ export function render() {
     <p class="muted intro">Wochenziele statt Streaks: Wenn es mal nicht klappt, ist das kein Rückschlag. Die App lernt aus deinem Feedback, wann sich etwas gut anfühlt.</p>
     <div class="habit-list">
       ${rs.map((r) => `
-        <button class="card habit c-${r.color} ${r.active ? '' : 'inactive'}" data-act="edit" data-id="${r.id}">
+        <button class="card habit c-${r.color} ${r.active ? '' : 'inactive'}" data-act="edit" data-id="${r.id}" style="--acc:${calHex(r)}">
           <span class="h-emoji">${esc(r.emoji)}</span>
           <span class="h-main">
             <span class="h-name">${esc(r.name)} ${r.active ? '' : '<span class="tag">pausiert</span>'}</span>
@@ -67,18 +80,57 @@ function editor(r) {
   const isNew = !r;
   r = r || { id: uid(), name: '', emoji: '✨', color: 'sage', minDur: 30, maxDur: 30, perWeek: 3, placement: 'flex', days: [], mini: null, active: true, order: list('routines').length };
   let st = { placement: r.placement, color: r.color, days: [...(r.days || [])], gcal: r.gcalColor || null, fallback: r.fallback || 'none',
-    every: Math.max(1, Number(r.every) || 1), offset: r.placement === 'fixed' ? nextActive(r) : 0 };
+    every: r.placement === 'fixed' ? Number(r.every ?? 1) : 0, offset: r.placement === 'fixed' && Number(r.every ?? 1) >= 1 ? nextActive(r) : 0,
+    dates: [...(r.dates || [])], skip: [...(r.skip || [])] };
   const wasFixed = r.placement === 'fixed';
   const fbHidden = (pl) => pl === 'flex' || pl === 'bedtime' || pl === 'fixed';
   const isFixed = () => st.placement === 'fixed';
   const thisWeek = weekStart(today());
   const OFFSETS = ['Diese Woche', 'Nächste Woche', 'In 2 Wochen', 'In 3 Wochen'];
+  {
+    const nd = r.placement === 'fixed' ? nextDate(r) : null;
+    st.month = (nd || today()).slice(0, 8) + '01';
+  }
+  const anchorOf = () => (st.every > 1 ? addDays(thisWeek, 7 * Math.min(st.offset, st.every - 1)) : null);
+  const pattern = () => ({ every: st.every, days: st.days, anchor: anchorOf(), dates: [], skip: [] });
+  const current = () => ({ ...pattern(), dates: st.dates, skip: st.skip });
+  const calHtml = () => {
+    const first = st.month;
+    const m = parseIso(first);
+    const nDays = new Date(m.getFullYear(), m.getMonth() + 1, 0).getDate();
+    const t = today();
+    const cur = current(), base = pattern();
+    let count = 0;
+    const cells = [];
+    for (let i = 0; i < weekdayIdx(first); i++) cells.push('<span></span>');
+    for (let i = 0; i < nDays; i++) {
+      const d = addDays(first, i);
+      const on = fixedOn(cur, d);
+      if (on) count++;
+      const skipped = !on && fixedOn(base, d);
+      cells.push(`<button type="button" class="mday ${on ? 'on' : ''} ${skipped ? 'skip' : ''} ${d < t ? 'past' : ''} ${d === t ? 'today' : ''}"
+        data-act="mday" data-d="${d}" aria-pressed="${on}" aria-label="${fmtDateShort(d)}${on ? ' – Termin' : skipped ? ' – ausgelassen' : ''}">${i + 1}</button>`);
+    }
+    const ex = st.dates.length + st.skip.length;
+    return `<div class="mcal" style="--mc: var(--c-${st.color})">
+      <div class="mcal-head">
+        <button type="button" class="icon-btn" data-act="mnav" data-dir="-1" aria-label="Voriger Monat">${icon('left', 18)}</button>
+        <b>${MONTHS[m.getMonth()]} ${m.getFullYear()}</b>
+        <button type="button" class="icon-btn" data-act="mnav" data-dir="1" aria-label="Nächster Monat">${icon('right', 18)}</button>
+      </div>
+      <div class="mcal-grid">${WEEKDAYS.map((w) => `<span class="mcal-wd">${w}</span>`).join('')}${cells.join('')}</div>
+      <p class="muted small">${count} ${count === 1 ? 'Termin' : 'Termine'} im ${MONTHS[m.getMonth()]}. Tippe Tage an, um einen Termin hinzuzufügen oder einen einzelnen auszulassen${st.every >= 1 ? ' (gestrichelt = ausgelassen)' : ''}.</p>
+      ${ex ? `<button type="button" class="btn ghost small-btn" data-act="mreset">Einzeln angeklickte Tage zurücksetzen (${ex})</button>` : ''}
+    </div>`;
+  };
+  const refreshCal = (dlg) => { const w = dlg.querySelector('.mcal-wrap'); if (w && isFixed()) w.innerHTML = calHtml(); };
+  const daysHidden = () => isFixed() && st.every === 0;
   const anchorSeg = () => segmented('offset', Object.fromEntries(OFFSETS.slice(0, st.every).map((l, i) => [i, l])), String(Math.min(st.offset, st.every - 1)), 'off');
   const anchorHint = () => {
     const first = addDays(thisWeek, 7 * Math.min(st.offset, st.every - 1));
     return 'Dran: ' + [0, 1, 2].map((i) => fmtRange(addDays(first, 7 * st.every * i))).join(' · ') + ' …';
   };
-  const daysLabel = () => (isFixed() ? 'An welchen Tagen? (keine Auswahl = jeden Tag)' : 'Wunschtage (optional)');
+  const daysLabel = () => (isFixed() ? 'An welchen Wochentagen? (keine Auswahl = jeden Tag)' : 'Wunschtage (optional)');
   const shower = { ...DEFAULT_SHOWER, ...(r.shower || {}) };
   const gcalVal = () => st.gcal || APP_TO_GCAL[st.color] || '2';
   const body = `
@@ -98,18 +150,21 @@ function editor(r) {
           <label class="field grow"><span>Uhrzeit</span><input type="time" name="time" value="${esc(r.time || '17:00')}"></label>
           <label class="field grow"><span>Dauer (Min)</span><input type="number" name="fixedDur" min="5" step="5" value="${r.minDur}"></label>
         </div>
-        <div class="field"><span>Wie oft?</span>${segmented('every', EVERY, String(st.every), 'ev')}</div>
+        <div class="field"><span>Wiederholen</span>${segmented('every', REPEAT, String(st.every), 'ev')}</div>
         <div class="field anchor-field" ${st.every > 1 ? '' : 'hidden'}><span>Ab welcher Woche?</span>
           <div class="anchor-wrap">${anchorSeg()}</div>
           <span class="muted small anchor-hint">${anchorHint()}</span>
         </div>
-        <span class="muted small">Steht fest im Plan. An Tagen, an denen du zu der Zeit arbeitest oder schläfst, fällt der Termin aus – das steht dann im Wochenplan.</span>
       </div>
       <div class="field fb-field" ${fbHidden(st.placement) ? 'hidden' : ''}><span>Passt es da nicht, dann lieber …</span>${segmented('fallback', FALLBACKS, st.fallback, 'fb')}
         <span class="muted small">Ist an einem Tag zur Wunschzeit kein Platz, plant die App die Gewohnheit zu dieser Zeit ein – bevor sie auf die Mini-Version ausweicht.</span>
       </div>
-      <div class="field"><span class="days-label">${daysLabel()}</span>
+      <div class="field days-field" ${daysHidden() ? 'hidden' : ''}><span class="days-label">${daysLabel()}</span>
         <div class="days">${WEEKDAYS.map((w, i) => `<button type="button" class="day ${st.days.includes(i) ? 'on' : ''}" data-act="day" data-i="${i}">${w}</button>`).join('')}</div>
+      </div>
+      <div class="field fixed-only" ${isFixed() ? '' : 'hidden'}><span>Termine</span>
+        <div class="mcal-wrap">${isFixed() ? calHtml() : ''}</div>
+        <span class="muted small">Steht fest im Plan. An Tagen, an denen du zu der Zeit arbeitest oder schläfst, fällt der Termin aus – das steht dann im Wochenplan.</span>
       </div>
       <div class="field"><span>Farbe</span>
         <div class="colors">${COLORS.map((c) => `<button type="button" class="sw c-${c} ${c === st.color ? 'on' : ''}" data-act="color" data-c="${c}" aria-label="${c}"></button>`).join('')}</div>
@@ -146,36 +201,66 @@ function editor(r) {
           dlg.querySelectorAll('[data-act=pl]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
           dlg.querySelector('.fb-field').hidden = fbHidden(st.placement);
           dlg.querySelectorAll('.flex-only').forEach((x) => { x.hidden = isFixed(); });
-          dlg.querySelector('.fixed-only').hidden = !isFixed();
+          dlg.querySelectorAll('.fixed-only').forEach((x) => { x.hidden = !isFixed(); });
           dlg.querySelector('.days-label').textContent = daysLabel();
+          dlg.querySelector('.days-field').hidden = daysHidden();
+          refreshCal(dlg);
         },
+        mday: (el, _, { dlg }) => {
+          const d = el.dataset.d;
+          const tog = (arr) => (arr.includes(d) ? arr.filter((x) => x !== d) : [...arr, d]);
+          if (fixedOn(pattern(), d)) st.skip = tog(st.skip); else st.dates = tog(st.dates);
+          refreshCal(dlg);
+        },
+        mnav: (el, _, { dlg }) => {
+          const m = parseIso(st.month);
+          const n = new Date(m.getFullYear(), m.getMonth() + Number(el.dataset.dir), 1);
+          st.month = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-01`;
+          refreshCal(dlg);
+        },
+        mreset: (_, __, { dlg }) => { st.dates = []; st.skip = []; refreshCal(dlg); },
         ev: (el, _, { dlg }) => {
-          st.every = Number(el.dataset.val);
+          const next = Number(el.dataset.val);
+          if (next === 0 && st.every >= 1) {
+            // Wechsel zu "Nur ausgewählte Tage": die kommenden Termine (3 Monate) als angeklickte Tage übernehmen
+            const cur = current(), t = today();
+            const keep = [];
+            for (let i = 0; i < 92; i++) { const d = addDays(t, i); if (fixedOn(cur, d)) keep.push(d); }
+            st.dates = keep; st.skip = [];
+          }
+          st.every = next;
           dlg.querySelectorAll('[data-act=ev]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
-          st.offset = Math.min(st.offset, st.every - 1);
-          dlg.querySelector('.anchor-field').hidden = st.every === 1;
-          dlg.querySelector('.anchor-wrap').innerHTML = anchorSeg();
-          dlg.querySelector('.anchor-hint').textContent = anchorHint();
+          st.offset = Math.max(0, Math.min(st.offset, st.every - 1));
+          dlg.querySelector('.anchor-field').hidden = st.every < 2;
+          if (st.every >= 2) {
+            dlg.querySelector('.anchor-wrap').innerHTML = anchorSeg();
+            dlg.querySelector('.anchor-hint').textContent = anchorHint();
+          }
+          dlg.querySelector('.days-field').hidden = daysHidden();
+          refreshCal(dlg);
         },
         off: (el, _, { dlg }) => {
           st.offset = Number(el.dataset.val);
           dlg.querySelectorAll('[data-act=off]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
           dlg.querySelector('.anchor-hint').textContent = anchorHint();
+          refreshCal(dlg);
         },
         fb: (el, _, { dlg }) => {
           st.fallback = el.dataset.val;
           dlg.querySelectorAll('[data-act=fb]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
         },
-        day: (el) => {
+        day: (el, _, { dlg }) => {
           const i = Number(el.dataset.i);
           st.days = st.days.includes(i) ? st.days.filter((x) => x !== i) : [...st.days, i];
           el.classList.toggle('on');
+          refreshCal(dlg);
         },
         color: (el, _, { dlg }) => {
           st.color = el.dataset.c;
           dlg.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === el));
           // Google-Farbe folgt der App-Farbe, solange keine eigene gewählt wurde
           if (!st.gcal) dlg.querySelector('.gcal-wrap').innerHTML = gcalSwatches('gcal', gcalVal(), { withDefault: false });
+          refreshCal(dlg);
         },
         gcal: (el, _, { dlg }) => {
           st.gcal = el.dataset.val;
@@ -199,17 +284,22 @@ function editor(r) {
           const fixedPart = fixed ? (() => {
             const dur = Math.max(5, Number(f.get('fixedDur')) || 30);
             minDur = dur; maxDur = dur;
+            // Einzeln angeklickte Tage aufräumen: nur, was vom Muster abweicht, und nicht weit zurück
+            const keepFrom = addDays(today(), -60);
+            const base = pattern();
             return {
               time: String(f.get('time') || '17:00'),
               every: st.every,
-              anchor: st.every > 1 ? addDays(thisWeek, 7 * Math.min(st.offset, st.every - 1)) : null,
+              anchor: anchorOf(),
+              dates: st.dates.filter((d) => d >= keepFrom && !fixedOn(base, d)).sort(),
+              skip: st.skip.filter((d) => d >= keepFrom && fixedOn(base, d)).sort(),
             };
           })() : {};
           put('routines', r.id, {
             ...r,
             name: String(f.get('name')).trim(),
             emoji: String(f.get('emoji') || '✨').trim() || '✨',
-            perWeek: fixed ? (st.days.length || 7) : Math.min(7, Math.max(1, Number(f.get('perWeek')) || 1)),
+            perWeek: fixed ? (st.every >= 1 ? (st.days.length || 7) : 1) : Math.min(7, Math.max(1, Number(f.get('perWeek')) || 1)),
             ...fixedPart,
             minDur, maxDur,
             placement: st.placement, color: st.color, days: st.days, fallback: st.fallback,

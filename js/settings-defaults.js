@@ -14,6 +14,8 @@ export const DEFAULT_SETTINGS = {
   export: { shift: true, commute: true, prep: true, routine: true, shower: true, task: true, winddown: true, bedtime: true },
   // Google-Kalender-Farben (colorId 1–11, '0' = Standardfarbe des Kalenders)
   calColors: { shift: '8', commute: '8', prep: '8', shower: '8', taskImportant: '6', task: '7', winddown: '1', bedtime: '9' },
+  // Symbole der festen Blöcke (Anfahrt, Heimweg …)
+  emojis: { prep: '🍳', commuteTo: '🚗', shift: '💼', commuteHome: '🏠', winddown: '🕯️' },
   autoCalendar: true,      // Plan-Änderungen automatisch in den Kalender übertragen
   calendarId: null,
   theme: 'auto',
