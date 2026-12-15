@@ -338,7 +338,12 @@ function calSig(plan) {
 
 function readSynced() { try { return JSON.parse(localStorage.getItem(CAL_SYNC_KEY) || '{}'); } catch { return {}; } }
 
+// Einmal pro App-Start wird jede Woche gegen den echten Kalender geprüft. So werden auch
+// Änderungen von einem anderen Gerät oder direkt im Kalender wieder geradegerückt.
+const verified = new Set();
+
 function markSynced(plan) {
+  verified.add(plan.weekStart);
   const m = readSynced();
   m[plan.weekStart] = calSig(plan);
   localStorage.setItem(CAL_SYNC_KEY, JSON.stringify(m));
@@ -351,7 +356,7 @@ export function pendingCalendarWeeks(currentWeek) {
   const m = readSynced();
   return Object.values(st.plans)
     .filter((p) => !p.deleted && p.weekStart >= currentWeek && p.blocks?.length)
-    .filter((p) => m[p.weekStart] !== calSig(p))
+    .filter((p) => !verified.has(p.weekStart) || m[p.weekStart] !== calSig(p))
     .map((p) => p.weekStart)
     .sort();
 }
