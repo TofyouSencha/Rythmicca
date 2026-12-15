@@ -116,6 +116,10 @@ Daten überall gleich.
   Pro Termin lässt es sich auch einzeln an- und abwählen.
 - **Ausweichzeit:** Gewohnheiten → z. B. Sport → „Passt es da nicht, dann lieber …“: direkt nach der
   Arbeit, abends oder spät abends. Wird genutzt, wenn die Wunschzeit an einem Tag zu knapp ist.
+- **Feste Uhrzeiten:** Gewohnheiten → Neu (oder bearbeiten) → „Wann am liebsten?“ → **Feste Uhrzeit**.
+  Uhrzeit, Dauer, Tage und Rhythmus (jede Woche oder alle 2–4 Wochen, mit Startwoche) einstellen.
+  Der Termin wird sofort in die vorhandenen Wochenpläne eingetragen. Liegt Arbeit oder Schlaf darauf,
+  fällt er an dem Tag aus – das steht im Wochenplan unter „Nicht untergebracht“.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.
 - **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmus“.

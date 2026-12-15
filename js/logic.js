@@ -11,7 +11,11 @@ export const PLACEMENTS = {
   lateEvening: 'Spät abends',
   bedtime: 'Vor dem Schlafen',
   flex: 'Flexibel',
+  fixed: 'Feste Uhrzeit',
 };
+
+/** Rhythmus für feste Uhrzeiten */
+export const EVERY = { 1: 'Jede Woche', 2: 'Alle 2 Wochen', 3: 'Alle 3 Wochen', 4: 'Alle 4 Wochen' };
 
 /** Ausweichzeit, wenn die Wunschzeit an einem Tag nicht passt */
 export const FALLBACKS = {

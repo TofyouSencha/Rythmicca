@@ -122,4 +122,42 @@ for (const [fb, check] of [
   console.log(`Ausweichzeit ${fb}:`, sp.map((b) => `${b.date} ${fmt(b.start)}`).join(', '));
 }
 
+// --- Feste Uhrzeit, nur jede zweite Woche ---
+{
+  const essen = { id: 'essen', name: 'Essen', emoji: '🍽️', minDur: 30, maxDur: 30, perWeek: 7, placement: 'fixed',
+    time: '17:00', every: 2, anchor: week, days: [], mini: null, active: true };
+  const all = [...routines, essen];
+  const r1 = planWeek({ weekStart: week, settings: s, shifts, routines: all, tasks, seed: 7 });
+  const eb = r1.blocks.filter((b) => b.refId === 'essen');
+  // Mo früh bis 15:30, Mi frei, Sa früh bis 16:30, So frei -> passt; Di (bis 17:30), Do/Fr (spät) -> Arbeit
+  assert.deepEqual(eb.map((b) => b.date), ['2026-12-14', '2026-12-16', '2026-12-19', '2026-12-20']);
+  for (const b of eb) { assert.equal(fmt(b.start), '17:00'); assert.equal(b.end - b.start, 30); assert.ok(b.fixed); }
+  const miss = r1.unplaced.find((u) => u.refId === 'essen');
+  assert.ok(miss && /Di \(Arbeit\).*Do \(Arbeit\).*Fr \(Arbeit\)/.test(miss.reason), miss?.reason);
+  // nichts anderes überschneidet sich mit dem Essen
+  for (const b of eb) {
+    for (const o of r1.blocks.filter((x) => x.date === b.date && x !== b && x.kind !== 'sleep')) {
+      assert.ok(o.end <= b.start || o.start >= b.end, `Überschneidung ${o.title} ${fmt(o.start)}–${fmt(o.end)} am ${b.date}`);
+    }
+  }
+  // die anderen Gewohnheiten werden weiter normal eingeplant
+  assert.equal(r1.blocks.filter((b) => b.refId === 'hobby').length, res.blocks.filter((b) => b.refId === 'hobby').length);
+  // nächste Woche nicht dran, übernächste wieder
+  const r2 = planWeek({ weekStart: addDays(week, 7), settings: s, shifts: {}, routines: all, tasks: [], seed: 7 });
+  assert.equal(r2.blocks.filter((b) => b.refId === 'essen').length, 0, 'Woche dazwischen ohne Essen');
+  const r3 = planWeek({ weekStart: addDays(week, 14), settings: s, shifts: {}, routines: all, tasks: [], seed: 7 });
+  assert.equal(r3.blocks.filter((b) => b.refId === 'essen').length, 7, 'übernächste Woche täglich');
+  // auch rückwärts gerechnet: zwei Wochen vor dem Start ist sie dran
+  const r0 = planWeek({ weekStart: addDays(week, -14), settings: s, shifts: {}, routines: all, tasks: [], seed: 7 });
+  assert.equal(r0.blocks.filter((b) => b.refId === 'essen').length, 7);
+  // nur bestimmte Tage, jede Woche
+  const r4 = planWeek({ weekStart: addDays(week, 7), settings: s, shifts: {}, routines: [{ ...essen, every: 1, anchor: null, days: [0, 2] }], tasks: [], seed: 7 });
+  assert.deepEqual(r4.blocks.filter((b) => b.refId === 'essen').map((b) => b.date), ['2026-12-21', '2026-12-23']);
+  // gesperrter Block aus dem alten Plan wird nicht doppelt eingeplant
+  const keepB = { ...eb[0], locked: true, start: 17 * 60 + 30, end: 18 * 60 };
+  const r5 = planWeek({ weekStart: week, settings: s, shifts, routines: all, tasks: [], keepBlocks: [keepB], seed: 7 });
+  assert.equal(r5.blocks.filter((b) => b.refId === 'essen' && b.date === eb[0].date).length, 1);
+  console.log('Feste Uhrzeit:', eb.map((b) => `${b.date} ${fmt(b.start)}`).join(', '), '·', miss.reason);
+}
+
 console.log('\n✓ Alle Prüfungen bestanden');

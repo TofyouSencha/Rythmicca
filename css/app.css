@@ -605,3 +605,6 @@ kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); bord
 .imp-times[hidden] { display: none; }
 @media (pointer: coarse) { .pc-only { display: none; } }
 .fb-field[hidden] { display: none; }
+
+/* Feste Uhrzeiten: ein-/ausgeblendete Felder im Gewohnheiten-Editor */
+.flex-only[hidden], .fixed-only[hidden], .anchor-field[hidden] { display: none !important; }

@@ -10,7 +10,7 @@
 //     bisher angefühlt hat. Passt die volle Version nicht, gibt es die Mini-Version.
 //  4. Aufgaben: wichtige zuerst, vor ihrer Deadline, in die Lücken.
 
-import { addDays, toMin, weekdayIdx, uid, DAY } from './time.js';
+import { addDays, toMin, weekdayIdx, uid, diffDays, DAY, WEEKDAYS } from './time.js';
 
 const OFF_DAY_FLEX_START = 10 * 60;  // flexible Dinge an freien Tagen nicht vor 10 Uhr
 const MORNING_END = 13 * 60;         // "vor der Arbeit" an freien Tagen = vormittags
@@ -54,6 +54,17 @@ export function showerFor(r, useMini) {
   const sh = r?.shower;
   if (!sh) return 0;
   return (useMini ? sh.mini : sh.full) ? Math.max(5, Number(sh.dur) || 20) : 0;
+}
+
+/**
+ * Feste Uhrzeit: Gilt die Gewohnheit in dieser Woche? `every` = alle n Wochen,
+ * `anchor` = Montag einer Woche, in der sie dran ist.
+ */
+export function fixedActive(r, ws) {
+  const n = Math.max(1, Number(r?.every) || 1);
+  if (n === 1 || !r.anchor) return true;
+  const w = Math.round(diffDays(r.anchor, ws) / 7);
+  return ((w % n) + n) % n === 0;
 }
 
 const KEEP_KINDS = new Set(['routine', 'task', 'shower']);
@@ -197,6 +208,41 @@ export function planWeek(p) {
   }
   const keptTaskIds = new Set(keep.filter((k) => k.kind === 'task').map((k) => k.refId));
 
+  // ---------- 2b: Feste Termine (feste Uhrzeit, ggf. nur jede n-te Woche) ----------
+  // Kommen vor allem anderen dran. Liegt an einem Tag Arbeit oder Schlaf darauf, fällt
+  // der Termin dort aus (mit Hinweis), statt verschoben zu werden.
+  const fixedRoutines = (p.routines || []).filter((r) =>
+    r.active && !r.deleted && r.placement === 'fixed' && r.time && fixedActive(r, p.weekStart));
+  for (const r of fixedRoutines) {
+    const start = toMin(r.time);
+    const dur = Math.max(5, Number(r.minDur) || 30);
+    const shower = showerFor(r, false);
+    const end = start + dur + shower;
+    const missed = [];
+    for (const d of dates) {
+      if (r.days?.length && !r.days.includes(weekdayIdx(d))) continue;
+      const D = day[d];
+      if (D.routinesHere.has(r.id) || isPast(d, start)) continue;
+      const sh = D.shift;
+      let why = null;
+      if (sh && start < sh.home && end > sh.prepStart) why = 'Arbeit';
+      else if (start < D.wake || (D.bed != null && end > D.bed)) why = 'Schlafenszeit';
+      else if (blocks.some((b) => b.date === d && KEEP_KINDS.has(b.kind) && b.start < end && b.end > start)) why = 'anderer Termin';
+      if (why) { missed.push(`${WEEKDAYS[weekdayIdx(d)]} (${why})`); continue; }
+      const block = {
+        id: uid(), date: d, kind: 'routine', refId: r.id, start, end: start + dur,
+        title: r.name, emoji: r.emoji, color: r.color, mini: false, fixed: true,
+      };
+      blocks.push(block);
+      if (shower) blocks.push({ id: uid(), date: d, kind: 'shower', parent: block.id, start: block.end, end, title: 'Duschen', emoji: '🚿' });
+      D.routinesHere.add(r.id);
+      consume(d, start, end);
+    }
+    if (missed.length) {
+      unplaced.push({ kind: 'routine', refId: r.id, title: `${r.name} um ${r.time}`, reason: `fällt aus: ${missed.join(', ')}` });
+    }
+  }
+
   // ---------- 3: Gewohnheiten ----------
   /**
    * findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück.
@@ -258,7 +304,7 @@ export function planWeek(p) {
     D.windows = subtract(D.windows, [[start - s.gap, end + s.gap]]);
   }
 
-  const routines = (p.routines || []).filter((r) => r.active && !r.deleted && r.perWeek > 0);
+  const routines = (p.routines || []).filter((r) => r.active && !r.deleted && r.perWeek > 0 && r.placement !== 'fixed');
   const tight = routines.map((r) => {
     const fb = fallbackOf(r);
     const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur, showerFor(r, false)) ||
