@@ -4,8 +4,6 @@
 // pro Datensatz der jüngere. Gelöschtes bleibt als `deleted: true` erhalten,
 // damit das Löschen auch auf dem anderen Gerät ankommt.
 
-import { uid } from './time.js';
-
 const KEY = 'rhythmus.v1';
 const COLLECTIONS = ['shifts', 'routines', 'tasks', 'plans', 'checks', 'days'];
 
@@ -20,17 +18,23 @@ function withDefaults(set = {}) {
   };
 }
 
+// Beispiel-Gewohnheiten für den ersten Start. Sie haben feste IDs und den Zeitstempel 0:
+// So legt jedes neue Gerät dieselben drei an (keine Doppelten beim Abgleich), und jede
+// echte Änderung von einem anderen Gerät gewinnt.
+const SEED_DEFS = [
+  { key: 'sport', name: 'Sport', emoji: '🏃', color: 'sage', minDur: 60, maxDur: 60, perWeek: 2, placement: 'beforeWork',
+    mini: { name: '15 Min Mobility', dur: 15 }, shower: { full: true, mini: false, dur: 20 }, fallback: 'afterWork', order: 0 },
+  { key: 'hobby', name: 'Hobby', emoji: '🎨', color: 'sand', minDur: 60, maxDur: 120, perWeek: 4, placement: 'flex',
+    mini: null, order: 1 },
+  { key: 'lesen', name: 'Lesen', emoji: '📖', color: 'dusk', minDur: 20, maxDur: 20, perWeek: 5, placement: 'bedtime',
+    mini: null, order: 2 },
+];
+const SEED_FIELDS = ['name', 'emoji', 'color', 'minDur', 'maxDur', 'perWeek', 'placement', 'order'];
+const norm = (n) => String(n || '').trim().toLowerCase();
+
 function seed() {
-  const now = Date.now();
-  const r = (o) => ({ id: uid(), active: true, deleted: false, days: [], _u: now, ...o });
-  const routines = [
-    r({ name: 'Sport', emoji: '🏃', color: 'sage', minDur: 60, maxDur: 60, perWeek: 2, placement: 'beforeWork',
-        mini: { name: '15 Min Mobility', dur: 15 }, shower: { full: true, mini: false, dur: 20 }, fallback: 'afterWork', order: 0 }),
-    r({ name: 'Hobby', emoji: '🎨', color: 'sand', minDur: 60, maxDur: 120, perWeek: 4, placement: 'flex',
-        mini: null, order: 1 }),
-    r({ name: 'Lesen', emoji: '📖', color: 'dusk', minDur: 20, maxDur: 20, perWeek: 5, placement: 'bedtime',
-        mini: null, order: 2 }),
-  ];
+  const routines = SEED_DEFS.map(({ key, ...o }) =>
+    ({ id: `seed-${key}`, active: true, deleted: false, days: [], _u: 0, seed: true, ...o }));
   return {
     v: 1,
     settings: { ...DEFAULT_SETTINGS, _u: 0 },
@@ -62,6 +66,7 @@ function load() {
         if (r.fallback === undefined && sporty && r.placement === 'beforeWork') r.fallback = 'afterWork';
       }
       s.meta ||= {};
+      if (cleanupSeeds(s)) localStorage.setItem(KEY, JSON.stringify(s));
       return s;
     }
   } catch (e) { console.warn('Konnte Daten nicht laden', e); }
@@ -137,9 +142,59 @@ export function merge(local, remote) {
   return out;
 }
 
+/** unveränderte Beispiel-Gewohnheit (neue Art: feste ID, Zeitstempel 0) */
+function untouchedSeed(r) { return !!r.seed && !r._u && !r.deleted; }
+
+/**
+ * Räumt doppelte Beispiel-Gewohnheiten auf. Ältere App-Versionen haben auf jedem neuen
+ * Gerät drei Beispiele mit zufälligen IDs angelegt; beim Abgleich kamen sie dann zu den
+ * echten Gewohnheiten dazu. Erkennbar sind sie daran, dass sie zusammen angelegt und nie
+ * verändert wurden (gleicher Zeitstempel, genau die Beispielwerte). Ein solcher Satz wird
+ * entfernt, wenn es daneben schon Gewohnheiten mit mindestens zwei der Beispielnamen gibt.
+ * Gibt die Zahl der entfernten Einträge zurück.
+ */
+function cleanupSeeds(s) {
+  const all = Object.values(s.routines || {}).filter((r) => !r.deleted);
+  const isSeedLike = (r) => SEED_DEFS.some((d) => SEED_FIELDS.every((f) => norm(r[f]) === norm(d[f])));
+  const batches = new Map();
+  for (const r of all) {
+    if (!isSeedLike(r)) continue;
+    const k = untouchedSeed(r) ? 'seed' : `u${r._u}`;
+    if (!batches.has(k)) batches.set(k, []);
+    batches.get(k).push(r);
+  }
+  const seedNames = new Set(SEED_DEFS.map((d) => norm(d.name)));
+  const gone = new Set();
+  let removed = 0;
+  // neueste Sätze zuerst prüfen: Gibt es nur Beispiel-Sätze, bleibt der älteste stehen
+  const order = [...batches.entries()].filter(([, b]) => b.length >= 2)
+    .sort((a, b) => (b[1][0]._u || 0) - (a[1][0]._u || 0));
+  for (const [, batch] of order) {
+    const ids = new Set(batch.map((r) => r.id));
+    const others = all.filter((r) => !ids.has(r.id) && !gone.has(r.id));
+    const matches = new Set(others.map((r) => norm(r.name)).filter((n) => seedNames.has(n)));
+    if (matches.size < 2) continue;
+    const now = Date.now();
+    for (const r of batch) {
+      s.routines[r.id] = { ...r, deleted: true, _u: now };
+      gone.add(r.id);
+      removed++;
+    }
+  }
+  if (removed) console.info(`Rhythmus: ${removed} doppelte Beispiel-Gewohnheiten entfernt`);
+  return removed;
+}
+
 /** Wird vom Sync aufgerufen: führt Daten von außen ein */
 export function absorb(remote) {
+  // Erster Abgleich dieses Geräts: Gibt es online schon Gewohnheiten, gelten die –
+  // die unveränderten Beispiele von hier werden nicht dazugemischt.
+  if (!state.meta?.synced && remote && Object.values(remote.routines || {}).some((r) => !r.deleted)) {
+    for (const [k, r] of Object.entries(state.routines)) if (untouchedSeed(r)) delete state.routines[k];
+  }
   state = merge(state, remote);
+  cleanupSeeds(state);
+  state.meta = { ...state.meta, synced: true };
   emit('sync');
 }
 
