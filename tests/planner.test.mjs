@@ -90,4 +90,36 @@ for (const d of Object.keys(r2.nights)) {
   for (let i = 1; i < bs.length; i++) assert.ok(bs[i].start >= bs[i - 1].end, `Überschneidung am ${d}: ${bs[i - 1].title} / ${bs[i].title}`);
 }
 
+
+// --- Ausweichzeit: vor der Arbeit zu knapp -> nach der Arbeit ---
+const tightWeek = {
+  '2026-12-14': { type: 'early', start: '07:00', end: '15:30' },
+  '2026-12-15': { type: 'early', start: '07:00', end: '15:30' },
+  '2026-12-16': { type: 'early', start: '07:00', end: '15:30' },
+  '2026-12-17': { type: 'early', start: '07:00', end: '15:30' },
+  '2026-12-18': { type: 'early', start: '07:00', end: '15:30' },
+  '2026-12-19': { type: 'early', start: '07:00', end: '15:30' },
+  '2026-12-20': { type: 'early', start: '07:00', end: '15:30' },
+};
+const sportOnly = (extra) => [{ id: 'sport', name: 'Sport', emoji: '🏃', minDur: 60, maxDur: 60, perWeek: 2, placement: 'beforeWork', mini: null, active: true, days: [], shower: { full: true, mini: false, dur: 20 }, ...extra }];
+const noFb = planWeek({ weekStart: week, settings: s, shifts: tightWeek, routines: sportOnly({}), tasks: [], seed: 1 });
+assert.equal(noFb.blocks.filter((b) => b.refId === 'sport').length, 0, 'ohne Ausweichzeit kein Platz');
+assert.ok(noFb.unplaced[0].reason.includes('Ausweichzeit'));
+for (const [fb, check] of [
+  ['afterWork', (b, sh) => b.start >= sh.end && b.start <= sh.end + 60],
+  ['lateEvening', (b, sh, wd) => b.start > sh.end + 60 && (!wd || b.end + 20 <= wd.start)],
+]) {
+  const r = planWeek({ weekStart: week, settings: s, shifts: tightWeek, routines: sportOnly({ fallback: fb }), tasks: [], seed: 1 });
+  const sp = r.blocks.filter((b) => b.refId === 'sport');
+  assert.equal(sp.length, 2, `Sport mit Ausweichzeit ${fb}`);
+  for (const b of sp) {
+    const sh = r.blocks.find((x) => x.date === b.date && x.kind === 'commute' && x.title === 'Heimweg');
+    const wd = r.blocks.find((x) => x.date === b.date && x.kind === 'winddown');
+    assert.equal(b.alt, fb);
+    assert.ok(check(b, sh, wd), `${fb}: ${fmt(b.start)} am ${b.date}`);
+    assert.ok(r.blocks.find((x) => x.parent === b.id), 'Duschen auch bei Ausweichzeit');
+  }
+  console.log(`Ausweichzeit ${fb}:`, sp.map((b) => `${b.date} ${fmt(b.start)}`).join(', '));
+}
+
 console.log('\n✓ Alle Prüfungen bestanden');

@@ -132,7 +132,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>
-    <p class="muted small center">Rhythmus · v1.1</p>`;
+    <p class="muted small center">Rhythmus · v1.2</p>`;
 }
 
 export const handlers = {

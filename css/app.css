@@ -604,3 +604,4 @@ kbd { font-family: inherit; font-size: 12px; border: 1px solid var(--line); bord
 .steps.small { font-size: 14px; margin: 8px 0 10px; }
 .imp-times[hidden] { display: none; }
 @media (pointer: coarse) { .pc-only { display: none; } }
+.fb-field[hidden] { display: none; }

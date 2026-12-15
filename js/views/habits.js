@@ -2,12 +2,14 @@ import { esc, icon, openSheet, segmented, confirmSheet, toast, gcalSwatches } fr
 import { APP_TO_GCAL, DEFAULT_SHOWER } from '../settings-defaults.js';
 import { fmtDur, WEEKDAYS, uid } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { PLACEMENTS, COLORS, FEELINGS, feelStats } from '../logic.js';
+import { PLACEMENTS, FALLBACKS, COLORS, FEELINGS, feelStats } from '../logic.js';
 
 function summary(r) {
   const dur = r.minDur === r.maxDur ? fmtDur(r.minDur) : `${fmtDur(r.minDur)}–${fmtDur(r.maxDur)}`;
   const freq = r.perWeek >= 7 ? 'täglich' : `${r.perWeek}× pro Woche`;
-  return `${freq} · ${dur} · ${PLACEMENTS[r.placement] || ''}`;
+  const fb = r.fallback && r.fallback !== 'none' && r.fallback !== r.placement && !['flex', 'bedtime'].includes(r.placement)
+    ? ` (sonst ${{ afterWork: 'direkt nach der Arbeit', evening: 'abends', lateEvening: 'spät abends' }[r.fallback] || ''})` : '';
+  return `${freq} · ${dur} · ${PLACEMENTS[r.placement] || ''}${fb}`;
 }
 
 function feelBar(id) {
@@ -46,7 +48,8 @@ export function render() {
 function editor(r) {
   const isNew = !r;
   r = r || { id: uid(), name: '', emoji: '✨', color: 'sage', minDur: 30, maxDur: 30, perWeek: 3, placement: 'flex', days: [], mini: null, active: true, order: list('routines').length };
-  let st = { placement: r.placement, color: r.color, days: [...(r.days || [])], gcal: r.gcalColor || null };
+  let st = { placement: r.placement, color: r.color, days: [...(r.days || [])], gcal: r.gcalColor || null, fallback: r.fallback || 'none' };
+  const fbHidden = (pl) => pl === 'flex' || pl === 'bedtime';
   const shower = { ...DEFAULT_SHOWER, ...(r.shower || {}) };
   const gcalVal = () => st.gcal || APP_TO_GCAL[st.color] || '2';
   const body = `
@@ -61,6 +64,9 @@ function editor(r) {
         <label class="field grow"><span>Dauer max. (Min)</span><input type="number" name="maxDur" min="5" step="5" value="${r.maxDur}"></label>
       </div>
       <div class="field"><span>Wann am liebsten?</span>${segmented('placement', PLACEMENTS, st.placement, 'pl')}</div>
+      <div class="field fb-field" ${fbHidden(st.placement) ? 'hidden' : ''}><span>Passt es da nicht, dann lieber …</span>${segmented('fallback', FALLBACKS, st.fallback, 'fb')}
+        <span class="muted small">Ist an einem Tag zur Wunschzeit kein Platz, plant die App die Gewohnheit zu dieser Zeit ein – bevor sie auf die Mini-Version ausweicht.</span>
+      </div>
       <div class="field"><span>Wunschtage (optional)</span>
         <div class="days">${WEEKDAYS.map((w, i) => `<button type="button" class="day ${st.days.includes(i) ? 'on' : ''}" data-act="day" data-i="${i}">${w}</button>`).join('')}</div>
       </div>
@@ -97,6 +103,11 @@ function editor(r) {
         pl: (el, _, { dlg }) => {
           st.placement = el.dataset.val;
           dlg.querySelectorAll('[data-act=pl]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
+          dlg.querySelector('.fb-field').hidden = fbHidden(st.placement);
+        },
+        fb: (el, _, { dlg }) => {
+          st.fallback = el.dataset.val;
+          dlg.querySelectorAll('[data-act=fb]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
         },
         day: (el) => {
           const i = Number(el.dataset.i);
@@ -133,7 +144,7 @@ function editor(r) {
             emoji: String(f.get('emoji') || '✨').trim() || '✨',
             perWeek: Math.min(7, Math.max(1, Number(f.get('perWeek')) || 1)),
             minDur, maxDur,
-            placement: st.placement, color: st.color, days: st.days,
+            placement: st.placement, color: st.color, days: st.days, fallback: st.fallback,
             mini: miniName ? { name: miniName, dur: Math.max(5, Number(f.get('miniDur')) || 10) } : null,
             active: f.get('active') === 'on',
             gcalColor: st.gcal,

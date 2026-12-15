@@ -8,8 +8,17 @@ export const PLACEMENTS = {
   beforeWork: 'Vor der Arbeit',
   afterWork: 'Nach der Arbeit',
   evening: 'Abends',
+  lateEvening: 'Spät abends',
   bedtime: 'Vor dem Schlafen',
   flex: 'Flexibel',
+};
+
+/** Ausweichzeit, wenn die Wunschzeit an einem Tag nicht passt */
+export const FALLBACKS = {
+  none: 'Nicht ausweichen',
+  afterWork: 'Direkt nach der Arbeit',
+  evening: 'Abends',
+  lateEvening: 'Spät abends',
 };
 
 export const COLORS = ['sage', 'sand', 'dusk', 'rose', 'sky', 'clay'];

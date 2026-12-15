@@ -17,7 +17,7 @@ export function blockRow(b, { checkable = true, showNow = false } = {}) {
   const now = showNow && b.date === today() && nowMin() >= b.start && nowMin() < b.end;
   const dur = b.end - b.start;
   let sub = b.sub ? esc(b.sub) : '';
-  if (b.kind === 'routine' || b.kind === 'task') sub = fmtDur(dur) + (b.mini ? ' · Mini-Version' : '') + (b.locked ? ` · ${icon('lock', 12)}` : '');
+  if (b.kind === 'routine' || b.kind === 'task') sub = fmtDur(dur) + (b.mini ? ' · Mini-Version' : '') + (b.alt ? ' · Ausweichzeit' : '') + (b.locked ? ` · ${icon('lock', 12)}` : '');
   if (b.kind === 'sleep') sub = `bis ${fmt(b.end)} · ${fmtDur(dur).replace(' Std', ' Std')}`;
   if (b.kind === 'shift') sub = `bis ${fmt(b.end)}`;
   if (b.kind === 'shower') sub = fmtDur(dur);

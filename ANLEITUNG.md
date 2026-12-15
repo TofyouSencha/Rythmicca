@@ -114,6 +114,8 @@ Daten überall gleich.
   Tage ohne Eintrag zwischen erkannten Tagen werden als frei übernommen. Du prüfst alles vor dem Übernehmen.
 - **Duschen nach dem Sport:** Gewohnheiten → Sport → „Duschen danach“ (volle Einheit / Mini-Version).
   Pro Termin lässt es sich auch einzeln an- und abwählen.
+- **Ausweichzeit:** Gewohnheiten → z. B. Sport → „Passt es da nicht, dann lieber …“: direkt nach der
+  Arbeit, abends oder spät abends. Wird genutzt, wenn die Wunschzeit an einem Tag zu knapp ist.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.
 - **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmus“.

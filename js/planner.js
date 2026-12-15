@@ -44,6 +44,12 @@ function subtract(windows, busy) {
 }
 
 /** Duschzeit nach einer Gewohnheit (volle bzw. Mini-Version), 0 = keine */
+/** Ausweichzeit, wenn die Wunschzeit nicht passt (null = keine) */
+export function fallbackOf(r) {
+  const f = r?.fallback;
+  return f && f !== r.placement && ['afterWork', 'evening', 'lateEvening'].includes(f) ? f : null;
+}
+
 export function showerFor(r, useMini) {
   const sh = r?.shower;
   if (!sh) return 0;
@@ -196,10 +202,10 @@ export function planWeek(p) {
    * findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück.
    * `extra` = Zeit, die direkt danach zusätzlich frei sein muss (z. B. Duschen).
    */
-  function findSlot(r, d, minDur, maxDur, extra = 0) {
+  function findSlot(r, d, minDur, maxDur, extra = 0, placement = r.placement) {
     const D = day[d];
     const sh = D.shift;
-    if (r.placement === 'bedtime') {
+    if (placement === 'bedtime') {
       if (D.bed == null || isPast(d, D.bed - maxDur)) return null;
       const floor = sh ? sh.home + 15 : D.wake + 60;
       for (const dur of [maxDur, minDur]) {
@@ -220,7 +226,7 @@ export function planWeek(p) {
     };
     const clip = (lo, hi) => W.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)]).filter(([a, b]) => b - a >= 5);
 
-    switch (r.placement) {
+    switch (placement) {
       case 'beforeWork':
         if (sh) return pick(clip(-DAY, sh.prepStart), 'late');
         return pick(clip(-DAY, MORNING_END), 'early');
@@ -231,6 +237,9 @@ export function planWeek(p) {
         const ev = clip(EVENING_START, 2 * DAY);
         return pick(ev, 'early') || pick(clip(16 * 60, 2 * DAY), 'late');
       }
+      case 'lateEvening': // so spät wie möglich, direkt vor dem Abschalten
+        if (sh) return pick(clip(sh.home, 2 * DAY), 'late');
+        return pick(clip(16 * 60, 2 * DAY), 'late');
       default: { // flex
         if (sh) cands = clip(-DAY, 2 * DAY);
         else cands = [...clip(OFF_DAY_FLEX_START, 2 * DAY), ...clip(-DAY, OFF_DAY_FLEX_START)];
@@ -251,11 +260,14 @@ export function planWeek(p) {
 
   const routines = (p.routines || []).filter((r) => r.active && !r.deleted && r.perWeek > 0);
   const tight = routines.map((r) => {
-    const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur, showerFor(r, false))).length;
+    const fb = fallbackOf(r);
+    const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur, showerFor(r, false)) ||
+      (fb && findSlot(r, d, r.minDur, r.minDur, showerFor(r, false), fb))).length;
     return { r, ratio: n / Math.max(1, r.perWeek) };
   }).sort((a, b) => (a.r.placement === 'bedtime') - (b.r.placement === 'bedtime') || a.ratio - b.ratio);
 
   for (const { r } of tight) {
+    const fb = fallbackOf(r);
     let need = Math.max(0, Math.min(7, r.perWeek) - (keptRoutineCount[r.id] || 0));
     const chosen = dates.filter((d) => day[d].routinesHere.has(r.id));
     const feel = p.feel?.[r.id] || {};
@@ -281,20 +293,25 @@ export function planWeek(p) {
         if (r.placement === 'bedtime' && bedRoutine[d]) continue;
         const minD = useMini ? r.mini.dur : r.minDur;
         const maxD = useMini ? r.mini.dur : r.maxDur;
-        const slot = findSlot(r, d, minD, maxD, r.placement === 'bedtime' ? 0 : showerFor(r, useMini));
+        const extra = r.placement === 'bedtime' ? 0 : showerFor(r, useMini);
+        let slot = findSlot(r, d, minD, maxD, extra);
+        let alt = false;
+        // Passt es zur Wunschzeit nicht, die Ausweichzeit probieren (etwas weniger bevorzugt)
+        if (!slot && fb) { slot = findSlot(r, d, minD, maxD, showerFor(r, useMini), fb); alt = !!slot; }
         if (!slot) continue;
-        const sc = scoreDay(d, slot);
-        if (!best || sc > best.sc) best = { d, slot, sc };
+        const sc = scoreDay(d, slot) - (alt ? 1.5 : 0);
+        if (!best || sc > best.sc) best = { d, slot, sc, alt };
       }
       if (!best) return false;
-      const { d, slot } = best;
+      const { d, slot, alt } = best;
       const block = {
         id: uid(), date: d, kind: 'routine', refId: r.id, start: slot.start, end: slot.start + slot.dur,
         title: useMini ? r.mini.name : r.name, emoji: r.emoji, color: r.color, mini: !!useMini,
+        ...(alt ? { alt: fb } : {}),
       };
       blocks.push(block);
       let end = block.end;
-      const shower = slot.bedtime ? 0 : showerFor(r, useMini);
+      const shower = slot.bedtime && !alt ? 0 : showerFor(r, useMini);
       if (shower) {
         blocks.push({ id: uid(), date: d, kind: 'shower', parent: block.id, start: end, end: end + shower, title: 'Duschen', emoji: '🚿' });
         end += shower;
@@ -308,7 +325,10 @@ export function planWeek(p) {
 
     while (need > 0 && placeOne(false)) need--;
     while (need > 0 && r.mini && placeOne(true)) need--;
-    if (need > 0) unplaced.push({ kind: 'routine', refId: r.id, title: r.name, missing: need });
+    if (need > 0) {
+      unplaced.push({ kind: 'routine', refId: r.id, title: r.name, missing: need,
+        reason: fb ? '' : 'Tipp: Unter Gewohnheiten eine Ausweichzeit wählen, z. B. „direkt nach der Arbeit“.' });
+    }
   }
 
   // Abschalten vor dem Schlafen (umschließt ggf. die "vor dem Schlafen"-Gewohnheit)

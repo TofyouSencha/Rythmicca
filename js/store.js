@@ -25,7 +25,7 @@ function seed() {
   const r = (o) => ({ id: uid(), active: true, deleted: false, days: [], _u: now, ...o });
   const routines = [
     r({ name: 'Sport', emoji: '🏃', color: 'sage', minDur: 60, maxDur: 60, perWeek: 2, placement: 'beforeWork',
-        mini: { name: '15 Min Mobility', dur: 15 }, shower: { full: true, mini: false, dur: 20 }, order: 0 }),
+        mini: { name: '15 Min Mobility', dur: 15 }, shower: { full: true, mini: false, dur: 20 }, fallback: 'afterWork', order: 0 }),
     r({ name: 'Hobby', emoji: '🎨', color: 'sand', minDur: 60, maxDur: 120, perWeek: 4, placement: 'flex',
         mini: null, order: 1 }),
     r({ name: 'Lesen', emoji: '📖', color: 'dusk', minDur: 20, maxDur: 20, perWeek: 5, placement: 'bedtime',
@@ -56,7 +56,10 @@ function load() {
       for (const c of COLLECTIONS) s[c] ||= {};
       // Bestehendes "Sport" bekommt einmalig die Dusch-Option (volle Einheit an, Mini aus)
       for (const r of Object.values(s.routines)) {
-        if (r.shower === undefined && /sport|training|laufen|gym|fitness/i.test(r.name || '')) r.shower = { full: true, mini: false, dur: 20 };
+        const sporty = /sport|training|laufen|gym|fitness/i.test(r.name || '');
+        if (r.shower === undefined && sporty) r.shower = { full: true, mini: false, dur: 20 };
+        // ... und eine Ausweichzeit "direkt nach der Arbeit", wenn es vorher zu knapp ist
+        if (r.fallback === undefined && sporty && r.placement === 'beforeWork') r.fallback = 'afterWork';
       }
       s.meta ||= {};
       return s;
