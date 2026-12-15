@@ -2,7 +2,7 @@
 // App-Ordner in Google Drive und Export in einen eigenen Google-Kalender "Rhythmika".
 
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES } from '../config.js';
-import { getState, absorb, snapshot, setSettings, DEFAULT_SETTINGS } from './store.js';
+import { getState, absorb, snapshot, setSettings, setMeta, DEFAULT_SETTINGS } from './store.js';
 import { APP_TO_GCAL } from './settings-defaults.js';
 import { toRfc3339, addDays } from './time.js';
 
@@ -208,7 +208,7 @@ export function syncNow() {
   syncing = (async () => {
     try {
       const remote = await pull();
-      if (remote) absorb(remote);
+      if (remote) absorb(remote); else if (!getState().meta?.synced) setMeta({ synced: true });
       await push(snapshot());
       setStatus({ state: 'ok', last: Date.now(), message: '' });
       return true;
@@ -234,6 +234,12 @@ export function scheduleSync() {
 const CAL = 'https://www.googleapis.com/calendar/v3';
 
 async function ensureCalendar() {
+  // Neues Gerät: erst die Daten aus Drive holen – darin steht der schon vorhandene Kalender.
+  // Sonst legt jedes Gerät einen eigenen Kalender an und alles steht doppelt drin.
+  if (!getState().settings.calendarId && !getState().meta?.synced) {
+    await syncNow();
+    if (!getState().meta?.synced) throw new Error('Bitte zuerst mit Google synchronisieren.');
+  }
   const id = getState().settings.calendarId;
   if (id) {
     try {
@@ -246,22 +252,6 @@ async function ensureCalendar() {
     }
     catch (e) { if (e.message === 'needsLogin') throw e; /* gelöscht? neu anlegen */ }
   }
-  // Gibt es schon einen App-Kalender (z. B. vom anderen Gerät angelegt)? Dann den nehmen –
-  // sonst entstehen zwei Kalender mit doppelten Einträgen. Bei mehreren: den zuletzt benutzten.
-  try {
-    const list = await api(`${CAL}/users/me/calendarList?minAccessRole=owner&maxResults=250`);
-    const mine = (list.items || []).filter((c) => /^(Rhythmus|Rhythmika)$/.test(c.summary || '') && /Rhythm/.test(c.description || ''));
-    if (mine.length) {
-      let best = mine[0];
-      if (mine.length > 1) {
-        const stamps = await Promise.all(mine.map((c) => api(`${CAL}/calendars/${encodeURIComponent(c.id)}/events?maxResults=1&orderBy=updated`)
-          .then((r) => Date.parse(r.updated || 0) || 0).catch(() => 0)));
-        best = mine[stamps.indexOf(Math.max(...stamps))];
-      }
-      setSettings({ calendarId: best.id });
-      return best.id;
-    }
-  } catch (e) { if (e.message === 'needsLogin') throw e; }
   const cal = await api(`${CAL}/calendars`, {
     method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
