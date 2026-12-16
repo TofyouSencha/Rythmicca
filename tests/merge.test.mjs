@@ -65,6 +65,12 @@ const week = (p) => base({ plans: { w: p } });
   assert.equal(r.plans.w.hash, 'neu', 'der neuere Vorschlag bleibt');
   assert.deepEqual(r.plans.w.blocks.filter((b) => b.refId === 'a').map((b) => [b.id, b.start]), [['a1', 1200]], 'die Verschiebung ersetzt den neuen Platz, nichts doppelt');
   assert.equal(both(r, fresh).plans.w.blocks.length, 2);
+  // Wurde der Platz am selben Tag auch hier schon verschoben, darf kein zweiter dazukommen
+  const twoDays = at(2500, () => newPlan(p, { weekStart: '2026-12-14', hash: 'neu', blocks: [blk('a8', { date: '2026-12-15' }), blk('a9', { date: '2026-12-17' })] }));
+  const a1 = p.blocks.find((b) => b.id === 'a1');
+  const hereMoved = week(at(2550, () => patchBlocks(twoDays, twoDays.blocks.map((b) => (b.id === 'a8' ? { ...b, date: a1.date, start: 700, locked: true } : b)))));
+  const perDay = both(hereMoved, edit).plans.w.blocks.filter((b) => b.refId === 'a').map((b) => b.date);
+  assert.equal(new Set(perDay).size, perDay.length, `dieselbe Gewohnheit nie zweimal am Tag`);
   // Handgriffe von vor dem neuen Vorschlag zählen nicht mehr
   assert.deepEqual(both(fresh, pc).plans.w.blocks.map((b) => b.id).sort(), ['a9', 'b9']);
   // geschrieben von einer Version vor 1.14: ohne Zeitstempel am Block

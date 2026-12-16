@@ -1,9 +1,9 @@
 // Gemeinsame Bausteine für Heute- und Wochenansicht.
 
-import { esc, icon, openSheet, pick, segmented, toast } from '../ui.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort, diffDays, addDays, DAY } from '../time.js';
+import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, DAY, WEEKDAYS } from '../time.js';
 import { put, remove, get, getState, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, saveDays } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, skipEvent, nextOf, repeatText, saveDays } from '../logic.js';
 import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
@@ -170,7 +170,12 @@ function feelingSheet(b) {
 
 /** Block antippen: Gewohnheiten/Aufgaben verschieben, sonst Info */
 export function blockSheet(plan, id) {
-  if (id?.startsWith('ev-')) { const e = get('events', id.slice(3)); if (e) eventSheet(e); return; }
+  if (id?.startsWith('ev-')) { // Serien: `ev-<Serie>@<Tag>`
+    const [key, on] = id.slice(3).split('@');
+    const e = get('events', key);
+    if (e) eventSheet(e, { on });
+    return;
+  }
   const b = findBlock(plan, id);
   if (!b) return;
   const editable = b.kind === 'routine' || b.kind === 'task';
@@ -253,49 +258,136 @@ export function blockSheet(plan, id) {
 
 const EVENT_EMOJIS = ['📅', '🥂', '🍽️', '🎂', '🎬', '🩺', '✂️', '☎️'];
 
-/** Einzelnen Termin anlegen oder bearbeiten. `e` = vorhandener Termin oder { date } */
-export function eventSheet(e = {}) {
+const REPEAT = { no: 'Nie', day: 'Jeden Tag', w1: 'Jede Woche', w2: 'Alle 2 Wochen', w3: 'Alle 3 Wochen', w4: 'Alle 4 Wochen' };
+
+/**
+ * Termin anlegen oder bearbeiten. `e` = vorhandener Termin oder { date }. `on` = der angetippte Tag
+ * einer Serie. `instead` = { id, date }: ersetzt diesen einen Tag der Serie.
+ */
+export function eventSheet(e = {}, { on = null, instead = null } = {}) {
   const isNew = !e.id;
-  const v = { title: '', emoji: '📅', date: today(), start: '18:00', end: '20:00', buffer: 30, note: '', ...e };
+  const v = { title: '', emoji: '📅', date: today(), start: '18:00', end: '20:00', buffer: 30, note: '', overWork: false, ...e };
+  const r = e.repeat;
+  // Auswahl im Fenster: Art der Wiederholung, Wochentage, ausgelassene Tage
+  Object.assign(v, { rep: !r ? 'no' : r.every === 1 && !r.days?.length ? 'day' : `w${r.every}`, days: [...(r?.days || [])], skip: [...(r?.skip || [])] });
+  const weekly = () => v.rep[0] === 'w';
+  const repeatOf = (f) => (v.rep === 'no' ? null : {
+    every: weekly() ? Number(v.rep[1]) : 1, days: weekly() && v.days.length < 7 ? [...v.days].sort() : [],
+    until: f.until.value || null, skip: v.skip, anchor: r && f.date.value === e.date ? r.anchor : weekStart(f.date.value || v.date),
+  });
+  /** Die nächsten Termine, so wie es gerade eingestellt ist */
+  const preview = (f) => {
+    const el = f.querySelector('.rep-next');
+    if (v.rep === 'no' || !f.date.value) return;
+    const s = { date: f.date.value, repeat: repeatOf(f) };
+    const out = [];
+    for (let d = nextOf(s); d && out.length < 3; d = nextOf(s, addDays(d, 1))) out.push(fmtDateShort(d));
+    el.textContent = out.length ? `Nächste Termine: ${out.join(' · ')}${out.length === 3 ? ' …' : ''}` : 'Mit diesen Angaben gibt es keinen Termin mehr.';
+  };
+  const showRepeat = (f) => {
+    f.querySelector('.rep-only').hidden = v.rep === 'no';
+    f.querySelector('.rep-days').hidden = !weekly();
+    f.querySelector('.date-label').textContent = v.rep === 'no' ? 'Tag' : 'Beginnt am';
+    f.querySelectorAll('.rep-days .day').forEach((b) => {
+      const sel = v.days.includes(Number(b.dataset.i));
+      b.classList.toggle('on', sel);
+      b.setAttribute('aria-pressed', sel);
+    });
+    preview(f);
+  };
   const buffers = [...new Set([0, 15, 30, 45, 60, 90, 120, v.buffer])].sort((a, b) => a - b);
   const nextDay = (f) => { f.querySelector('.ev-next').hidden = !(f.end.value && f.start.value && toMin(f.end.value) <= toMin(f.start.value)); };
-  let lastStart = v.start;
+  let lastStart = v.start, lastDate = v.date, single = null;
   const body = () => `
+      ${r && on ? `<div class="occ">
+        <p><strong>${fmtDateLong(on)}</strong><br><span class="muted small">Gehört zu einer Serie: ${esc(repeatText(e))}</span></p>
+        <div class="row gap wrap">
+          <button type="button" class="btn soft small" data-act="onlyThis">${icon('edit', 15)} Nur diesen ändern</button>
+          <button type="button" class="btn ghost small" data-act="skipThis">Diesen auslassen</button>
+        </div>
+      </div><h3 class="occ-all">Ganze Serie</h3>` : ''}
       <form data-act="saveEvent" class="stack">
-        <label class="field"><span>Was?</span><input name="title" value="${esc(v.title)}" placeholder="z. B. Verabredung mit Alex" required autocomplete="off" ${isNew ? 'autofocus' : ''}></label>
+        <label class="field"><span>Was?</span><input name="title" value="${esc(v.title)}" placeholder="z. B. Verabredung mit Alex" required autocomplete="off" ${isNew && !instead ? 'autofocus' : ''}></label>
         <div class="chips" role="group" aria-label="Symbol">${[...new Set([v.emoji, ...EVENT_EMOJIS])].map((x) =>
           `<button type="button" class="chip ev-emo ${x === v.emoji ? 'on' : ''}" data-act="evEmoji" data-val="${esc(x)}" aria-pressed="${x === v.emoji}">${esc(x)}</button>`).join('')}</div>
-        <label class="field"><span>Tag</span><input type="date" name="date" value="${v.date}" required></label>
+        <label class="field"><span class="date-label">${v.rep === 'no' ? 'Tag' : 'Beginnt am'}</span><input type="date" name="date" value="${v.date}" data-act="evDate" required></label>
         <div class="row gap">
           <label class="field grow"><span>Beginn</span>${timeInput('start', v.start, 'data-act="evStart" required')}</label>
           <label class="field grow"><span>Ende</span>${timeInput('end', v.end, 'data-act="evEnd" required')}</label>
         </div>
         <p class="hint ev-next" ${toMin(v.end) <= toMin(v.start) ? '' : 'hidden'}>${icon('moon', 14)} Endet am nächsten Tag.</p>
+        ${instead ? '' : `<div class="field"><span>Wiederholen</span>${segmented('rep', REPEAT, v.rep, 'evRep')}</div>`}
+        <div class="stack rep-only" ${v.rep === 'no' ? 'hidden' : ''}>
+          <div class="field rep-days" ${weekly() ? '' : 'hidden'}><span>An diesen Tagen</span>
+            <div class="days">${WEEKDAYS.map((w, i) => `<button type="button" class="day ${v.days.includes(i) ? 'on' : ''}" data-act="evDay" data-i="${i}" aria-pressed="${v.days.includes(i)}">${w}</button>`).join('')}</div>
+          </div>
+          <label class="field"><span>Letzter Tag (leer = ohne Ende)</span><input type="date" name="until" value="${r?.until || ''}" data-act="evUntil"></label>
+          <label class="switch"><input type="checkbox" name="overWork" ${v.overWork ? 'checked' : ''}><span>Auch eintragen, wenn ich dann arbeite oder unterwegs bin <small class="muted">Sonst fällt der Termin an solchen Tagen aus.</small></span></label>
+          ${v.skip.length ? `<button type="button" class="btn ghost small-btn" data-act="evUnskip">Ausgelassene Termine wieder aufnehmen (${v.skip.length})</button>` : ''}
+          <p class="muted small rep-next" role="status"></p>
+          ${r && e.date < today() ? '<p class="muted small">Änderungen gelten ab jetzt. Vergangene Termine bleiben, wie sie waren.</p>' : ''}
+        </div>
         <label class="field"><span>Davor und danach freihalten (Weg, Fertigmachen)</span>
           <select name="buffer">${buffers.map((m) => `<option value="${m}" ${m === v.buffer ? 'selected' : ''}>${m ? `je ${fmtDur(m)}` : 'nichts extra'}</option>`).join('')}</select>
         </label>
         <label class="field"><span>Notiz (optional)</span><textarea name="note" rows="2">${esc(v.note || '')}</textarea></label>
         <div class="row between gap">
-          ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="delEvent">${icon('trash', 16)} Löschen</button>`}
-          <button class="btn primary">${isNew ? 'Eintragen' : 'Speichern'}</button>
+          ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="delEvent">${icon('trash', 16)} ${r ? 'Serie löschen' : 'Löschen'}</button>`}
+          <button class="btn primary">${isNew && !instead ? 'Eintragen' : 'Speichern'}</button>
         </div>
       </form>`;
-  openSheet({
-    title: isNew ? 'Neuer Termin' : 'Termin',
+  const { dlg: sheet } = openSheet({
+    title: instead ? 'Nur dieser Termin' : isNew ? 'Neuer Termin' : 'Termin',
     body: body(),
     draft: {
-      key: `event:${isNew ? 'new' : v.id}`,
-      get: () => ({ emoji: v.emoji }),
-      set: (d) => { v.emoji = d.emoji; },
+      key: `event:${instead ? `${instead.id}@${instead.date}` : isNew ? 'new' : v.id}`,
+      get: () => ({ emoji: v.emoji, rep: v.rep, days: v.days, skip: v.skip }),
+      set: (d) => Object.assign(v, d),
       html: body,
-      after: (dlg) => { const f = dlg.querySelector('form'); lastStart = f.start.value || lastStart; nextDay(f); },
+      after: (dlg) => { const f = dlg.querySelector('form'); lastStart = f.start.value || lastStart; lastDate = f.date.value || lastDate; nextDay(f); showRepeat(f); },
     },
     handlers: {
       click: {
         evEmoji: (el) => { v.emoji = el.dataset.val; pick(el); },
-        delEvent: (_, __, { close }) => { removeEvent(v.id); close(); toast('Termin gelöscht'); },
+        evRep: (el) => {
+          const f = el.closest('form');
+          v.rep = el.dataset.val;
+          pick(el);
+          if (weekly() && !v.days.length) v.days = [weekdayIdx(f.date.value || v.date)];
+          // Aus der Serie wird ein einzelner Termin: der angetippte oder der nächste, nicht der allererste
+          if (r && v.rep === 'no' && f.date.value === e.date) f.date.value = lastDate = single = on || nextOf(e) || e.date;
+          else if (single && v.rep !== 'no' && f.date.value === single) { f.date.value = lastDate = e.date; single = null; }
+          showRepeat(f);
+        },
+        evDay: (el) => {
+          const i = Number(el.dataset.i);
+          const next = v.days.includes(i) ? v.days.filter((x) => x !== i) : [...v.days, i];
+          if (next.length) v.days = next; // mindestens ein Tag
+          showRepeat(el.closest('form'));
+        },
+        evUnskip: (el) => { v.skip = []; const f = el.closest('form'); el.remove(); preview(f); },
+        onlyThis: (_, __, { close }) => {
+          close();
+          const { id, repeat: _r, ...one } = e;
+          eventSheet({ ...one, date: on }, { instead: { id, date: on } });
+        },
+        skipThis: (_, __, { close }) => { skipEvent(v.id, on); close(); toast(`${e.title}: fällt am ${fmtDateShort(on)} aus.`); },
+        delEvent: async (_, __, { close }) => {
+          close();
+          if (r && !(await confirmSheet('Serie löschen?', `„${e.title}“ wird ab jetzt nicht mehr eingetragen. Was schon war, bleibt in deinen Wochenplänen stehen.`, 'Serie löschen', true))) return;
+          removeEvent(v.id);
+          toast(r ? 'Serie gelöscht' : 'Termin gelöscht');
+        },
       },
       change: {
+        evDate: (el) => {
+          if (!el.value) return;
+          // Ist nur der Wochentag des Beginns gewählt, wandert er mit
+          if (v.days.length === 1 && v.days[0] === weekdayIdx(lastDate)) v.days = [weekdayIdx(el.value)];
+          lastDate = el.value;
+          showRepeat(el.form);
+        },
+        evUntil: (el) => preview(el.form),
         // Beginn verschoben: Das Ende wandert mit, die Dauer bleibt gleich
         evStart: (el) => {
           const f = el.form;
@@ -311,17 +403,22 @@ export function eventSheet(e = {}) {
           const title = String(f.get('title') || '').trim();
           if (!title) return;
           const date = f.get('date');
+          const repeat = repeatOf(form);
+          if (repeat && !nextOf({ date, repeat })) { form.until.focus(); return; } // der Hinweis steht darunter
           const inPlan = saveEvent(v.id, {
             title, emoji: v.emoji, date, start: f.get('start'), end: f.get('end'),
             buffer: Number(f.get('buffer')) || 0, note: String(f.get('note') || '').trim(),
-          });
+            repeat, overWork: !!repeat && f.get('overWork') === 'on',
+          }, { instead });
           close();
-          toast(inPlan ? `${title}: ${fmtDateShort(date)} – der Plan ist drumherum angepasst.`
-            : `${title}: ${fmtDateShort(date)} – wird berücksichtigt, sobald du die Woche planst.`);
+          const when = repeat ? repeatText({ repeat }) : fmtDateShort(date);
+          toast(inPlan ? `${title}: ${when} – der Plan ist drumherum angepasst.`
+            : `${title}: ${when} – wird berücksichtigt, sobald du die Woche planst.`);
         },
       },
     },
   });
+  showRepeat(sheet.querySelector('form'));
 }
 
 /** Schicht für einen Tag eintragen */

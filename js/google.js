@@ -233,15 +233,15 @@ export function scheduleSync() {
 const CAL = 'https://www.googleapis.com/calendar/v3';
 const CAL_INFO = { summary: 'Rhythmicca', description: 'Wochenplan aus der Rhythmicca-App. Wird bei jedem Übernehmen neu geschrieben.' };
 
-async function ensureCalendar() {
-  // Neues Gerät: erst die Daten aus Drive holen – darin steht der schon vorhandene Kalender.
-  // Sonst legt jedes Gerät einen eigenen Kalender an und alles steht doppelt drin.
-  if (!getState().settings.calendarId && !getState().meta?.synced) {
-    await syncNow();
-    if (!getState().meta?.synced) throw new Error('Bitte zuerst mit Google synchronisieren.');
-  }
+let ensuring = null;
+/** Den Kalender der App finden oder anlegen. Gleichzeitige Aufrufe teilen sich einen Versuch. */
+function ensureCalendar() {
+  return (ensuring ||= findOrCreateCalendar().finally(() => { ensuring = null; }));
+}
+
+async function findOrCreateCalendar(missing = null) {
   const id = getState().settings.calendarId;
-  if (id) {
+  if (id && id !== missing) {
     try {
       const c = await api(`${CAL}/calendars/${encodeURIComponent(id)}`);
       if (c.summary === 'Rhythmus' || c.summary === 'Rhythmika') { // App heißt jetzt Rhythmicca
@@ -249,8 +249,17 @@ async function ensureCalendar() {
       }
       return id;
     }
-    catch (e) { if (e.message === 'needsLogin') throw e; /* gelöscht? neu anlegen */ }
+    catch (e) {
+      // Nur wenn es ihn wirklich nicht mehr gibt, kommt ein neuer. Bei Funkloch oder Störung später weiter.
+      if (e.status !== 404 && e.status !== 410) throw e;
+      return findOrCreateCalendar(id);
+    }
   }
+  // Vielleicht hat ein anderes Gerät schon einen angelegt: erst den neuesten Stand aus Drive holen.
+  // Sonst legt jedes Gerät einen eigenen Kalender an.
+  if (!(await syncNow())) throw new Error('Bitte zuerst mit Google synchronisieren.');
+  const now = getState().settings.calendarId;
+  if (now && now !== id) return findOrCreateCalendar(missing);
   const cal = await apiJson('POST', `${CAL}/calendars`, { ...CAL_INFO, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   setSettings({ calendarId: cal.id });
   return cal.id;

@@ -1,8 +1,8 @@
 import { esc, icon, openSheet, pick, segmented, confirmSheet, toast, gcalSwatches } from '../ui.js';
 import { APP_TO_GCAL, DEFAULT_SHOWER, GCAL_COLORS } from '../settings-defaults.js';
 import { fmt, fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
-import { list, put, remove, get } from '../store.js';
-import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, generatePlan, unplan, strengths } from '../logic.js';
+import { list, put, remove, get, twinOf } from '../store.js';
+import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, unplan, strengths, replanAll, joinHabits, habitToEvent } from '../logic.js';
 import { fixedActive, fixedOn } from '../planner.js';
 import { timeInput } from '../timefield.js';
 import { feelBar, strengthRow } from './common.js';
@@ -53,6 +53,25 @@ function feedback(id) {
     : '<span class="muted small">Noch kein Feedback</span>';
 }
 
+/** Zwei Gewohnheiten mit demselben Namen: nachfragen, außer sie sind ausdrücklich so gewollt */
+function twinCards(rs) {
+  const seen = new Set();
+  return rs.map((r) => {
+    const o = !r.twin && !seen.has(r.id) && rs.find((x) => x.id !== r.id && !x.twin && twinOf(r.name, r.id)?.id === x.id);
+    if (!o) return '';
+    seen.add(r.id); seen.add(o.id);
+    const [keep, gone] = [r, o].sort((a, b) => !!b.active - !!a.active || (b._u || 0) - (a._u || 0));
+    return `<section class="card twin">
+      <p><strong>„${esc(r.name)}“ steht zweimal in der Liste.</strong></p>
+      <p class="muted small">Zusammengeführt gilt: ${esc(summary(keep))}. Haken und Feedback von beiden bleiben erhalten.</p>
+      <div class="row gap wrap">
+        <button class="btn primary small" data-act="join" data-id="${keep.id}" data-val="${gone.id}">Zusammenführen</button>
+        <button class="btn ghost small" data-act="keepTwins" data-id="${keep.id}" data-val="${gone.id}">Beide behalten</button>
+      </div>
+    </section>`;
+  }).join('');
+}
+
 export function render() {
   const rs = list('routines').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
   const strong = strengths();
@@ -62,6 +81,7 @@ export function render() {
       <button class="btn primary" data-act="new">${icon('plus', 16)} Neu</button>
     </header>
     <p class="muted intro">Wochenziele statt Streaks: Jede Gewohnheit wächst langsam wie eine Pflanze. Ein verpasster Tag macht ihr kaum etwas aus, und bei Krankheit ruht sie. Der Verlauf zeigt die letzten 12 Wochen.</p>
+    ${twinCards(rs)}
     <div class="habit-list">
       ${rs.map((r) => `
         <button class="card habit c-${r.color} ${r.active ? '' : 'inactive'}" data-act="edit" data-id="${r.id}" style="--acc:${calHex(r)}">
@@ -135,8 +155,9 @@ function editor(r) {
     <form data-act="save" class="stack">
       <div class="row gap">
         <label class="field emoji-field"><span>Symbol</span><input name="emoji" value="${esc(r.emoji)}" maxlength="4"></label>
-        <label class="field grow"><span>Name</span><input name="name" value="${esc(r.name)}" required placeholder="z. B. Spazieren" ${isNew ? 'autofocus' : ''}></label>
+        <label class="field grow"><span>Name</span><input name="name" value="${esc(r.name)}" required placeholder="z. B. Spazieren" data-act="name" ${isNew ? 'autofocus' : ''}></label>
       </div>
+      <p class="hint warn twin-hint" role="status" hidden></p>
       <div class="row gap flex-only" ${isFixed() ? 'hidden' : ''}>
         <label class="field grow"><span>Wie oft pro Woche</span><input type="number" name="perWeek" min="1" max="7" value="${r.perWeek}"></label>
         <label class="field grow"><span>Dauer min. (Min)</span><input type="number" name="minDur" min="5" step="5" value="${r.minDur}"></label>
@@ -164,6 +185,10 @@ function editor(r) {
         <div class="mcal-wrap">${isFixed() ? calHtml() : ''}</div>
         <span class="muted small">Steht fest im Plan. An Tagen, an denen du zu der Zeit arbeitest oder schläfst, fällt der Termin aus – das steht dann im Wochenplan.</span>
       </div>
+      ${isNew ? '' : `<div class="field fixed-only" ${isFixed() ? '' : 'hidden'}>
+        <button type="button" class="btn soft" data-act="toEvent">${icon('calendar', 16)} Als Termin führen</button>
+        <span class="muted small">Für Dinge, die einfach feststehen und kein Abhaken brauchen, zum Beispiel Essen. Der Eintrag wandert von den Gewohnheiten zu den Terminen.</span>
+      </div>`}
       <div class="field"><span>Farbe</span>
         <div class="colors">${COLORS.map((c) => `<button type="button" class="sw c-${c} ${c === st.color ? 'on' : ''}" data-act="color" data-c="${c}" aria-label="${c}"></button>`).join('')}</div>
       </div>
@@ -186,9 +211,57 @@ function editor(r) {
       <label class="switch"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}><span>Aktiv (pausierte werden nicht eingeplant)</span></label>
       <div class="row between gap">
         ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Löschen</button>`}
-        <button class="btn primary">Speichern</button>
+        <button class="btn primary save-btn">Speichern</button>
       </div>
     </form>`;
+  /** Alles, was im Fenster eingestellt ist, als Datensatz */
+  const collect = (form) => {
+    const f = new FormData(form);
+    let minDur = Math.max(5, Number(f.get('minDur')) || 30);
+    let maxDur = Math.max(minDur, Number(f.get('maxDur')) || minDur);
+    const miniName = String(f.get('miniName') || '').trim();
+    const fixed = isFixed();
+    const fixedPart = fixed ? (() => {
+      const dur = Math.max(5, Number(f.get('fixedDur')) || 30);
+      minDur = dur; maxDur = dur;
+      // Einzeln angeklickte Tage aufräumen: nur, was vom Muster abweicht, und nicht weit zurück
+      const keepFrom = addDays(today(), -60);
+      const base = pattern();
+      return {
+        time: String(f.get('time') || '17:00'),
+        every: st.every,
+        anchor: anchorOf(),
+        dates: st.dates.filter((d) => d >= keepFrom && !fixedOn(base, d)).sort(),
+        skip: st.skip.filter((d) => d >= keepFrom && fixedOn(base, d)).sort(),
+      };
+    })() : {};
+    return {
+      ...r,
+      name: String(f.get('name')).trim(),
+      emoji: String(f.get('emoji') || '✨').trim() || '✨',
+      perWeek: fixed ? (st.every >= 1 ? (st.days.length || 7) : 1) : Math.min(7, Math.max(1, Number(f.get('perWeek')) || 1)),
+      ...fixedPart,
+      minDur, maxDur,
+      placement: st.placement, color: st.color, days: st.days, fallback: st.fallback,
+      mini: miniName ? { name: miniName, dur: Math.max(5, Number(f.get('miniDur')) || 10) } : null,
+      active: f.get('active') === 'on',
+      gcalColor: st.gcal,
+      shower: { full: f.get('showerFull') === 'on', mini: f.get('showerMini') === 'on', dur: Math.max(5, Number(f.get('showerDur')) || 20) },
+      deleted: false,
+    };
+  };
+  // Gibt es den Namen schon, einmal nachfragen, bevor dieselbe Gewohnheit doppelt entsteht
+  let askedAt = 0;
+  const checkTwin = (form) => {
+    const o = twinOf(form.elements.name.value, r.id);
+    const el = form.querySelector('.twin-hint');
+    const ask = !!o && !r.twin && (isNew || twinOf(r.name, r.id)?.id !== o.id);
+    el.hidden = !ask;
+    askedAt = ask ? askedAt || Date.now() : 0;
+    if (ask) el.textContent = `„${o.name}“ gibt es schon: ${summary(o)}. Willst du sie ändern, schließe dieses Fenster und tippe sie in der Liste an.`;
+    form.querySelector('.save-btn').textContent = ask ? 'Trotzdem zweimal anlegen' : 'Speichern';
+    return ask;
+  };
   openSheet({
     title: isNew ? 'Neue Gewohnheit' : r.name,
     body: body(),
@@ -197,9 +270,21 @@ function editor(r) {
       get: () => { const { month: _m, ...rest } = st; return rest; }, // Blättern im Kalender ist keine Eingabe
       set: (d) => Object.assign(st, d),
       html: body,
+      after: (dlg) => checkTwin(dlg.querySelector('form')),
     },
     handlers: {
+      change: { name: (el) => checkTwin(el.form) },
       click: {
+        toEvent: async (el, _, { close }) => {
+          const form = el.closest('form');
+          if (!form.reportValidity()) return;
+          const now = collect(form);
+          close();
+          const extra = now.shower.full ? ' Die Duschzeit danach entfällt.' : '';
+          if (!(await confirmSheet('Als Termin führen?', `„${now.name}“ verschwindet aus den Gewohnheiten und steht als Termin im Plan, mit denselben Tagen und Zeiten. Du findest es unter Woche → Termine.${extra} Dein bisheriges Feedback bleibt im Rückblick.`, 'Als Termin führen'))) return;
+          const n = habitToEvent(now);
+          toast(n ? `${now.name} ist jetzt ein Termin.` : `${now.name} ist aus den Gewohnheiten entfernt. Kommende Tage waren nicht ausgewählt.`);
+        },
         pl: (el, _, { dlg }) => {
           st.placement = el.dataset.val;
           pick(el);
@@ -275,45 +360,14 @@ function editor(r) {
       },
       submit: {
         save: (form, _, { close }) => {
-          const f = new FormData(form);
-          let minDur = Math.max(5, Number(f.get('minDur')) || 30);
-          let maxDur = Math.max(minDur, Number(f.get('maxDur')) || minDur);
-          const miniName = String(f.get('miniName') || '').trim();
-          const fixed = isFixed();
-          const fixedPart = fixed ? (() => {
-            const dur = Math.max(5, Number(f.get('fixedDur')) || 30);
-            minDur = dur; maxDur = dur;
-            // Einzeln angeklickte Tage aufräumen: nur, was vom Muster abweicht, und nicht weit zurück
-            const keepFrom = addDays(today(), -60);
-            const base = pattern();
-            return {
-              time: String(f.get('time') || '17:00'),
-              every: st.every,
-              anchor: anchorOf(),
-              dates: st.dates.filter((d) => d >= keepFrom && !fixedOn(base, d)).sort(),
-              skip: st.skip.filter((d) => d >= keepFrom && fixedOn(base, d)).sort(),
-            };
-          })() : {};
-          put('routines', r.id, {
-            ...r,
-            name: String(f.get('name')).trim(),
-            emoji: String(f.get('emoji') || '✨').trim() || '✨',
-            perWeek: fixed ? (st.every >= 1 ? (st.days.length || 7) : 1) : Math.min(7, Math.max(1, Number(f.get('perWeek')) || 1)),
-            ...fixedPart,
-            minDur, maxDur,
-            placement: st.placement, color: st.color, days: st.days, fallback: st.fallback,
-            mini: miniName ? { name: miniName, dur: Math.max(5, Number(f.get('miniDur')) || 10) } : null,
-            active: f.get('active') === 'on',
-            gcalColor: st.gcal,
-            shower: { full: f.get('showerFull') === 'on', mini: f.get('showerMini') === 'on', dur: Math.max(5, Number(f.get('showerDur')) || 20) },
-            deleted: false,
-          });
+          const twin = checkTwin(form);
+          if (twin && Date.now() - askedAt < 800) return; // der Hinweis ist gerade erst erschienen
+          put('routines', r.id, { ...collect(form), ...(twin ? { twin: true } : {}) });
           close();
-          if (fixed || wasFixed) {
+          if (isFixed() || wasFixed) {
             // Feste Zeiten gleich in die vorhandenen Wochenpläne ab dieser Woche eintragen
-            const weeks = list('plans').map((pl) => pl.weekStart).filter((w) => w && w >= thisWeek).sort();
-            for (const w of weeks) generatePlan(w);
-            toast(weeks.length ? `Gespeichert – ${weeks.length === 1 ? 'in den Wochenplan' : `in ${weeks.length} Wochenplänen`} eingetragen.` : 'Gespeichert – erscheint im nächsten Wochenplan.');
+            const n = replanAll();
+            toast(n ? `Gespeichert – ${n === 1 ? 'in den Wochenplan' : `in ${n} Wochenplänen`} eingetragen.` : 'Gespeichert – erscheint im nächsten Wochenplan.');
           } else {
             toast('Gespeichert – wirkt beim nächsten Planvorschlag.');
           }
@@ -327,5 +381,7 @@ export const handlers = {
   click: {
     new: () => editor(null),
     edit: (el) => editor(get('routines', el.dataset.id)),
+    join: (el) => { joinHabits(el.dataset.id, el.dataset.val); toast('Zusammengeführt'); },
+    keepTwins: (el) => { for (const id of [el.dataset.id, el.dataset.val]) put('routines', id, { twin: true }); },
   },
 };

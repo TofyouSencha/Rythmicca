@@ -1,7 +1,7 @@
 import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
-import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, restOn } from '../logic.js';
+import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn } from '../logic.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, isDone, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
@@ -131,19 +131,31 @@ function shiftStrip() {
 }
 
 function eventsCard() {
-  const evs = eventsBetween(ws, addDays(ws, 6));
+  // Einzelne Termine nach Tag, darunter jede Serie nur einmal
+  const all = eventsBetween(ws, addDays(ws, 6), { all: true });
+  const real = new Set(eventsBetween(ws, addDays(ws, 6)).map((e) => e.id));
+  const evs = all.filter((e) => !e.series);
+  const series = [...new Map(all.filter((e) => e.series).map((e) => [e.series, e])).values()].map((e) => {
+    const out = all.filter((x) => x.series === e.series && !real.has(x.id)).map((x) => WEEKDAYS[weekdayIdx(x.date)]);
+    return { ...e, out };
+  });
   return `
     <section class="card">
       <div class="card-head"><h2>Termine</h2>
         <button class="btn ghost small" data-act="newEvent">${icon('plus', 15)} Termin</button>
       </div>
-      ${evs.length ? `<div class="ev-list">${evs.map((e) => `
+      ${all.length ? `<div class="ev-list">${evs.map((e) => `
         <button class="ev-row" data-act="editEvent" data-id="${e.id}">
           <span class="ev-day">${fmtDay(e.date)}</span>
           <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}</span>
           <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>
+        </button>`).join('')}${series.map((e) => `
+        <button class="ev-row series" data-act="editEvent" data-id="${e.series}">
+          <span class="ev-day">${icon('sync', 17)}</span>
+          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}<small>${repeatText(e)}${e.out.length ? ` · fällt aus: ${e.out.join(', ')} (Arbeit)` : ''}</small></span>
+          <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>
         </button>`).join('')}</div>`
-        : '<p class="muted small">Verabredung, Arzt, Geburtstag? Trag es hier ein, dann plant die App drumherum.</p>'}
+        : '<p class="muted small">Verabredung, Arzt, jeden Tag Essen um fünf? Trag es hier ein, dann plant die App drumherum.</p>'}
     </section>`;
 }
 

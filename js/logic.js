@@ -1,9 +1,9 @@
 // Abgeleitete Daten und Aktionen, die mehrere Ansichten brauchen.
 
-import { getState, put, putPlan, putBlocks, remove, list, get, setMeta } from './store.js';
-import { planWeek, computeSleep, eventBlock, hitsEvent, restOf } from './planner.js';
+import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines } from './store.js';
+import { planWeek, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork } from './planner.js';
 import { strength } from './strength.js';
-import { addDays, weekStart, today, nowMin, weekDates, uid, DAY, DAY_START } from './time.js';
+import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS } from './time.js';
 
 export const PLACEMENTS = {
   beforeWork: 'Vor der Arbeit',
@@ -72,8 +72,8 @@ export function planIsStale(ws) {
 /** Einzelne Termine, die diese Woche betreffen (inkl. Vor- und Folgetag) */
 function eventsHash(ws) {
   const a = addDays(ws, -1), b = addDays(ws, 7);
-  return list('events').filter((e) => e.date >= a && e.date <= b)
-    .map((e) => [e.id, e.date, e.start, e.end, e.buffer, e.title, e.emoji, e.note].join('~')).sort().join('|');
+  return occurrences(list('events'), a, b)
+    .map((e) => [e.id, e.date, e.start, e.end, e.buffer, e.title, e.emoji, e.note, ...(e.overWork ? ['w'] : [])].join('~')).sort().join('|');
 }
 
 /** Wie haben sich Gewohnheiten je Schichtart angefühlt? */
@@ -117,7 +117,7 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const t = today();
   const notBefore = { date: t, min: Math.ceil((nowMin() + 10) / 15) * 15 };
   const shifts = Object.fromEntries(Object.entries(st.shifts).filter(([, v]) => !v.deleted));
-  const events = list('events');
+  const events = eventsBetween(addDays(ws, -1), addDays(ws, 7));
   const evBlocks = events.map(eventBlock);
   const replan = around && old ? new Set(around) : null;
   if (replan) {
@@ -138,6 +138,11 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
     if (b.date === t && b.end <= notBefore.min) return true;
     // Ein Termin geht vor: Was darunter liegt, bekommt einen neuen Platz – auch Gesperrtes
     if (evBlocks.some((e) => hitsEvent(e, b.date, b.start, showerEnd(b)))) return false;
+    // Läuft gerade, oder die feste Uhrzeit ist gleich da: nicht mehr wegplanen
+    if (b.date === t && b.start < (b.fixed ? notBefore.min : nowMin() + 1)) {
+      const r = b.kind === 'routine' && get('routines', b.refId);
+      return b.kind === 'task' || (!!r?.active && (r.placement !== 'fixed' || (toMin(r.time) === b.start && fixedOn(r, t))));
+    }
     return b.locked || (replan && !replan.has(b.date));
   });
   const keptIds = new Set(kept.map((b) => b.id));
@@ -189,18 +194,131 @@ function changeDays(dates, change) {
   return planned;
 }
 
-/** Termin anlegen/ändern. Gibt true zurück, wenn er schon in einem Wochenplan steht. */
-export function saveEvent(id, data) {
-  const old = id ? get('events', id) : null;
-  const key = old ? id : uid();
-  const dates = [...new Set([old?.date, data.date].filter(Boolean))];
-  changeDays(dates, () => put('events', key, { id: key, ...data, deleted: false }));
-  return !!getPlan(weekStart(data.date));
+/** Mehrere Termine auf einmal schreiben: [[id, Datensatz], …]. Neu geplant werden nur Tage, an denen sich etwas ändert. */
+function writeEvents(writes) {
+  const dates = new Set();
+  const days = list('plans').filter((p) => p.weekStart >= weekStart(today())).flatMap((p) => weekDates(p.weekStart));
+  const at = (e, d) => (e && !e.deleted && occursOn(e, d) ? JSON.stringify([e.start, e.end, e.buffer, e.title, e.emoji, e.note, !!e.overWork]) : '');
+  for (const [id, next] of writes) {
+    const old = get('events', id);
+    for (const e of [old, next]) if (e && !e.deleted && !e.repeat) dates.add(e.date);
+    if (old?.repeat || next.repeat) for (const d of days) if (at(old, d) !== at(next, d)) dates.add(d);
+  }
+  return changeDays([...dates], () => { for (const [id, e] of writes) put('events', id, e); });
 }
 
+/** Ab wann eine Serie noch änderbar ist: heute, oder morgen, wenn der heutige Termin schon begonnen hat */
+function openFrom(e) {
+  const t = today();
+  return occursOn(e, t) && toMin(e.start) <= nowMin() ? addDays(t, 1) : t;
+}
+
+/** Serie mit dem Tag vor `from` enden lassen. Was war, bleibt in den Wochenplänen stehen. */
+function endBefore(e, from) {
+  const until = [e.repeat.until, addDays(from, -1)].filter(Boolean).sort()[0];
+  const ended = { ...e, repeat: { ...e.repeat, until } };
+  return nextOf(ended, e.date) ? ended : { ...e, deleted: true };
+}
+
+/** Nächster Tag, an dem ein Termin stattfindet, ab `from` (einschließlich), oder null */
+export function nextOf(e, from = today()) {
+  const start = e.date > from ? e.date : from;
+  for (let i = 0; i < 400; i++) { const d = addDays(start, i); if (occursOn(e, d)) return d; }
+  return null;
+}
+
+/** "Jeden Tag", "Jede Woche: Di, Do", "Alle 2 Wochen: Mo bis Sa, 31. Jan" */
+export function repeatText(e) {
+  const r = e.repeat;
+  if (!r) return '';
+  const all = !r.days?.length || r.days.length === 7;
+  const head = all && r.every === 1 ? 'Jeden Tag' : `${EVERY[r.every]}${all ? '' : `: ${[...r.days].sort().map((i) => WEEKDAYS[i]).join(', ')}`}`;
+  return head + (r.until ? ` bis ${fmtDateShort(r.until)}` : '');
+}
+
+/**
+ * Termin oder Serie anlegen/ändern. Gibt true zurück, wenn er schon in einem Wochenplan steht.
+ * Läuft eine Serie schon, endet sie und eine neue beginnt: Änderungen gelten nur nach vorn.
+ * `instead` = { id, date }: Der neue Termin ersetzt diesen einen Tag einer Serie.
+ */
+export function saveEvent(id, data, { instead = null } = {}) {
+  const old = id ? get('events', id) : null;
+  const key = old ? id : uid();
+  const rec = { overWork: false, ...data, id: key, repeat: data.repeat || null, deleted: false };
+  const writes = [];
+  if (instead) writes.push([instead.id, withSkip(get('events', instead.id), instead.date)]);
+  const from = old ? openFrom(old) : today();
+  if (rec.repeat) {
+    // Der Takt ("alle 2 Wochen") hängt am ursprünglichen Beginn
+    rec.repeat = { ...rec.repeat, anchor: old?.repeat && old.date === data.date ? old.repeat.anchor : weekStart(data.date) };
+    if (rec.date < from) rec.date = from;
+  }
+  const same = old?.repeat && rec.repeat && ['title', 'emoji', 'start', 'end', 'buffer', 'note', 'overWork'].every((k) => (old[k] || '') === (rec[k] || ''))
+    && old.date === data.date && old.repeat.every === rec.repeat.every && String(old.repeat.days) === String(rec.repeat.days);
+  if (same) writes.push([key, { ...rec, date: old.date }]); // nur Ende oder ausgelassene Tage
+  else if (old && old.date < from && (old.repeat || rec.repeat)) {
+    if (old.repeat) writes.push([id, endBefore(old, from)]);
+    const k = uid();
+    writes.push([k, { ...rec, id: k }]);
+  } else writes.push([key, rec]);
+  const planned = writeEvents(writes);
+  return rec.repeat ? planned > 0 : !!getPlan(weekStart(data.date));
+}
+
+const withSkip = (e, date) => ({ ...e, repeat: { ...e.repeat, skip: [...new Set([...(e.repeat.skip || []), date])].sort() } });
+
+/** Einen einzelnen Tag einer Serie auslassen */
+export function skipEvent(id, date) {
+  const e = get('events', id);
+  if (e?.repeat) writeEvents([[id, withSkip(e, date)]]);
+}
+
+/** Termin löschen. Von einer laufenden Serie bleibt stehen, was schon war. */
 export function removeEvent(id) {
   const e = get('events', id);
-  if (e) changeDays([e.date], () => remove('events', id));
+  if (!e) return;
+  const from = e.repeat && openFrom(e);
+  writeEvents([[id, e.repeat && e.date < from ? endBefore(e, from) : { ...e, deleted: true }]]);
+}
+
+// ---------- Gewohnheiten mit fester Uhrzeit, Doppelte ----------
+
+/** Wochenpläne ab dieser Woche neu planen. Gibt ihre Anzahl zurück. */
+export function replanAll() {
+  const weeks = list('plans').map((p) => p.weekStart).filter((w) => w && w >= weekStart(today())).sort();
+  for (const w of weeks) generatePlan(w);
+  return weeks.length;
+}
+
+/** Doppelte Gewohnheit auflösen: `goneId` geht in `keepId` auf, mit allen Haken und allem Feedback */
+export function joinHabits(keepId, goneId) {
+  joinRoutines(keepId, goneId);
+  replanAll();
+}
+
+/**
+ * Aus einer Gewohnheit mit fester Uhrzeit wird ein Termin, der sich wiederholt. Einzeln angeklickte
+ * Tage werden einzelne Termine. Haken und Feedback bleiben für den Rückblick erhalten.
+ */
+export function habitToEvent(r) {
+  const t = today(), start = toMin(r.time), end = start + r.minDur;
+  const doneToday = list('checks').some((c) => c.refId === r.id && c.date === t && c.done);
+  const from = end <= nowMin() || doneToday ? addDays(t, 1) : t;
+  const base = { title: r.name, emoji: r.emoji, start: r.time, end: hhmm(end), buffer: 0, note: '', overWork: false, deleted: false };
+  const writes = [];
+  const add = (o) => { const id = uid(); writes.push([id, { ...base, ...o, id }]); };
+  const every = Number(r.every ?? 1);
+  if (every >= 1) {
+    add({ date: from, repeat: { every, days: r.days?.length === 7 ? [] : [...(r.days || [])].sort(), until: null,
+      skip: (r.skip || []).filter((d) => d >= from), anchor: r.anchor || weekStart(from) } });
+  }
+  for (const d of r.dates || []) if (d >= from) add({ date: d, repeat: null });
+  remove('routines', r.id);
+  unplan(r.id);
+  writeEvents(writes);
+  // Der Hinweis "fällt aus" gehört zur Gewohnheit, die es nicht mehr gibt
+  for (const p of list('plans')) if (p.weekStart >= weekStart(t) && p.unplaced?.some((u) => u.refId === r.id)) generatePlan(p.weekStart);
+  return writes.length;
 }
 
 /**
@@ -220,9 +338,10 @@ export function saveDays(dates, shift) {
   });
 }
 
-/** Termine zwischen zwei Tagen (einschließlich), nach Zeit sortiert */
-export function eventsBetween(from, to) {
-  return list('events').filter((e) => e.date >= from && e.date <= to)
+/** Termine zwischen zwei Tagen (einschließlich), nach Zeit sortiert. Serien aufgelöst; `all` = auch, was wegen Arbeit ausfällt */
+export function eventsBetween(from, to, { all = false } = {}) {
+  const st = getState();
+  return occurrences(list('events'), from, to).filter((e) => all || !yieldsToWork(e, st.shifts, st.settings))
     .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 }
 

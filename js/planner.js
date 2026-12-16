@@ -12,7 +12,7 @@
 //     bisher angefühlt hat. Passt die volle Version nicht, gibt es die Mini-Version.
 //  4. Aufgaben: wichtige zuerst, vor ihrer Deadline, in die Lücken.
 
-import { addDays, toMin, weekdayIdx, uid, diffDays, DAY, DAY_START, WEEKDAYS } from './time.js';
+import { addDays, toMin, weekdayIdx, weekStart, uid, diffDays, DAY, DAY_START, WEEKDAYS } from './time.js';
 
 const OFF_DAY_FLEX_START = 10 * 60;  // flexible Dinge an freien Tagen nicht vor 10 Uhr
 const MORNING_END = 13 * 60;         // "vor der Arbeit" an freien Tagen = vormittags
@@ -110,10 +110,44 @@ export function eventBlock(e) {
   let end = toMin(e.end);
   if (end <= start) end += DAY;
   return {
-    id: `ev-${e.id}`, refId: e.id, date: e.date, kind: 'event', start, end,
+    id: `ev-${e.id}`, refId: e.series || e.id, date: e.date, kind: 'event', start, end,
     title: e.title, emoji: e.emoji || '📅', buffer: Math.max(0, Number(e.buffer) || 0),
     ...(e.note ? { note: e.note } : {}),
   };
+}
+
+/**
+ * Findet der Termin an diesem Tag statt? `repeat` macht ihn zur Serie ab `date`:
+ * { every: alle n Wochen, days: Wochentage (leer = jeden Tag), anchor, until, skip }.
+ */
+export function occursOn(e, d) {
+  const r = e.repeat;
+  if (!r) return e.date === d;
+  if (d < e.date || (r.until && d > r.until)) return false;
+  return fixedOn({ ...r, anchor: r.anchor || weekStart(e.date) }, d);
+}
+
+/** Serien in einzelne Termine auflösen. Jeder behält über alle Pläne dieselbe Kennung: `<Serie>@<Tag>` */
+export function occurrences(events, from, to) {
+  const out = [];
+  for (const e of events) {
+    if (!e.repeat) { if (e.date >= from && e.date <= to) out.push(e); continue; }
+    const last = e.repeat.until && e.repeat.until < to ? e.repeat.until : to;
+    for (let d = e.date > from ? e.date : from; d <= last; d = addDays(d, 1)) {
+      if (occursOn(e, d)) out.push({ ...e, id: `${e.id}@${d}`, series: e.id, date: d });
+    }
+  }
+  return out;
+}
+
+/** Termine einer Serie fallen aus, wenn man dann arbeitet oder unterwegs ist (außer `overWork`) */
+export function yieldsToWork(e, shifts, s) {
+  if (!e.repeat || e.overWork) return false;
+  const b = eventBlock(e);
+  return [0, -1].some((k) => { // auch die Spätschicht vom Vortag, die über Mitternacht geht
+    const sh = shiftInfo(shifts[addDays(e.date, k)], s);
+    return !!sh && b.start < sh.home + k * DAY && b.end > sh.prepStart + k * DAY;
+  });
 }
 
 /** Überschneidet sich ein Zeitraum mit dem Termin (inkl. der freien Zeit davor/danach)? */

@@ -183,7 +183,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca · v1.14</p>`;
+    <p class="muted small center">Rhythmicca · v1.15</p>`;
 }
 
 export const handlers = {

@@ -120,6 +120,16 @@ Daten überall gleich.
   Tag, Beginn und Ende eintragen und wählen, wie viel Zeit davor und danach frei bleiben soll (Weg,
   Fertigmachen). Die App plant die betroffenen Tage sofort neu, der Rest der Woche bleibt stehen.
   Wird es spät, rückt auch die Schlafenszeit nach hinten. Der Termin landet mit im Google Kalender.
+- **Termine, die sich wiederholen:** Im selben Fenster unter „Wiederholen“ wählen: jeden Tag, jede Woche
+  oder alle 2 bis 4 Wochen an bestimmten Tagen, auf Wunsch mit letztem Tag. Arbeitest du zu der Zeit oder bist
+  unterwegs, fällt der Termin an dem Tag aus. Das steht unter „Termine“ und lässt sich mit einem Schalter ändern.
+  Tippst du im Plan auf einen einzelnen Tag, kannst du nur diesen ändern oder auslassen. Änderungen an der
+  ganzen Serie gelten ab jetzt, Vergangenes bleibt stehen.
+- **Gewohnheit wird Termin:** Gewohnheiten → z. B. Essen (mit fester Uhrzeit) → „Als Termin führen“. Sie
+  verschwindet aus den Gewohnheiten und steht mit denselben Tagen und Zeiten bei den Terminen.
+- **Doppelte Gewohnheiten:** Hast du dieselbe Gewohnheit auf Handy und PC je einmal angelegt, führt die App sie
+  beim Abgleich zusammen. Unterscheiden sie sich, fragt sie unter **Gewohnheiten** nach. Haken und Feedback
+  von beiden bleiben erhalten.
 - **Feste Uhrzeiten:** Gewohnheiten → Neu (oder bearbeiten) → „Wann am liebsten?“ → **Feste Uhrzeit**.
   Uhrzeit und Dauer einstellen, dann im **Monatskalender** die Tage antippen. Wer ein Muster will,
   wählt bei „Wiederholen“ z. B. „Alle 2 Wochen“ plus Wochentage – einzelne Tage lassen sich im

@@ -135,6 +135,8 @@ function mergePlans(a, b) {
       // Von Hand verschoben, während woanders neu geplant wurde: ersetzt einen noch unberührten Platz derselben Gewohnheit
       const spot = mine || same.filter((y) => !y.locked && !y._u).sort((p, q) => (q.date === x.date) - (p.date === x.date) || byTime(p, q))[0];
       if (!spot && same.length) continue;
+      // Steht die Gewohnheit an diesem Tag schon (z. B. abgehakt oder auch hier verschoben), bliebe sie sonst doppelt
+      if (!mine && same.some((y) => y !== spot && y.date === x.date)) continue;
       if (spot) for (const y of [spot, ...showers([...blocks.values()], spot.id)]) bury(y.id, t);
       for (const y of [x, ...showers(O.blocks, x.id)]) { blocks.set(y.id, { ...y, _u: t }); delete gone[y.id]; }
     }

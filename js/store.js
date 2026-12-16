@@ -74,7 +74,7 @@ function load() {
         if (r.fallback === undefined && sporty && r.placement === 'beforeWork') r.fallback = 'afterWork';
       }
       s.meta ||= {};
-      if (cleanupSeeds(s)) localStorage.setItem(KEY, JSON.stringify(s));
+      if (cleanupSeeds(s) + joinTwins(s)) localStorage.setItem(KEY, JSON.stringify(s));
       return s;
     }
   } catch (e) { console.warn('Konnte Daten nicht laden', e); }
@@ -201,6 +201,73 @@ function cleanupSeeds(s) {
   return removed;
 }
 
+/** Andere Gewohnheit mit demselben Namen (oder undefined) */
+export function twinOf(name, exceptId) {
+  return norm(name) ? list('routines').find((r) => r.id !== exceptId && norm(r.name) === norm(name)) : undefined;
+}
+
+/** Gleicher Name und gleicher Rhythmus: Das ist dieselbe Gewohnheit, nur zweimal angelegt */
+function twinKey(r) {
+  const days = r.days?.length === 7 ? [] : [...(r.days || [])].sort();
+  const n = Number(r.every ?? 1);
+  return JSON.stringify([norm(r.name), r.placement, days, ...(r.placement === 'fixed'
+    ? [r.time, n, n > 1 ? r.anchor : null, [...(r.dates || [])].sort(), [...(r.skip || [])].sort()]
+    : [r.perWeek, r.minDur, r.maxDur])]);
+}
+
+/**
+ * Wird eine Gewohnheit auf Handy und PC je einmal angelegt, hat sie zwei Kennungen, und der Abgleich hält
+ * sie für zwei verschiedene. Die zuletzt geänderte bleibt, die andere verweist mit `into` auf sie. Beide
+ * Geräte kommen zum selben Ergebnis. Absichtlich Doppeltes trägt `twin` und bleibt. Gibt die Anzahl zurück.
+ */
+function joinTwins(s) {
+  const groups = new Map();
+  for (const r of Object.values(s.routines)) {
+    if (r.deleted || r.twin || !norm(r.name)) continue;
+    const k = twinKey(r);
+    groups.set(k, [...(groups.get(k) || []), r]);
+  }
+  let joined = 0;
+  for (const g of groups.values()) {
+    if (g.length < 2) continue;
+    const [keep, ...rest] = g.sort((a, b) => !!b.active - !!a.active || (b._u || 0) - (a._u || 0) || (a.id < b.id ? -1 : 1));
+    for (const r of rest) { s.routines[r.id] = { ...r, deleted: true, into: keep.id, _u: tick(r._u) }; joined++; }
+  }
+  return joined + repoint(s);
+}
+
+/** Haken, Feedback und Geplantes einer zusammengeführten Gewohnheit gehören jetzt zur verbliebenen */
+function repoint(s) {
+  const to = new Map(Object.values(s.routines).filter((r) => r.deleted && r.into).map((r) => [r.id, r.into]));
+  if (!to.size) return 0;
+  const target = (id) => { for (let i = 0; to.has(id) && i < 20; i++) id = to.get(id); return id; };
+  let n = 0;
+  // ohne neue Zeitstempel: Jedes Gerät rechnet dasselbe aus
+  for (const [k, c] of Object.entries(s.checks)) if (to.has(c.refId)) { s.checks[k] = { ...c, refId: target(c.refId) }; n++; }
+  for (const [ws, p] of Object.entries(s.plans)) {
+    const hit = [...(p.blocks || []), ...(p.unplaced || [])].filter((b) => to.has(b.refId));
+    if (!hit.length) continue;
+    const moved = new Set(hit.map((b) => b.id)), ids = new Set(hit.map((b) => target(b.refId)));
+    const plan = { ...p, blocks: p.blocks.map((b) => (to.has(b.refId) ? { ...b, refId: target(b.refId) } : b)),
+      unplaced: (p.unplaced || []).filter((u) => !to.has(u.refId) && !ids.has(u.refId)) };
+    // Am selben Tag doppelt: eine genügt, Abgehaktes bleibt
+    const extra = new Set(plan.blocks.filter((b) => moved.has(b.id) && !s.checks[`${b.date}|${b.id}`]?.done
+      && plan.blocks.some((o) => o.kind === 'routine' && o.refId === b.refId && o.date === b.date && !moved.has(o.id))).map((b) => b.id));
+    s.plans[ws] = extra.size ? patchBlocks(plan, plan.blocks.filter((b) => !extra.has(b.id) && !extra.has(b.parent))) : plan;
+    n++;
+  }
+  return n;
+}
+
+/** Zwei Gewohnheiten von Hand zusammenführen */
+export function joinRoutines(keepId, goneId) {
+  const r = state.routines[goneId];
+  if (!r || !get('routines', keepId) || keepId === goneId) return;
+  state.routines[goneId] = { ...r, deleted: true, into: keepId, _u: tick(r._u) };
+  repoint(state);
+  emit('routines');
+}
+
 /** Daten von außen dazunehmen. Gibt true zurück, wenn sich hier etwas geändert hat. */
 function take(data, { first = false } = {}) {
   const before = state;
@@ -211,6 +278,7 @@ function take(data, { first = false } = {}) {
   state = merge(mine, data);
   state.settings = withDefaults(state.settings);
   cleanupSeeds(state);
+  joinTwins(state);
   return !sameData(before, state);
 }
 
