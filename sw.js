@@ -1,7 +1,7 @@
 // Service Worker: Die App startet sofort und auch offline, weil alle Dateien auf dem Gerät liegen.
 // VERSION ist ein Fingerabdruck der Dateien unten. Nur wenn er sich ändert, holen sich die Geräte die neue
 // Fassung. Nach jeder Änderung: node tests/version.test.mjs --write
-const VERSION = 'rhythmus-5f69d258';
+const VERSION = 'rhythmus-89cec58c';
 const SHARE_CACHE = 'rhythmus-share';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './config.js', './css/app.css',
@@ -9,7 +9,7 @@ const FILES = [
   './js/ui.js', './js/google.js', './js/ics.js', './js/gemini.js',
   './js/views/common.js', './js/views/today.js', './js/views/week.js', './js/views/habits.js',
   './js/views/tasks.js', './js/views/review.js', './js/views/settings.js', './js/views/import.js', './js/views/timer.js', './js/views/widget.js',
-  './flowers/flowers.js', './flowers/gaensebluemchen.png', './flowers/sonnenblume.png', './flowers/pusteblume.png', './flowers/klatschmohn.png', './flowers/kornblume.png', './flowers/tulpe.png', './flowers/osterglocke.png', './flowers/schneegloeckchen.png', './flowers/lavendel.png', './flowers/vergissmeinnicht.png', './flowers/knospe.png', './flowers/setzling.png', './flowers/eiche.png', './flowers/birke.png', './flowers/fichte.png',
+  './flowers/flowers.js', './flowers/gaensebluemchen.png', './flowers/sonnenblume.png', './flowers/pusteblume.png', './flowers/klatschmohn.png', './flowers/kornblume.png', './flowers/tulpe.png', './flowers/osterglocke.png', './flowers/schneegloeckchen.png', './flowers/lavendel.png', './flowers/vergissmeinnicht.png', './flowers/knospe.png', './flowers/setzling.png', './flowers/eiche.png', './flowers/birke.png', './flowers/fichte.png', './flowers/gluecksklee.png', './flowers/fliegenpilz.png', './flowers/heidelbeere.png',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 

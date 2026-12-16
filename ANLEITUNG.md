@@ -145,6 +145,9 @@ Daten überall gleich.
   „Heute“ in der Landschaft unter Sonne und Mond. Ganz unten in **Woche** stehen alle Blumen der Woche zusammen,
   beim Zurückblättern auch die früherer Wochen. Ohne Auswahl steht dort eine kleine Knospe. Tippe eine Blume an,
   um zu sehen, wofür sie steht, oder um sie zu ändern. Nimmst du das Häkchen zurück, verschwindet die Blume.
+- **Nur die Mini-Version geschafft?** Stell im Fenster nach dem Abhaken auf „Mini-Version“. Dann suchst du dir statt
+  einer Blume einen Glücksklee, einen Fliegenpilz oder eine Heidelbeere aus. Für die Woche und die Stärke zählt sie
+  genauso wie die volle Einheit. Ändern kannst du das später, indem du die Pflanze antippst.
 - **Bäume:** Für eine **wichtige** Aufgabe pflanzt du einen Baum: Eiche, Birke oder Fichte. Noch einen gibt es, wenn
   in einer Woche jede geplante Gewohnheit abgehakt ist. Er steht in der Wochenwiese.
 - **Wetter:** Der Himmel auf „Heute“ zeigt Wolken, Regen, Schnee oder Gewitter an deinem Ort. Dafür muss unter
@@ -185,7 +188,7 @@ Daten überall gleich.
   Version beim nächsten Öffnen im Hintergrund, und die App startet danach einmal neu.
 - **Blumen und Bäume austauschen:** Im Ordner `flowers` liegt je Pflanze ein Bild, z. B. `tulpe.png`. Ersetze es unter demselben
   Namen, dann sehen auch die schon gepflanzten Blumen neu aus. Das Bild muss ein quadratisches PNG mit höchstens
-  32 x 32 Pixeln (Bäume 48 x 48) und durchsichtigem Hintergrund sein, der Stiel steht unten in der Mitte. Für eine neue Blume kommt
+  32 x 32 Pixeln (Bäume 48 x 48, Mini-Pflanzen 24 x 24) und durchsichtigem Hintergrund sein, der Stiel steht unten in der Mitte. Für eine neue Blume kommt
   in `flowers/flowers.js` eine Zeile dazu und in `sw.js` das Bild in die Liste `FILES`. Danach einmal
   `node tests/version.test.mjs --write` wie bei jedem Update.
 - **Lokal testen:** im App-Ordner `python -m http.server 8765` starten und

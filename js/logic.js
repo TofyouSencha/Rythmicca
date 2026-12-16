@@ -471,12 +471,14 @@ const checkKey = (date, blockId) => `${date}|${blockId}`;
 export function getCheck(date, blockId) { return get('checks', checkKey(date, blockId)); }
 
 export function setCheck(block, patch) {
-  const key = checkKey(block.date, block.id);
+  const key = checkKey(block.date, block.id), cur = getCheck(block.date, block.id);
+  // Voll oder Mini: so wie beim Abhaken angegeben, davor wie geplant
+  const mini = !!(cur?.done && patch.done !== false ? cur : block).mini;
   // Nicht mehr erledigt: Die Blume verschwindet. Neu erledigt: Der Zeitpunkt bestimmt ihren Platz.
-  const extra = 'done' in patch && !patch.done ? { flower: null, doneAt: null } : patch.done && !getCheck(block.date, block.id)?.done ? { doneAt: Date.now() } : {};
+  const extra = 'done' in patch && !patch.done ? { flower: null, doneAt: null } : patch.done && !cur?.done ? { doneAt: Date.now() } : {};
   put('checks', key, {
     date: block.date, blockId: block.id, kind: block.kind, refId: block.refId,
-    title: block.title, mini: !!block.mini, ...extra, ...patch,
+    title: block.title, mini, ...extra, ...patch,
   });
   if (block.kind === 'task' && block.refId && 'done' in patch) {
     const t = get('tasks', block.refId);

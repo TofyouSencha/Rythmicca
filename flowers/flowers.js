@@ -1,6 +1,6 @@
 // Blumen und Bäume zum Pflanzen. Jede Art ist ein quadratisches Bild in diesem Ordner: <id>.png mit
 // durchsichtigem Hintergrund, der Stiel oder Stamm steht unten in der Mitte.
-// Blumen haben höchstens 32 x 32 Pixel, Bäume höchstens 48 x 48.
+// Blumen haben höchstens 32 x 32 Pixel, Bäume 48 x 48, Mini-Pflanzen 24 x 24.
 //
 // Austauschen: das Bild unter demselben Namen ersetzen. Neu oder weg: hier eine Zeile ergänzen oder löschen.
 // Danach: node tests/version.test.mjs --write
@@ -23,6 +23,13 @@ export const TREES = [
   { id: 'eiche', name: 'Eiche' },
   { id: 'birke', name: 'Birke' },
   { id: 'fichte', name: 'Fichte' },
+];
+
+/** Für Gewohnheiten, von denen nur die Mini-Version gemacht wurde */
+export const MINIS = [
+  { id: 'gluecksklee', name: 'Glücksklee' },
+  { id: 'fliegenpilz', name: 'Fliegenpilz' },
+  { id: 'heidelbeere', name: 'Heidelbeere' },
 ];
 
 /** Geschafft, aber noch nichts ausgesucht */

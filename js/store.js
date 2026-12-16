@@ -291,7 +291,7 @@ function settleChecks(s) {
     const key = `${b.date}|${b.id}`, has = checkOf(b);
     if (c.done || !has) {
       const rest = { flower: has?.flower || c.flower || null, feeling: has?.feeling || c.feeling || null, note: has?.note || c.note || '' };
-      const next = has?.done ? { ...has, ...rest } : { ...c, ...rest, blockId: b.id, title: b.title, mini: !!b.mini };
+      const next = has?.done ? { ...has, ...rest, ...(c.flower && !has.flower ? { mini: !!c.mini } : {}) } : { ...c, ...rest, blockId: b.id, title: b.title, mini: !!(c.done ? c : b).mini };
       if (!has || JSON.stringify(next) !== JSON.stringify(has)) s.checks[key] = { ...next, _u: tick(Math.max(c._u || 0, s.checks[key]?._u || 0)) };
     }
     s.checks[k] = { ...c, deleted: true, _u: tick(c._u) };

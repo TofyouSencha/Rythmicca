@@ -1,18 +1,18 @@
-// Landschaft (Heute und Woche): Jede erledigte Gewohnheit und Aufgabe ist eine Blume, jede wichtige Aufgabe und
-// jede vollständig geschaffte Woche ein Baum. Die Bilder und ihre Listen liegen in flowers/ und lassen sich dort austauschen.
+// Landschaft (Heute und Woche): Jede erledigte Gewohnheit und Aufgabe ist eine Blume (als Mini-Version eine
+// Mini-Pflanze), jede wichtige Aufgabe und jede vollständig geschaffte Woche ein Baum. Die Bilder und ihre Listen liegen in flowers/ und lassen sich dort austauschen.
 
-import { FLOWERS, TREES, BUD, SAPLING } from '../flowers/flowers.js';
+import { FLOWERS, TREES, MINIS, BUD, SAPLING } from '../flowers/flowers.js';
 import { list, get, getState } from './store.js';
 import { getPlan, getCheck, getDay, weekDone } from './logic.js';
 import { fmtDateShort, today, weekStart } from './time.js';
 import { esc } from './ui.js';
 
-export { FLOWERS, TREES };
+export { FLOWERS, TREES, MINIS };
 
 /** Pflanze zu einer Kennung. Nichts gewählt oder nicht mehr vorhanden: Knospe bzw. Setzling */
-export const plantOf = (id, tree = false) => (tree ? TREES : FLOWERS).find((f) => f.id === id) || (tree ? SAPLING : BUD);
+export const plantOf = (id, tree = false) => (tree ? TREES : [...FLOWERS, ...MINIS]).find((f) => f.id === id) || (tree ? SAPLING : BUD);
 const src = (f) => `flowers/${f.id}.png`;
-const sizeOf = (f) => (f === SAPLING || TREES.includes(f) ? 48 : 32);
+const sizeOf = (f) => (f === SAPLING || TREES.includes(f) ? 48 : MINIS.includes(f) ? 24 : 32);
 
 /** Kantenlänge eines Bildes, sodass jeder Bildpunkt auf ganze Gerätepixel fällt: Nur so bleibt es scharf */
 export function spriteSize(scale, px = 32) {

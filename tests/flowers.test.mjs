@@ -4,14 +4,14 @@ import fs from 'node:fs';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { FLOWERS, TREES, BUD, SAPLING } = await import('../flowers/flowers.js');
+const { FLOWERS, TREES, MINIS, BUD, SAPLING } = await import('../flowers/flowers.js');
 const S = await import('../js/store.js');
 const L = await import('../js/logic.js');
 const T = await import('../js/time.js');
 const G = await import('../js/garden.js');
 
 // ---------- Bilder (gelten auch für ausgetauschte) ----------
-for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]]]) {
+for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]], [24, MINIS]]) {
   for (const f of all) {
     const b = fs.readFileSync(new URL(`../flowers/${f.id}.png`, import.meta.url));
     assert.equal(b.toString('latin1', 1, 4), 'PNG', `${f.id}: kein PNG`);
@@ -20,7 +20,7 @@ for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]]]) {
     assert.equal(w, h, `${f.id}: muss quadratisch sein, sonst wird es verzerrt`);
   }
 }
-const all = [...FLOWERS, ...TREES, BUD, SAPLING];
+const all = [...FLOWERS, ...TREES, ...MINIS, BUD, SAPLING];
 assert.equal(new Set(all.map((f) => f.id)).size, all.length, 'jede id nur einmal');
 
 // ---------- Gewohnheiten: genau, was die Liste als erledigt zeigt ----------
@@ -41,6 +41,21 @@ assert.deepEqual(keys(), [`${t}|a`]);
 L.setCheck(B, { done: true });
 assert.equal(L.getCheck(t, 'b').flower, null, 'neu abgehakt, neu aussuchen');
 
+// Nur die Mini-Version gemacht: bleibt am Häkchen, auch wenn danach Gefühl oder Notiz dazukommen
+L.setCheck(A, { done: true, mini: true, flower: 'gluecksklee' });
+L.setCheck(A, { done: true, feeling: 'ok' });
+assert.deepEqual([L.getCheck(t, 'a').mini, G.planted([t]).find((c) => c.key === `${t}|a`).flower, G.plantOf('gluecksklee').name], [true, 'gluecksklee', 'Glücksklee']);
+L.setCheck(A, { done: false }); L.setCheck(A, { done: true });
+assert.equal(L.getCheck(t, 'a').mini, false, 'neu abgehakt gilt wieder der Plan');
+const M = { ...A, mini: true };
+L.setCheck(A, { done: false }); L.setCheck(M, { done: true });
+assert.equal(L.getCheck(t, 'a').mini, true, 'als Mini geplant');
+L.setCheck(M, { done: true, mini: false }); L.setCheck(M, { done: true, note: 'x' });
+assert.equal(L.getCheck(t, 'a').mini, false, 'doch die volle Einheit');
+L.setCheck(A, { done: false }); L.setCheck(B, { done: false }); await pause();
+L.setCheck(A, { done: true, mini: true, flower: 'kornblume', feeling: 'good' }); await pause();
+L.setCheck(B, { done: true });
+
 // Handy und PC haben getrennt geplant: Häkchen finden zum neuen Block, nichts zählt doppelt
 const pc = JSON.parse(JSON.stringify(S.snapshot()));
 pc.checks = {};
@@ -49,6 +64,7 @@ S.absorb(pc);
 assert.deepEqual(keys().sort(), [`${t}|A2`, `${t}|B2`]);
 assert.equal(L.getCheck(t, 'A2').flower, 'kornblume');
 assert.equal(L.getCheck(t, 'A2').feeling, 'good');
+assert.equal(L.getCheck(t, 'A2').mini, true, 'Mini bleibt Mini');
 // Und der Bestand mit überzähligen Häkchen (Stand v1.16) räumt sich auf
 const old = JSON.parse(JSON.stringify(S.snapshot()));
 old.checks = { [`${t}|alt1`]: { date: t, blockId: 'alt1', kind: 'routine', refId: 'sport', title: 'sport', done: true, _u: Date.now() }, [`${t}|alt2`]: { date: t, blockId: 'alt2', kind: 'routine', refId: 'weg', title: 'weg', done: true, _u: Date.now() } };

@@ -8,7 +8,7 @@ import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
 import { startTimer, timeable, timerFor } from './timer.js';
-import { FLOWERS, TREES, plantOf, sprite, grow, blockOf } from '../garden.js';
+import { FLOWERS, TREES, MINIS, plantOf, sprite, grow, blockOf } from '../garden.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei', vacation: 'Urlaub', sick: 'Krank' };
 export const ABSENT_EMOJI = { vacation: '🌴', sick: '🤒' };
@@ -25,8 +25,13 @@ export function blockRow(b, { checkable = true, showNow = false, timer = false }
   const n = nowMin() + DAY * diffDays(b.on || b.date, today()); // jetzt, gerechnet ab dem Tag des Blocks
   const now = showNow && n >= b.start && n < b.end;
   const dur = b.end - b.start;
-  let sub = b.sub ? esc(b.sub) : '';
-  if (b.kind === 'routine' || b.kind === 'task') sub = fmtDur(dur) + (b.mini ? ' · Mini-Version' : '') + (b.alt ? ' · Ausweichzeit' : '') + (b.fixed ? ' · feste Zeit' : '') + (b.locked ? ` · ${icon('lock', 12)}` : '');
+  let sub = b.sub ? esc(b.sub) : '', title = b.title;
+  if (b.kind === 'routine' || b.kind === 'task') {
+    const mini = done && check ? !!check.mini : !!b.mini; // gemacht zählt mehr als geplant
+    const r = get('routines', b.refId), real = mini === !!b.mini ? dur : mini ? r?.mini?.dur : b.full?.dur || r?.minDur;
+    if (b.mini && !mini) title = b.full?.title || r?.name || title;
+    sub = [real && fmtDur(real), mini && 'Mini-Version', b.alt && 'Ausweichzeit', b.fixed && 'feste Zeit', b.locked && icon('lock', 12)].filter(Boolean).join(' · ');
+  }
   if (b.kind === 'sleep') sub = `bis ${fmt(b.end)} · ${fmtDur(dur).replace(' Std', ' Std')}`;
   if (b.kind === 'shift') sub = `bis ${fmt(b.end)}`;
   if (b.kind === 'shower') sub = fmtDur(dur);
@@ -38,7 +43,7 @@ export function blockRow(b, { checkable = true, showNow = false, timer = false }
     <div class="blk-time">${fmt(b.start)}</div>
     <div class="blk-bar"></div>
     <div class="blk-main">
-      <div class="blk-title"><span class="emo">${esc(b.emoji || '')}</span> ${esc(b.title)} ${feel}</div>
+      <div class="blk-title"><span class="emo">${esc(b.emoji || '')}</span> ${esc(title)} ${feel}</div>
       ${sub ? `<div class="blk-sub">${sub}</div>` : ''}
     </div>
     ${isCheck ? `<span class="blk-act">${timer && timeable(b, done) ? `<button class="tm-btn" data-act="timer" data-id="${b.id}" data-date="${b.date}" aria-label="Timer für ${esc(b.title)}" title="${timerFor(b) || 'Timer starten'}">${icon('timer', 17)}</button>` : ''}<button class="chk ${done ? 'on' : ''}" data-act="check" data-id="${b.id}" data-date="${b.date}" aria-label="${done ? 'Erledigt' : 'Als erledigt markieren'}">${icon('check', 16)}</button></span>` : ''}
@@ -134,8 +139,8 @@ export function flowerSheet(key) {
 }
 
 const pickerHtml = (items, cur) => `
-    <div class="fl-pick ${items === TREES ? 'trees' : ''}" role="group" aria-label="${items === TREES ? 'Baum' : 'Blume'} aussuchen">
-      ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, 1.5)}</button>`).join('')}
+    <div class="fl-pick ${items === TREES ? 'trees' : items === MINIS ? 'minis' : ''}" role="group" aria-label="${items === TREES ? 'Baum' : items === MINIS ? 'Mini-Pflanze' : 'Blume'} aussuchen">
+      ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, items === MINIS ? 3.4 : 1.5)}</button>`).join('')}
     </div>`;
 
 /** Nur aussuchen: Ein Tipp pflanzt und schließt das Fenster */
@@ -176,15 +181,18 @@ function weekPlant(ws) {
   });
 }
 
-/** Nach dem Abhaken: Blume aussuchen, dann Gefühl und Notiz. Ein Tipp speichert sofort. `later` = aus der Landschaft geöffnet */
+/** Nach dem Abhaken: volle Einheit oder Mini-Version, Pflanze aussuchen, dann Gefühl und Notiz. Ein Tipp speichert sofort. `later` = aus der Landschaft geöffnet */
 function doneSheet(b, { later = false } = {}) {
   const c = getCheck(b.date, b.id) || {};
-  let feeling = c.feeling || null, flower = c.flower || null;
-  const before = flower;
+  let feeling = c.feeling || null, flower = c.flower || null, mini = !!(c.done ? c : b).mini;
+  const before = flower, wasMini = mini;
+  const picks = { [mini]: flower }; // je Version gemerkt: Umschalten und zurück verliert die Auswahl nicht
+  const line = () => (later ? `Geschafft am ${fmtDateLong(b.date)}` : mini ? 'Auch klein zählt! Such dir etwas aus.' : 'Geschafft! Such dir eine Blume aus.');
   const chosen = () => (flower ? plantOf(flower).name : 'Noch keine ausgesucht');
   const body = () => `
-    <p class="ok-line">${icon('check', 16)} ${later ? `Geschafft am ${fmtDateLong(b.date)}` : 'Geschafft! Such dir eine Blume aus.'}</p>
-    ${pickerHtml(FLOWERS, flower)}
+    <p class="ok-line">${icon('check', 16)} <span>${line()}</span></p>
+    <div class="how">${segmented('how', { full: 'Volle Einheit', mini: 'Mini-Version' }, mini ? 'mini' : 'full', 'how')}</div>
+    <div class="fl-swap ${mini ? 'is-mini' : ''}">${pickerHtml(FLOWERS, flower)}${pickerHtml(MINIS, flower)}</div>
     <p class="fl-name" role="status">${chosen()}</p>
     <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? (freiwillig)</p>
     <div class="feel-pick">
@@ -203,7 +211,7 @@ function doneSheet(b, { later = false } = {}) {
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
     body: body(),
-    draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; Blume und Gefühl werden beim Antippen gespeichert
+    draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; alles andere wird beim Antippen gespeichert
     onClose: () => {
       if (flower && flower !== before) {
         grow(`${b.date}|${b.id}`);
@@ -214,10 +222,19 @@ function doneSheet(b, { later = false } = {}) {
     },
     handlers: {
       click: {
-        plant: (el, _, { dlg }) => {
-          flower = el.dataset.val;
-          setCheck(b, { done: true, skipped: false, flower });
+        how: (el, _, { dlg }) => {
+          mini = el.dataset.val === 'mini';
+          flower = picks[mini] || null;
+          setCheck(b, { done: true, skipped: false, mini, flower });
           pick(el);
+          dlg.querySelector('.fl-swap').classList.toggle('is-mini', mini);
+          dlg.querySelector('.ok-line span').textContent = line();
+          dlg.querySelector('.fl-name').textContent = chosen();
+        },
+        plant: (el, _, { dlg }) => {
+          flower = picks[mini] = el.dataset.val;
+          setCheck(b, { done: true, skipped: false, flower });
+          for (const x of el.parentNode.children) { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', x === el); }
           dlg.querySelector('.fl-name').textContent = chosen();
         },
         feel: (el) => {
@@ -228,7 +245,7 @@ function doneSheet(b, { later = false } = {}) {
         save: (_, __, { close, dlg }) => {
           setCheck(b, { done: true, skipped: false, feeling, note: dlg.querySelector('[name=note]').value.trim() });
           close();
-          if (flower === before) toast(feeling === 'good' ? 'Schön! 🌿' : 'Gespeichert ✓');
+          if (flower === before || !flower) toast(mini && !wasMini ? 'Als Mini-Version gespeichert ✓' : feeling === 'good' ? 'Schön! 🌿' : 'Gespeichert ✓');
         },
         skip: (_, __, { close, dlg }) => {
           flower = null;
