@@ -19,7 +19,7 @@ if (write) fs.writeFileSync(new URL('index.html', root), read('index.html').toSt
 assert.ok(lf('index.html').includes(sum), 'Prüfsumme in index.html ist veraltet: node tests/version.test.mjs --write');
 
 const listed = [...sw.match(/const FILES = \[([\s\S]*?)\];/)[1].matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]).filter(Boolean).sort();
-const onDisk = ['css', 'js', 'icons'].flatMap((d) => fs.readdirSync(new URL(d, root), { recursive: true }).map((f) => `${d}/${f.replaceAll('\\', '/')}`))
+const onDisk = ['css', 'js', 'icons', 'flowers'].flatMap((d) => fs.readdirSync(new URL(d, root), { recursive: true }).map((f) => `${d}/${f.replaceAll('\\', '/')}`))
   .filter((f) => /\.\w+$/.test(f)).concat('index.html', 'manifest.webmanifest', 'config.js').sort();
 assert.deepEqual(listed, onDisk, 'FILES in sw.js passt nicht zu den Dateien');
 

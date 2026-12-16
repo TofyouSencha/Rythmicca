@@ -2,9 +2,10 @@
 // Links Beginn, rechts Ende des Tages bzw. der Nacht; dazwischen wandert die Sonne oder der Mond auf der
 // berechneten Bahn. Die Himmelsfarben folgen der Sonnenhöhe (Tag, Dämmerung, Nacht).
 import { skyAt, sunAlt, moonAlt, position } from './astro.js';
-import { fmtClock, fmtDur } from './time.js';
+import { fmtClock, fmtDur, today } from './time.js';
 import { getState } from './store.js';
 import { icon } from './ui.js';
+import { bed, planted } from './garden.js';
 
 const PAUSE_KEY = 'rhythmus.skyPaused';
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -108,6 +109,7 @@ class SkyView extends HTMLElement {
         <path class="s-hill back"/><path class="s-hill front"/>
         <g class="s-ghost"><circle class="s-mdark"/><path class="s-mlit"/></g>
       </svg>
+      ${bed(planted([today()]), matchMedia('(min-width: 1560px)').matches ? 2 : 1.5)}
       <span class="s-lbl from"></span><span class="s-lbl to"></span>
       <button type="button" class="s-pause"></button>`;
     this.svg = this.firstElementChild;
@@ -128,7 +130,7 @@ class SkyView extends HTMLElement {
   layout() {
     const W = this.clientWidth, H = this.clientHeight;
     if (!W || !H) return;
-    const ground = clamp(H * 0.24, 40, 70);
+    const ground = clamp(H * 0.28, 52, 84);
     Object.assign(this, { W, H, yH: H - ground, r: clamp(H * 0.075, 12, 20), pad: 26 });
     const { yH, r } = this;
     this.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
@@ -138,6 +140,12 @@ class SkyView extends HTMLElement {
     this.querySelectorAll('.s-stars circle').forEach((c, i) => { c.setAttribute('cx', STARS[i].x * W); c.setAttribute('cy', 6 + STARS[i].y * (yH - 12)); });
     set('.s-hill.back', { d: `M0 ${yH + 3}C${W * 0.2} ${yH - 9} ${W * 0.34} ${yH + 7} ${W * 0.52} ${yH + 1}S${W * 0.84} ${yH - 8} ${W} ${yH + 3}V${H}H0Z` });
     set('.s-hill.front', { d: `M0 ${yH + ground * 0.42}C${W * 0.25} ${yH + ground * 0.14} ${W * 0.45} ${yH + ground * 0.5} ${W * 0.66} ${yH + ground * 0.32}S${W * 0.9} ${yH + ground * 0.2} ${W} ${yH + ground * 0.3}V${H}H0Z` });
+    // Blumen stehen auf dem vorderen Hügel, am Rand etwas höher, damit die Uhrzeiten frei bleiben
+    for (const f of this.querySelectorAll('.fl')) {
+      const x = f.style.getPropertyValue('--x') * W;
+      f.style.setProperty('--lo', `${x < 88 || x > W - 88 ? 25 : 5}px`);
+      f.style.setProperty('--hi', `${Math.round(ground * 0.56)}px`);
+    }
     set('.s-disc', { r });
     set('.s-sunglow', { r: r * 3.4 });
     set('.s-halo', { r: r * 2.8 });
@@ -210,6 +218,7 @@ class SkyView extends HTMLElement {
     this.el('.s-hill.back').setAttribute('fill', back);
     this.el('.s-hill.front').setAttribute('fill', front);
     const dark = clamp((-sa - 4) / 8, 0, 1);
+    this.el('.bed').style.filter = dark ? `brightness(${(1 - 0.22 * dark).toFixed(2)})` : ''; // nachts etwas gedämpft
     Object.assign(this.el('.s-stars').style, { opacity: dark, display: dark ? '' : 'none' }); // am Tag nicht unsichtbar weiterfunkeln
     this.el('.s-clouds').style.opacity = 0.08 + 0.5 * clamp((sa + 4) / 10, 0, 1);
 

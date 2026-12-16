@@ -3,7 +3,7 @@ import '../sky.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, DAY, DAY_START } from '../time.js';
 import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
-import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, SHIFT_LABEL, isWork } from './common.js';
+import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, SHIFT_LABEL, isWork } from './common.js';
 import { timeable, timerFor } from './timer.js';
 import { timeInput } from '../timefield.js';
 import { taskBoard, handlers as taskHandlers } from './tasks.js';
@@ -182,6 +182,7 @@ export const handlers = {
     timer: (el) => timerStart(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     setShift: (el) => shiftSheet(el.dataset.date),
+    flower: (el) => flowerSheet(el.dataset.id),
     mood: (el) => { setDay(today(), { mood: Number(el.dataset.val) }); },
     energy: (el) => { setDay(today(), { energy: Number(el.dataset.val) }); },
     sleep: (el) => {

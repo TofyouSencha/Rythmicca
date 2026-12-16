@@ -2,10 +2,11 @@ import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
 import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn } from '../logic.js';
-import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, isDone, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
+import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
 import { importSheet } from './import.js';
+import { meadow } from '../garden.js';
 
 let ws = weekStart(today());
 
@@ -219,6 +220,14 @@ const stamp = (ts) => `${new Date(ts).toLocaleDateString('de-DE', { weekday: 'sh
 
 const autoCal = () => getState().settings.autoCalendar && google.isConfigured() && google.hasToken();
 
+/** Wiese mit den Blumen dieser Woche, ganz unten. In kommenden Wochen gibt es noch nichts zu sehen. */
+function land() {
+  const cur = weekStart(today());
+  if (ws > cur) return '';
+  return ws === cur ? meadow(weekDates(ws), 'Deine Blumen diese Woche', 'Für jede Gewohnheit, die du abhakst, pflanzt du hier eine Blume.')
+    : meadow(weekDates(ws), `Deine Blumen aus KW ${isoWeek(ws)}`, 'In dieser Woche wurde nichts gepflanzt.');
+}
+
 export function render() {
   const plan = getPlan(ws);
   const stale = planIsStale(ws);
@@ -259,7 +268,7 @@ export function render() {
         <p class="muted">Die App plant zuerst deinen Schlaf, dann Arbeitswege, deine Gewohnheiten und zuletzt die Aufgaben. Danach kannst du alles verschieben.</p>
         <button class="btn primary" data-act="generate">${icon('sparkle', 18)} Plan vorschlagen</button>
       </section></div>`;
-    return html;
+    return html + land();
   }
 
   const unplaced = plan.unplaced || [];
@@ -283,7 +292,7 @@ export function render() {
     </div>
     <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>
     ${isWide.matches || viewMode() === 'grid' ? weekGrid(plan) : dayCards(plan)}`;
-  return html;
+  return html + land();
 }
 
 async function doExport(btn) {
@@ -318,6 +327,7 @@ export const handlers = {
     now: () => { ws = weekStart(today()); },
     setShift: (el) => shiftSheet(el.dataset.date),
     newEvent: () => eventSheet({ date: ws <= today() && today() <= addDays(ws, 6) ? today() : ws }),
+    flower: (el) => flowerSheet(el.dataset.id),
     editEvent: (el) => eventSheet(get('events', el.dataset.id)),
     copyPrev: () => {
       weekDates(addDays(ws, -7)).forEach((d, i) => {

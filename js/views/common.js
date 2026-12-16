@@ -8,6 +8,7 @@ import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
 import { startTimer, timeable, timerFor } from './timer.js';
+import { FLOWERS, flowerOf, sprite, grow, blockOf } from '../garden.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei', vacation: 'Urlaub', sick: 'Krank' };
 export const ABSENT_EMOJI = { vacation: '🌴', sick: '🤒' };
@@ -96,7 +97,7 @@ function findBlock(plan, id) { return plan?.blocks.find((b) => b.id === id); }
 /** Erledigt? Aufgaben merken es sich selbst, Gewohnheiten im Check-in des Tages */
 export const isDone = (b) => !!(b.kind === 'task' ? get('tasks', b.refId)?.done : getCheck(b.date, b.id)?.done);
 
-/** Häkchen-Klick: sofort abhaken; bei Gewohnheiten danach nach dem Gefühl fragen (freiwillig) */
+/** Häkchen-Klick: sofort abhaken; bei Gewohnheiten danach eine Blume pflanzen und nach dem Gefühl fragen (freiwillig) */
 export function onCheck(plan, id) {
   const b = findBlock(plan, id);
   if (!b) return;
@@ -109,26 +110,36 @@ export function onCheck(plan, id) {
   }
   if (c?.done) { setCheck(b, { done: false, feeling: null, skipped: false }); return; }
   setCheck(b, { done: true, skipped: false });
-  feelingSheet(b);
+  doneSheet(b);
 }
 
-/** „Geschafft“ im Timer: abhaken und nach dem Gefühl fragen */
+/** „Geschafft“ im Timer: abhaken, dann wie beim Häkchen */
 export function complete(plan, id) {
   const b = findBlock(plan, id);
   if (!b) return;
   if (!isDone(b)) setCheck(b, { done: true, skipped: false });
-  feelingSheet(b);
+  doneSheet(b);
 }
 
 /** Timer für einen Block starten */
 export function timerStart(plan, id) { const b = findBlock(plan, id); if (b) startTimer(b); }
 
-function feelingSheet(b) {
+/** Blume in der Landschaft angetippt: zeigen, was dahintersteht, und ändern lassen */
+export function flowerSheet(key) { const b = blockOf(key); if (b) doneSheet(b, { later: true }); }
+
+/** Nach dem Abhaken: Blume aussuchen, dann Gefühl und Notiz. Ein Tipp speichert sofort. `later` = aus der Landschaft geöffnet */
+function doneSheet(b, { later = false } = {}) {
   const c = getCheck(b.date, b.id) || {};
-  let feeling = c.feeling || null;
+  let feeling = c.feeling || null, flower = c.flower || null;
+  const before = flower;
+  const chosen = () => (flower ? flowerOf(flower).name : 'Noch keine ausgesucht');
   const body = () => `
-    <p class="ok-line">${icon('check', 16)} Abgehakt</p>
-    <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? Wenn du magst, reicht ein Tipp. Du kannst das Fenster auch einfach schließen.</p>
+    <p class="ok-line">${icon('check', 16)} ${later ? `Geschafft am ${fmtDateLong(b.date)}` : 'Geschafft! Such dir eine Blume aus.'}</p>
+    <div class="fl-pick" role="group" aria-label="Blume aussuchen">
+      ${FLOWERS.map((f) => `<button type="button" class="${flower === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${flower === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, 1.5)}</button>`).join('')}
+    </div>
+    <p class="fl-name" role="status">${chosen()}</p>
+    <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? (freiwillig)</p>
     <div class="feel-pick">
       ${Object.entries(FEELINGS).map(([k, f]) => `
         <button class="feel ${feeling === k ? 'on' : ''}" data-act="feel" data-val="${k}">
@@ -139,15 +150,26 @@ function feelingSheet(b) {
       <textarea rows="2" name="note" placeholder="z. B. „Draußen laufen war super“">${esc(c.note || '')}</textarea>
     </label>
     <div class="row between gap wrap">
-      <button class="btn ghost" data-act="skip">Heute nicht – auch okay</button>
+      ${later ? '<span></span>' : '<button class="btn ghost" data-act="skip">Heute nicht – auch okay</button>'}
       <button class="btn primary" data-act="save">Fertig</button>
     </div>`;
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
     body: body(),
-    draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; das Gefühl wird beim Antippen gespeichert
+    draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; Blume und Gefühl werden beim Antippen gespeichert
+    onClose: () => {
+      if (!flower || flower === before) return;
+      grow(`${b.date}|${b.id}`);
+      toast(`${flowerOf(flower).name} gepflanzt`);
+    },
     handlers: {
       click: {
+        plant: (el, _, { dlg }) => {
+          flower = el.dataset.val;
+          setCheck(b, { done: true, skipped: false, flower });
+          pick(el);
+          dlg.querySelector('.fl-name').textContent = chosen();
+        },
         feel: (el) => {
           feeling = el.dataset.val;
           setCheck(b, { done: true, skipped: false, feeling });
@@ -156,9 +178,10 @@ function feelingSheet(b) {
         save: (_, __, { close, dlg }) => {
           setCheck(b, { done: true, skipped: false, feeling, note: dlg.querySelector('[name=note]').value.trim() });
           close();
-          toast(feeling === 'good' ? 'Schön! 🌿' : 'Gespeichert ✓');
+          if (flower === before) toast(feeling === 'good' ? 'Schön! 🌿' : 'Gespeichert ✓');
         },
         skip: (_, __, { close, dlg }) => {
+          flower = null;
           setCheck(b, { done: false, skipped: true, feeling: null, note: dlg.querySelector('[name=note]').value.trim() });
           close();
           toast('Notiert – morgen ist ein neuer Tag.');
