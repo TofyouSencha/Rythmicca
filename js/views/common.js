@@ -13,7 +13,7 @@ const SHIFT_DEFAULTS = { early: { start: '07:00', end: '15:30' }, late: { start:
 export function blockRow(b, { checkable = true, showNow = false } = {}) {
   const check = getCheck(b.date, b.id);
   const isCheck = checkable && (b.kind === 'routine' || b.kind === 'task');
-  const done = b.kind === 'task' ? !!get('tasks', b.refId)?.done : check?.done;
+  const done = isDone(b);
   const skipped = check && check.done === false && check.skipped;
   const now = showNow && b.date === today() && nowMin() >= b.start && nowMin() < b.end;
   const dur = b.end - b.start;
@@ -39,7 +39,10 @@ export function blockRow(b, { checkable = true, showNow = false } = {}) {
 
 function findBlock(plan, id) { return plan?.blocks.find((b) => b.id === id); }
 
-/** Häkchen-Klick: Aufgaben direkt abhaken, Gewohnheiten mit kurzem Feedback */
+/** Erledigt? Aufgaben merken es sich selbst, Gewohnheiten im Check-in des Tages */
+export const isDone = (b) => !!(b.kind === 'task' ? get('tasks', b.refId)?.done : getCheck(b.date, b.id)?.done);
+
+/** Häkchen-Klick: sofort abhaken; bei Gewohnheiten danach nach dem Gefühl fragen (freiwillig) */
 export function onCheck(plan, id) {
   const b = findBlock(plan, id);
   if (!b) return;
@@ -51,6 +54,7 @@ export function onCheck(plan, id) {
     return;
   }
   if (c?.done) { setCheck(b, { done: false, feeling: null, skipped: false }); return; }
+  setCheck(b, { done: true, skipped: false });
   feelingSheet(b);
 }
 
@@ -58,7 +62,8 @@ export function feelingSheet(b) {
   const c = getCheck(b.date, b.id) || {};
   let feeling = c.feeling || null;
   const body = () => `
-    <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? Ein Tipp reicht.</p>
+    <p class="ok-line">${icon('check', 16)} Abgehakt</p>
+    <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? Wenn du magst, reicht ein Tipp. Du kannst das Fenster auch einfach schließen.</p>
     <div class="feel-pick">
       ${Object.entries(FEELINGS).map(([k, f]) => `
         <button class="feel ${feeling === k ? 'on' : ''}" data-act="feel" data-val="${k}">
@@ -70,16 +75,17 @@ export function feelingSheet(b) {
     </label>
     <div class="row between gap wrap">
       <button class="btn ghost" data-act="skip">Heute nicht – auch okay</button>
-      <button class="btn primary" data-act="save">Speichern</button>
+      <button class="btn primary" data-act="save">Fertig</button>
     </div>`;
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
     body: body(),
-    draft: { key: `feel:${b.date}:${b.id}`, get: () => ({ feeling }), set: (d) => { feeling = d.feeling; }, html: body },
+    draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; das Gefühl wird beim Antippen gespeichert
     handlers: {
       click: {
         feel: (el, _, { dlg }) => {
           feeling = el.dataset.val;
+          setCheck(b, { done: true, skipped: false, feeling });
           dlg.querySelectorAll('.feel').forEach((x) => x.classList.toggle('on', x === el));
         },
         save: (_, __, { close, dlg }) => {

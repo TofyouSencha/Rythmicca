@@ -2,7 +2,7 @@ import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDur, fmtRange, isoWeek, weekDates, weekStart, addDays, today, WEEKDAYS, parseIso, DAY } from '../time.js';
 import { get, put, getState, list } from '../store.js';
 import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween } from '../logic.js';
-import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, SHIFT_LABEL } from './common.js';
+import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, isDone, SHIFT_LABEL } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
 import { importSheet } from './import.js';
@@ -171,7 +171,7 @@ function weekGrid(plan) {
       ${shade.join('')}
       ${bs.map((b) => {
         const h = Math.max(6, (b.end - b.start) * k - 2);
-        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) ? 'drag' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
+        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) ? 'drag' : ''} ${isDone(b) ? 'done' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
           style="top:${(b.start - lo) * k + 1}px;height:${h}px" title="${fmt(b.start)}–${fmt(b.end)} ${esc(b.title)}">
           ${h > 16 ? `<span class="gt">${esc(b.emoji || '')} ${esc(b.title)}</span>` : ''}
           ${h > 32 ? `<span class="gs">${fmt(b.start)}</span>` : ''}

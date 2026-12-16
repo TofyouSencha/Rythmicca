@@ -320,7 +320,18 @@ fieldset.mini legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
 .blk.c-rose { --kc: var(--c-rose); } .blk.c-sky { --kc: var(--c-sky); } .blk.c-clay { --kc: var(--c-clay); }
 .blk.now { background: var(--accent-soft); }
 .blk.now .blk-time { color: var(--accent); font-weight: 650; }
-.blk.done .blk-title { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line); }
+/* Erledigt: ein halbdurchsichtiger Strich durchs ganze Element. Name und Dauer stehen dann in einer Zeile,
+   damit er alles trifft; er liegt hinter der Schrift, damit sie lesbar bleibt. */
+.blk.done, .g-blk.done { --strike: color-mix(in srgb, var(--ink) 50%, transparent); }
+.blk.done { position: relative; }
+.blk.done::after, .g-blk.done::after {
+  content: ''; position: absolute; top: 50%; left: 6px; right: 6px; height: 2px; margin-top: -1px;
+  border-radius: 2px; background: var(--strike); pointer-events: none;
+}
+.g-blk.done::after { top: min(50%, 11px); left: 2px; right: 4px; }
+.blk.done > *, .g-blk.done > * { position: relative; z-index: 1; }
+.blk.done .blk-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
+.blk.done .blk-title, .blk.done .blk-time, .blk.done .blk-sub { color: var(--ink-2); }
 .blk.done .blk-bar { opacity: .45; }
 .blk.skipped .blk-title { color: var(--muted); }
 .feel-tag { font-size: 15px; }
