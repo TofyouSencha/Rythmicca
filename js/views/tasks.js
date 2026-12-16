@@ -1,11 +1,13 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
-import { fmt, fmtDur, fmtDateShort, uid, today } from '../time.js';
+import { fmt, fmtDur, fmtDateShort, uid, today, iso } from '../time.js';
 import { list, put, remove, get } from '../store.js';
 import { taskSchedule } from '../logic.js';
 
 let showDone = false;
 
-function row(t) {
+const dayName = (d) => (d === today() ? 'heute' : fmtDateShort(d));
+
+export function row(t) {
   const sch = !t.done ? taskSchedule(t.id) : null;
   const overdue = t.due && !t.done && t.due < today();
   return `
@@ -15,12 +17,44 @@ function row(t) {
         <div class="t-title">${esc(t.title)}</div>
         <div class="t-meta">
           <span>${fmtDur(t.dur)}</span>
-          ${t.due ? `<span class="${overdue ? 'warn' : ''}">bis ${fmtDateShort(t.due)}</span>` : ''}
-          ${sch ? `<span class="planned">${icon('calendar', 12)} ${fmtDateShort(sch.date)} · ${fmt(sch.start)}</span>` : ''}
+          ${t.due ? `<span class="${overdue ? 'warn' : ''}">bis ${dayName(t.due)}</span>` : ''}
+          ${sch ? `<span class="planned">${icon('calendar', 12)} ${dayName(sch.date)} · ${fmt(sch.start)}</span>` : ''}
         </div>
       </div>
       <button class="star ${t.important ? 'on' : ''}" data-act="star" data-id="${t.id}" aria-label="Wichtig">${icon('star', 18)}</button>
     </div>`;
+}
+
+/** Kleine Aufgabentafel für „Heute“: Wichtiges groß und zuerst, der Rest klein und knapp darunter */
+export function taskBoard() {
+  const IMP_MAX = 5, REST_MAX = 3;
+  const t0 = today();
+  // Dringendes zuerst: frühester Tag aus Deadline und eingeplantem Termin
+  const all = list('tasks').map((t) => {
+    const day = taskSchedule(t.id)?.date;
+    return { t, key: [t.due, day].filter(Boolean).sort()[0] || '9', doneToday: t.done && t.doneAt && iso(new Date(t.doneAt)) === t0 };
+  }).sort((a, b) => a.key.localeCompare(b.key) || (a.t.createdAt || 0) - (b.t.createdAt || 0));
+  const group = (important, max) => {
+    const mine = all.filter((x) => !!x.t.important === important);
+    const open = mine.filter((x) => !x.t.done);
+    return { n: open.length, more: Math.max(0, open.length - max), rows: [...open.slice(0, max), ...mine.filter((x) => x.doneToday).slice(0, 3)].map((x) => row(x.t)).join('') };
+  };
+  const imp = group(true, IMP_MAX), rest = group(false, REST_MAX);
+  const more = (n) => (n ? `<a class="tb-more" href="#/aufgaben">+ ${n} weitere</a>` : '');
+  return `
+    <section class="card taskboard">
+      <div class="card-head"><h2>Aufgaben</h2><a class="small" href="#/aufgaben">${imp.rows || rest.rows ? 'Alle ansehen' : 'Aufgabe hinzufügen'}</a></div>
+      <div class="tb-imp">
+        <h3>${icon('star', 15)} Wichtig${imp.n ? `<span class="count">${imp.n}</span>` : ''}</h3>
+        <div class="task-list">${imp.rows || '<p class="muted small">Nichts Dringendes. 🌿</p>'}</div>
+        ${more(imp.more)}
+      </div>
+      ${rest.rows ? `<div class="tb-rest">
+        <h3>Weniger wichtig${rest.n ? ` <span>${rest.n}</span>` : ''}</h3>
+        <div class="task-list">${rest.rows}</div>
+        ${more(rest.more)}
+      </div>` : ''}
+    </section>`;
 }
 
 export function render() {

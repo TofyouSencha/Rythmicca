@@ -5,6 +5,7 @@ import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, SHIFT_LABEL } from './common.js';
 import { timeInput } from '../timefield.js';
+import { taskBoard, handlers as taskHandlers } from './tasks.js';
 
 function greeting() {
   const h = new Date().getHours();
@@ -99,7 +100,7 @@ export function render() {
     html += `<section class="card notice">${icon('alert', 18)} <span>Schichten, Termine oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
   }
 
-  // Bereiche: a = jetzt & Fokus, b = Nacht/Himmel, t = Tagesablauf, c = Abend-Check-in
+  // Bereiche: a = jetzt, Aufgaben & Gewohnheiten, b = Nacht/Himmel, t = Tagesablauf, c = Abend-Check-in
   const col = { a: '', b: '', t: '', c: '' };
 
   // Jetzt & gleich
@@ -119,22 +120,17 @@ export function render() {
       </section>`;
   }
 
-  // Fokus
-  const focus = blocks.filter((b) => b.kind === 'routine' || (b.kind === 'task' && b.important));
-  const side = blocks.filter((b) => b.kind === 'task' && !b.important);
+  // Aufgabentafel: Wichtiges zuerst, samt Uhrzeit, wenn es heute eingeplant ist
+  if (st.meta.onboarded || list('tasks').length) col.a += taskBoard();
+
+  // Gewohnheiten von heute
+  const focus = blocks.filter((b) => b.kind === 'routine');
   if (focus.length) {
     const doneN = focus.filter((b) => getCheck(b.date, b.id)?.done).length;
     col.a += `
       <section class="card">
-        <div class="card-head"><h2>Fokus heute</h2><span class="count">${doneN}/${focus.length}</span></div>
+        <div class="card-head"><h2>Gewohnheiten heute</h2><span class="count">${doneN}/${focus.length}</span></div>
         <div class="blk-list">${focus.map((b) => blockRow(b)).join('')}</div>
-      </section>`;
-  }
-  if (side.length) {
-    col.a += `
-      <section class="card">
-        <div class="card-head"><h2>Wenn Zeit ist</h2></div>
-        <div class="blk-list">${side.map((b) => blockRow(b)).join('')}</div>
       </section>`;
   }
 
@@ -186,6 +182,9 @@ export const handlers = {
     check: (el, e) => { e.stopPropagation(); onCheck(getPlan(weekStart(el.dataset.date)), el.dataset.id); },
     block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     setShift: (el) => shiftSheet(el.dataset.date),
+    toggle: taskHandlers.click.toggle,
+    star: taskHandlers.click.star,
+    edit: taskHandlers.click.edit,
     mood: (el) => { setDay(today(), { mood: Number(el.dataset.val) }); },
     energy: (el) => { setDay(today(), { energy: Number(el.dataset.val) }); },
     sleep: (el) => {

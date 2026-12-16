@@ -530,6 +530,24 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; -webkit-user
 .star.on { color: var(--k-imp); }
 .star.on .ic { fill: currentColor; }
 
+/* Aufgabentafel auf „Heute“: Wichtiges hervorgehoben, der Rest klein und zurückhaltend */
+.taskboard h3 { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.tb-imp { background: var(--k-imp-bg); border-left: 4px solid var(--k-imp); border-radius: 14px; padding: 12px 12px 6px 14px; }
+.tb-imp h3 .ic { color: var(--k-imp); fill: currentColor; }
+.tb-imp h3 .count { margin-left: auto; }
+.tb-imp .task { border-color: color-mix(in srgb, var(--k-imp) 22%, transparent); padding-inline: 0; }
+.tb-imp .t-title { font-weight: 600; font-size: 16.5px; }
+.tb-imp .t-meta { color: var(--ink-2); }
+.tb-imp .task-list > p { padding: 6px 0 8px; }
+.tb-rest { padding: 14px 4px 0 18px; }
+.tb-rest h3 { color: var(--muted); font-size: 13px; font-weight: 600; }
+.tb-rest h3 span { font-weight: 500; }
+.tb-rest .task { padding: 5px 0; gap: 10px; border-bottom: 0; }
+.tb-rest .t-title { font-size: 14.5px; font-weight: 450; color: var(--ink-2); }
+.tb-rest .t-meta { font-size: 12px; }
+.tb-rest .chk { width: 24px; height: 24px; }
+.tb-more { display: inline-block; padding: 6px 0 8px; font-size: 13.5px; }
+
 /* ---------- Rückblick ---------- */
 .tiles { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; margin-bottom: 14px; }
 @media (min-width: 640px) { .tiles { grid-template-columns: repeat(4, 1fr); } }
