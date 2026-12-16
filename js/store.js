@@ -5,7 +5,7 @@
 // damit das Löschen auch auf dem anderen Gerät ankommt.
 
 const KEY = 'rhythmus.v1';
-const COLLECTIONS = ['shifts', 'routines', 'tasks', 'plans', 'checks', 'days'];
+const COLLECTIONS = ['shifts', 'routines', 'tasks', 'plans', 'checks', 'days', 'events'];
 
 import { DEFAULT_SETTINGS } from './settings-defaults.js';
 export { DEFAULT_SETTINGS };
@@ -45,6 +45,7 @@ function seed() {
     plans: {},
     checks: {},
     days: {},
+    events: {},
     meta: { onboarded: false },
   };
 }

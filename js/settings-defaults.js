@@ -11,9 +11,9 @@ export const DEFAULT_SETTINGS = {
   gentleShift: true,       // Schlafenszeit am Vorabend sanft mitverschieben
   taskMinShiftDay: 60,     // max. Aufgabenzeit an Arbeitstagen
   taskMinFreeDay: 180,     // max. Aufgabenzeit an freien Tagen
-  export: { shift: true, commute: true, prep: true, routine: true, shower: true, task: true, winddown: true, bedtime: true },
+  export: { shift: true, commute: true, prep: true, routine: true, shower: true, task: true, winddown: true, bedtime: true, event: true },
   // Google-Kalender-Farben (colorId 1–11, '0' = Standardfarbe des Kalenders)
-  calColors: { shift: '8', commute: '8', prep: '8', shower: '8', taskImportant: '6', task: '7', winddown: '1', bedtime: '9' },
+  calColors: { shift: '8', commute: '8', prep: '8', shower: '8', taskImportant: '6', task: '7', winddown: '1', bedtime: '9', event: '3' },
   // Symbole der festen Blöcke (Anfahrt, Heimweg …)
   emojis: { prep: '🍳', commuteTo: '🚗', shift: '💼', commuteHome: '🏠', winddown: '🕯️' },
   autoCalendar: true,      // Plan-Änderungen automatisch in den Kalender übertragen

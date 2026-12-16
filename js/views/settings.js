@@ -40,6 +40,7 @@ function num(name, label, value, unit = 'Min', step = 5, min = 0, max = 600) {
 // [Export-Schalter, Farbschlüssel, Bezeichnung]
 const CAL_ROWS = [
   ['shift', 'shift', 'Schichten'],
+  ['event', 'event', 'Termine'],
   ['commute', 'commute', 'Wege zur Arbeit'],
   ['prep', 'prep', 'Fertigmachen & Essen'],
   ['routine', null, 'Gewohnheiten'],
@@ -158,7 +159,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>
-    <p class="muted small center">Rhythmicca · v1.6</p>`;
+    <p class="muted small center">Rhythmicca · v1.7</p>`;
 }
 
 export const handlers = {

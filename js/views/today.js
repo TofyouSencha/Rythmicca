@@ -94,7 +94,7 @@ export function render() {
         <a class="btn primary" href="#/woche">Woche planen ${icon('right', 16)}</a>
       </section>`;
   } else if (planIsStale(weekStart(d))) {
-    html += `<section class="card notice">${icon('alert', 18)} <span>Schichten oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
+    html += `<section class="card notice">${icon('alert', 18)} <span>Schichten, Termine oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
   }
 
   // Jetzt & gleich

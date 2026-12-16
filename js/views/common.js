@@ -3,7 +3,7 @@
 import { esc, icon, openSheet, segmented, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort } from '../time.js';
 import { put, remove, get, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent } from '../logic.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei' };
@@ -21,6 +21,7 @@ export function blockRow(b, { checkable = true, showNow = false } = {}) {
   if (b.kind === 'sleep') sub = `bis ${fmt(b.end)} · ${fmtDur(dur).replace(' Std', ' Std')}`;
   if (b.kind === 'shift') sub = `bis ${fmt(b.end)}`;
   if (b.kind === 'shower') sub = fmtDur(dur);
+  if (b.kind === 'event') sub = `bis ${fmt(b.end)}${b.buffer ? ` · ${b.buffer} Min davor und danach frei` : ''}`;
   const feel = check?.feeling ? `<span class="feel-tag" title="${FEELINGS[check.feeling].label}">${FEELINGS[check.feeling].emoji}</span>` : '';
   return `
   <div class="blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${done ? 'done' : ''} ${skipped ? 'skipped' : ''} ${now ? 'now' : ''}"
@@ -96,6 +97,7 @@ export function feelingSheet(b) {
 
 /** Block antippen: Gewohnheiten/Aufgaben verschieben, sonst Info */
 export function blockSheet(plan, id) {
+  if (id?.startsWith('ev-')) { const e = get('events', id.slice(3)); if (e) eventSheet(e); return; }
   const b = findBlock(plan, id);
   if (!b) return;
   const editable = b.kind === 'routine' || b.kind === 'task';
@@ -168,6 +170,75 @@ export function blockSheet(plan, id) {
       },
       click: {
         del: (_, __, { close }) => { removeBlock(plan.weekStart, b.id); close(); toast('Entfernt'); },
+      },
+    },
+  });
+}
+
+const EVENT_EMOJIS = ['📅', '🥂', '🍽️', '🎂', '🎬', '🩺', '✂️', '☎️'];
+
+/** Einzelnen Termin anlegen oder bearbeiten. `e` = vorhandener Termin oder { date } */
+export function eventSheet(e = {}) {
+  const isNew = !e.id;
+  const v = { title: '', emoji: '📅', date: today(), start: '18:00', end: '20:00', buffer: 30, note: '', ...e };
+  const buffers = [...new Set([0, 15, 30, 45, 60, 90, 120, v.buffer])].sort((a, b) => a - b);
+  const hhmm = (m) => fmt(((m % 1440) + 1440) % 1440);
+  const nextDay = (f) => { f.querySelector('.ev-next').hidden = !(f.end.value && f.start.value && toMin(f.end.value) <= toMin(f.start.value)); };
+  let lastStart = v.start;
+  openSheet({
+    title: isNew ? 'Neuer Termin' : 'Termin',
+    body: `
+      <form data-act="saveEvent" class="stack">
+        <label class="field"><span>Was?</span><input name="title" value="${esc(v.title)}" placeholder="z. B. Verabredung mit Alex" required autocomplete="off" ${isNew ? 'autofocus' : ''}></label>
+        <div class="chips" role="group" aria-label="Symbol">${[...new Set([v.emoji, ...EVENT_EMOJIS])].map((x) =>
+          `<button type="button" class="chip ev-emo ${x === v.emoji ? 'on' : ''}" data-act="evEmoji" data-val="${esc(x)}" aria-pressed="${x === v.emoji}">${esc(x)}</button>`).join('')}</div>
+        <label class="field"><span>Tag</span><input type="date" name="date" value="${v.date}" required></label>
+        <div class="row gap">
+          <label class="field grow"><span>Beginn</span><input type="time" name="start" value="${v.start}" data-act="evStart" required></label>
+          <label class="field grow"><span>Ende</span><input type="time" name="end" value="${v.end}" data-act="evEnd" required></label>
+        </div>
+        <p class="hint ev-next" ${toMin(v.end) <= toMin(v.start) ? '' : 'hidden'}>${icon('moon', 14)} Endet am nächsten Tag.</p>
+        <label class="field"><span>Davor und danach freihalten (Weg, Fertigmachen)</span>
+          <select name="buffer">${buffers.map((m) => `<option value="${m}" ${m === v.buffer ? 'selected' : ''}>${m ? `je ${fmtDur(m)}` : 'nichts extra'}</option>`).join('')}</select>
+        </label>
+        <label class="field"><span>Notiz (optional)</span><textarea name="note" rows="2">${esc(v.note || '')}</textarea></label>
+        <div class="row between gap">
+          ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="delEvent">${icon('trash', 16)} Löschen</button>`}
+          <button class="btn primary">${isNew ? 'Eintragen' : 'Speichern'}</button>
+        </div>
+      </form>`,
+    handlers: {
+      click: {
+        evEmoji: (el, _, { dlg }) => {
+          v.emoji = el.dataset.val;
+          dlg.querySelectorAll('.ev-emo').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', x === el); });
+        },
+        delEvent: (_, __, { close }) => { removeEvent(v.id); close(); toast('Termin gelöscht'); },
+      },
+      change: {
+        // Beginn verschoben: Das Ende wandert mit, die Dauer bleibt gleich
+        evStart: (el) => {
+          const f = el.form;
+          if (el.value && f.end.value) f.end.value = hhmm(toMin(f.end.value) + toMin(el.value) - toMin(lastStart));
+          if (el.value) lastStart = el.value;
+          nextDay(f);
+        },
+        evEnd: (el) => nextDay(el.form),
+      },
+      submit: {
+        saveEvent: (form, _, { close }) => {
+          const f = new FormData(form);
+          const title = String(f.get('title') || '').trim();
+          if (!title) return;
+          const date = f.get('date');
+          const inPlan = saveEvent(v.id, {
+            title, emoji: v.emoji, date, start: f.get('start'), end: f.get('end'),
+            buffer: Number(f.get('buffer')) || 0, note: String(f.get('note') || '').trim(),
+          });
+          close();
+          toast(inPlan ? `${title}: ${fmtDateShort(date)} – der Plan ist drumherum angepasst.`
+            : `${title}: ${fmtDateShort(date)} – wird berücksichtigt, sobald du die Woche planst.`);
+        },
       },
     },
   });

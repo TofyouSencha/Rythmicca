@@ -1,6 +1,6 @@
 // Ausführen mit: node tests/planner.test.mjs
 import assert from 'node:assert/strict';
-import { planWeek, computeSleep } from '../js/planner.js';
+import { planWeek, computeSleep, eventBlock, hitsEvent } from '../js/planner.js';
 import { DEFAULT_SETTINGS } from '../js/settings-defaults.js';
 import { fmt, addDays } from '../js/time.js';
 
@@ -190,6 +190,43 @@ for (const [fb, check] of [
   assert.ok(r.blocks.filter((b) => b.title === 'Anfahrt').every((b) => b.emoji === '🚌'));
   assert.ok(r.blocks.filter((b) => b.title === 'Heimweg').every((b) => b.emoji === '🚲'));
   assert.ok(r.blocks.filter((b) => b.kind === 'shift').every((b) => b.emoji === '💼'));
+}
+
+// --- Einzelne Termine: Der Plan macht Platz ---
+{
+  const off = Object.fromEntries(Array.from({ length: 7 }, (_, i) => [addDays(week, i), { type: 'off' }]));
+  const ev = (o) => ({ id: 'e1', title: 'Verabredung', date: '2026-12-19', start: '18:00', end: '23:00', buffer: 30, ...o });
+  const run = (events, sh = shifts, rs = routines, seed = 3) => planWeek({ weekStart: week, settings: s, shifts: sh, routines: rs, tasks, events, seed });
+  const evs = [ev(), ev({ id: 'e2', date: '2026-12-16', start: '10:00', end: '14:00' })];
+  for (let seed = 1; seed <= 40; seed++) {
+    const r = run(evs, shifts, routines, seed);
+    assert.equal(r.blocks.filter((b) => b.kind === 'event').length, 2);
+    for (const e of evs.map(eventBlock)) {
+      const bad = r.blocks.filter((b) => b.kind !== 'event' && b.kind !== 'sleep' && hitsEvent(e, b.date, b.start, b.end));
+      assert.deepEqual(bad.map((b) => b.title), [], `Seed ${seed}: liegt auf dem Termin`);
+    }
+  }
+  // Ende 23:00 + 30 Min Weg + 30 Min Abschalten -> Bett um 24:00 statt 22:30
+  const r = run(evs);
+  assert.equal(r.nights['2026-12-19'].bed, 24 * 60);
+  assert.equal(r.nights['2026-12-16'].bed, 22 * 60 + 30);
+  // Früher Termin am freien Tag: rechtzeitig wach (07:00 - 30 - 45) und am Vorabend früher ins Bett
+  const early = run([ev({ start: '07:00', end: '08:00' })], off);
+  assert.equal(fmt(early.nights['2026-12-19'].wake), '05:45');
+  assert.equal(fmt(early.nights['2026-12-18'].bed), '21:15');
+  // Über Mitternacht
+  const late = run([ev({ start: '22:00', end: '01:00', buffer: 0 })], off);
+  assert.equal(late.blocks.find((b) => b.kind === 'event').end, 25 * 60);
+  assert.equal(late.nights['2026-12-19'].bed, 25 * 60 + 30);
+  // Termin während der Arbeit: steht trotzdem drin, mit Hinweis
+  const clash = run([ev({ start: '12:00', end: '13:00' })]);
+  assert.ok(clash.warnings.some((w) => w.date === '2026-12-19' && w.text.includes('Arbeit')));
+  // Gewohnheit mit fester Uhrzeit fällt wegen des Termins aus, mit seinem Namen als Grund
+  const kurs = { id: 'kurs', name: 'Essen', emoji: '🍽️', minDur: 30, maxDur: 30, perWeek: 7, placement: 'fixed', time: '18:00', every: 1, days: [], active: true };
+  assert.ok(run([ev()], off, [kurs]).unplaced.find((u) => u.refId === 'kurs').reason.includes('Sa (Verabredung)'));
+  // Gelöschte Termine zählen nicht, ohne Termine bleibt alles wie vorher
+  assert.equal(run([ev({ deleted: true })]).blocks.filter((b) => b.kind === 'event').length, 0);
+  console.log('Einzelne Termine: ok');
 }
 
 console.log('\n✓ Alle Prüfungen bestanden');

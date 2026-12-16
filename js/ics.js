@@ -26,10 +26,10 @@ export function planToIcs(plan) {
       `DTSTART:${stamp(blk.date, blk.start)}`,
       `DTEND:${stamp(blk.date, blk.end)}`,
       `SUMMARY:${escTxt(`${blk.emoji ? blk.emoji + ' ' : ''}${blk.title}`)}`,
-      blk.sub ? `DESCRIPTION:${escTxt(blk.sub)}` : 'DESCRIPTION:Rhythmicca');
-    if (blk.kind === 'routine' || blk.kind === 'task' || blk.kind === 'winddown') {
+      blk.sub || blk.note ? `DESCRIPTION:${escTxt(blk.sub || blk.note)}` : 'DESCRIPTION:Rhythmicca');
+    if (blk.kind === 'routine' || blk.kind === 'task' || blk.kind === 'winddown' || blk.kind === 'event') {
       lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escTxt(blk.title)}`,
-        `TRIGGER:-PT${blk.kind === 'winddown' ? 0 : 10}M`, 'END:VALARM');
+        `TRIGGER:-PT${blk.kind === 'winddown' ? 0 : blk.kind === 'event' ? (blk.buffer || 0) + 15 : 10}M`, 'END:VALARM');
     }
     lines.push('END:VEVENT');
   }

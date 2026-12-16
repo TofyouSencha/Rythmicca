@@ -1,7 +1,7 @@
 // Abgeleitete Daten und Aktionen, die mehrere Ansichten brauchen.
 
-import { getState, put, list, get, setMeta } from './store.js';
-import { planWeek } from './planner.js';
+import { getState, put, remove, list, get, setMeta } from './store.js';
+import { planWeek, computeSleep, eventBlock, hitsEvent } from './planner.js';
 import { addDays, weekStart, today, nowMin, weekDates, uid } from './time.js';
 
 export const PLACEMENTS = {
@@ -42,10 +42,11 @@ export function dayType(date) {
 
 export function shiftHash(ws) {
   const st = getState();
+  const ev = eventsHash(ws);
   return weekDates(addDays(ws, -1)).concat([addDays(ws, 7)]).map((d) => {
     const s = st.shifts[d];
     return s && !s.deleted ? `${s.type}${s.start || ''}${s.end || ''}` : '-';
-  }).join('|') + '|' + JSON.stringify(planningSettingsKey(st.settings));
+  }).join('|') + '|' + JSON.stringify(planningSettingsKey(st.settings)) + (ev ? `|E${ev}` : '');
 }
 
 function planningSettingsKey(s) {
@@ -60,6 +61,13 @@ export function getPlan(ws) {
 export function planIsStale(ws) {
   const p = getPlan(ws);
   return !!p && p.hash !== shiftHash(ws);
+}
+
+/** Einzelne Termine, die diese Woche betreffen (inkl. Vor- und Folgetag) */
+function eventsHash(ws) {
+  const a = addDays(ws, -1), b = addDays(ws, 7);
+  return list('events').filter((e) => e.date >= a && e.date <= b)
+    .map((e) => [e.id, e.date, e.start, e.end, e.buffer, e.title, e.emoji, e.note].join('~')).sort().join('|');
 }
 
 /** Wie haben sich Gewohnheiten je Schichtart angefühlt? */
@@ -78,16 +86,34 @@ export function feelStats() {
 
 /**
  * Plan (neu) erzeugen. Gesperrte (manuell angepasste) Blöcke und alles, was schon
- * vorbei ist, bleibt erhalten.
+ * vorbei ist, bleibt erhalten. `around` = Liste von Tagen: Nur diese Tage (und Tage, an
+ * denen sich dadurch der Schlaf ändert) werden neu geplant, der Rest der Woche bleibt stehen.
  */
-export function generatePlan(ws, { reshuffle = false } = {}) {
+export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const st = getState();
   const old = getPlan(ws);
   const t = today();
   const notBefore = { date: t, min: Math.ceil((nowMin() + 10) / 15) * 15 };
-  const kept = (old?.blocks || []).filter((b) =>
-    (b.kind === 'routine' || b.kind === 'task') &&
-    (b.locked || b.date < t || (b.date === t && b.end <= notBefore.min)));
+  const shifts = Object.fromEntries(Object.entries(st.shifts).filter(([, v]) => !v.deleted));
+  const events = list('events');
+  const evBlocks = events.map(eventBlock);
+  const replan = around && old ? new Set(around) : null;
+  if (replan) {
+    const span = Array.from({ length: 9 }, (_, i) => addDays(ws, i - 1));
+    const sl = computeSleep(span, shifts, st.settings, evBlocks);
+    for (const d of weekDates(ws)) {
+      const n = old.nights?.[d];
+      if (!n || n.bed !== sl[d].bed || n.wake !== sl[d].wake) replan.add(d);
+    }
+  }
+  const showerEnd = (b) => (old.blocks.find((x) => x.kind === 'shower' && x.parent === b.id) || b).end;
+  const kept = (old?.blocks || []).filter((b) => {
+    if (b.kind !== 'routine' && b.kind !== 'task') return false;
+    if (b.date < t || (b.date === t && b.end <= notBefore.min)) return true;
+    // Ein Termin geht vor: Was darunter liegt, bekommt einen neuen Platz – auch Gesperrtes
+    if (evBlocks.some((e) => hitsEvent(e, b.date, b.start, showerEnd(b)))) return false;
+    return b.locked || (replan && !replan.has(b.date));
+  });
   const keptIds = new Set(kept.map((b) => b.id));
   // Duschen gehört zu seiner Gewohnheit und bleibt mit ihr zusammen
   const keepBlocks = [...kept, ...(old?.blocks || []).filter((b) => b.kind === 'shower' && keptIds.has(b.parent))];
@@ -95,7 +121,8 @@ export function generatePlan(ws, { reshuffle = false } = {}) {
   const res = planWeek({
     weekStart: ws,
     settings: st.settings,
-    shifts: Object.fromEntries(Object.entries(st.shifts).filter(([, v]) => !v.deleted)),
+    shifts,
+    events,
     routines: list('routines'),
     tasks: list('tasks'),
     keepBlocks,
@@ -103,11 +130,59 @@ export function generatePlan(ws, { reshuffle = false } = {}) {
     feel: feelStats(),
     seed,
   });
+  // Schicht, Wege, Schlaf usw. behalten ihre Kennung: So wird im Google Kalender nur
+  // geschrieben, was sich wirklich geändert hat.
+  const fixedKey = (b) => (['routine', 'task', 'shower', 'event'].includes(b.kind) ? null : `${b.date}|${b.kind}|${b.title}`);
+  const oldIds = new Map((old?.blocks || []).filter(fixedKey).map((b) => [fixedKey(b), b.id]));
+  for (const b of res.blocks) {
+    const k = fixedKey(b);
+    if (k && oldIds.has(k)) { b.id = oldIds.get(k); oldIds.delete(k); }
+  }
   const plan = put('plans', ws, {
     weekStart: ws, ...res, hash: shiftHash(ws), generatedAt: Date.now(), seed, exportedAt: null,
   });
   if (!st.meta.onboarded) setMeta({ onboarded: true });
   return plan;
+}
+
+// ---------- Einzelne Termine ----------
+
+/** Termine ändern und die betroffenen, schon geplanten Wochen drumherum neu planen */
+function changeEvents(dates, change) {
+  const cur = weekStart(today());
+  const home = new Set(dates.map(weekStart));
+  // Ein Termin am Rand der Woche kann auch den Schlaf der Nachbarwoche verschieben
+  const weeks = new Set(dates.flatMap((d) => [weekStart(addDays(d, -1)), weekStart(d), weekStart(addDays(d, 1))]));
+  const stale = new Map([...weeks].map((w) => [w, planIsStale(w)]));
+  change();
+  let planned = 0;
+  for (const w of weeks) {
+    if (!getPlan(w) || (!home.has(w) && (w < cur || stale.get(w)))) continue;
+    if (!planIsStale(w)) continue;
+    generatePlan(w, { around: stale.get(w) ? null : dates });
+    if (home.has(w)) planned++;
+  }
+  return planned;
+}
+
+/** Termin anlegen/ändern. Gibt true zurück, wenn er schon in einem Wochenplan steht. */
+export function saveEvent(id, data) {
+  const old = id ? get('events', id) : null;
+  const key = old ? id : uid();
+  const dates = [...new Set([old?.date, data.date].filter(Boolean))];
+  changeEvents(dates, () => put('events', key, { id: key, ...data, deleted: false }));
+  return !!getPlan(weekStart(data.date));
+}
+
+export function removeEvent(id) {
+  const e = get('events', id);
+  if (e) changeEvents([e.date], () => remove('events', id));
+}
+
+/** Termine zwischen zwei Tagen (einschließlich), nach Zeit sortiert */
+export function eventsBetween(from, to) {
+  return list('events').filter((e) => e.date >= from && e.date <= to)
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start.localeCompare(b.start));
 }
 
 /** Symbol-Schlüssel eines festen Blocks (für einstellbare Emojis) */
@@ -185,7 +260,8 @@ export function addBlock(ws, block) {
 /** Blöcke eines Tages. Der Schlafblock des Vortags liefert die Aufstehzeit. */
 export function blocksOn(date) {
   const p = getPlan(weekStart(date));
-  return p ? p.blocks.filter((b) => b.date === date) : [];
+  // Woche noch nicht geplant: wenigstens die eingetragenen Termine zeigen
+  return p ? p.blocks.filter((b) => b.date === date) : eventsBetween(date, date).map(eventBlock);
 }
 
 export function nightOf(date) {

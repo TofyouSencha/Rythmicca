@@ -3,8 +3,10 @@
 // Reihenfolge:
 //  1. Schlaf: Ziel-Schlafenszeit halten, nur verschieben, wenn eine Schicht es erzwingt
 //     (früher Dienstbeginn -> früher ins Bett; späte Heimkehr -> später ins Bett).
+//     Einzelne Termine (Verabredungen) wirken genauso: spät abends -> später ins Bett.
 //     Optional wird der Vorabend sanft mitverschoben.
-//  2. Feste Blöcke: Fertigmachen & Essen, Anfahrt (+ Puffer), Schicht, Heimweg, Abschalten.
+//  2. Feste Blöcke: Fertigmachen & Essen, Anfahrt (+ Puffer), Schicht, Heimweg, Abschalten
+//     und einzelne Termine samt der Zeit, die davor und danach frei bleiben soll.
 //  3. Gewohnheiten: über die Woche verteilt, mit Blick auf Platz, Wunsch-Wochentage,
 //     Abstand zwischen Tagen und darauf, wie sich die Gewohnheit bei dieser Schichtart
 //     bisher angefühlt hat. Passt die volle Version nicht, gibt es die Mini-Version.
@@ -83,6 +85,25 @@ export function fixedOn(r, d) {
 
 const KEEP_KINDS = new Set(['routine', 'task', 'shower']);
 
+const EARLIEST_EVENT = 4 * 60; // Termine davor gehören noch zur Nacht und wecken niemanden
+
+/** Einzelner Termin als Block. `buffer` = Minuten, die davor und danach frei bleiben. */
+export function eventBlock(e) {
+  const start = toMin(e.start);
+  let end = toMin(e.end);
+  if (end <= start) end += DAY;
+  return {
+    id: `ev-${e.id}`, refId: e.id, date: e.date, kind: 'event', start, end,
+    title: e.title, emoji: e.emoji || '📅', buffer: Math.max(0, Number(e.buffer) || 0),
+    ...(e.note ? { note: e.note } : {}),
+  };
+}
+
+/** Überschneidet sich ein Zeitraum mit dem Termin (inkl. der freien Zeit davor/danach)? */
+export function hitsEvent(ev, date, start, end) {
+  return ev.date === date && start < ev.end + ev.buffer && end > ev.start - ev.buffer;
+}
+
 function shiftInfo(shift, s) {
   if (!shift || shift.deleted || shift.type === 'off' || !shift.start || !shift.end) return null;
   const start = toMin(shift.start);
@@ -98,16 +119,20 @@ function shiftInfo(shift, s) {
  * Gibt pro Datum { bed, wake, shortBy } zurück: bed = Schlafenszeit am Abend dieses Tages
  * (Minuten ab Mitternacht dieses Tages, kann > 1440 sein), wake = Aufstehzeit an diesem Tag.
  */
-export function computeSleep(dates, shifts, s) {
+export function computeSleep(dates, shifts, s, events = []) {
   const sleep = Math.round(s.sleepHours * 60);
   let target = toMin(s.bedtime);
   if (target < 12 * 60) target += DAY;  // z. B. 00:30 -> 24:30
   const info = dates.map((d) => shiftInfo(shifts[d], s));
+  // Termine: abends frühestens nach Termin + Abschalten ins Bett, morgens rechtzeitig wach
+  const evs = events.map((e) => (e.kind === 'event' ? e : eventBlock(e)));
+  const evEnd = dates.map((d) => Math.max(-Infinity, ...evs.filter((e) => e.date === d).map((e) => e.end + e.buffer + s.windDown)));
+  const evWake = dates.map((d) => Math.min(Infinity, ...evs.filter((e) => e.date === d && e.start >= EARLIEST_EVENT).map((e) => e.start - e.buffer - s.morningSlack)));
   const nights = [];
   for (let i = 0; i < dates.length - 1; i++) {
     const today = info[i], tomorrow = info[i + 1];
-    const lo = today ? today.home + s.unwindAfterWork : -Infinity;
-    const hi = tomorrow ? tomorrow.prepStart + DAY - sleep : Infinity;
+    const lo = Math.max(today ? today.home + s.unwindAfterWork : -Infinity, evEnd[i]);
+    const hi = Math.min(tomorrow ? tomorrow.prepStart : Infinity, evWake[i + 1]) + DAY - sleep;
     let bed, shortBy = 0;
     if (lo > hi) { bed = lo; shortBy = Math.round(lo - hi); }
     else bed = clamp(target, lo, hi);
@@ -128,7 +153,7 @@ export function computeSleep(dates, shifts, s) {
   for (let i = 0; i < dates.length; i++) {
     const prev = nights[i - 1];
     const naturalWake = prev ? prev.bed + sleep - DAY : toMin(s.bedtime) + sleep - DAY;
-    const must = info[i] ? info[i].prepStart : Infinity;
+    const must = Math.min(info[i] ? info[i].prepStart : Infinity, evWake[i]);
     res[dates[i]] = {
       wake: Math.round(Math.min(must, naturalWake)),
       bed: nights[i] ? Math.round(nights[i].bed) : null,
@@ -146,6 +171,7 @@ export function computeSleep(dates, shifts, s) {
  * @param {object} p.shifts           { [iso]: {type,start,end} }
  * @param {Array}  p.routines         aktive Gewohnheiten
  * @param {Array}  p.tasks            offene Aufgaben
+ * @param {Array}  [p.events]         einzelne Termine { id, date, start, end, title, buffer }
  * @param {Array}  [p.keepBlocks]     Blöcke, die bleiben sollen (gesperrt oder in der Vergangenheit)
  * @param {object} [p.notBefore]      { date, min } – nichts davor neu einplanen
  * @param {object} [p.feel]           { [routineId]: { early|late|off: {sum,n} } }
@@ -156,7 +182,8 @@ export function planWeek(p) {
   const rand = rng(p.seed ?? 1);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(p.weekStart, i));
   const span = [addDays(p.weekStart, -1), ...dates, addDays(p.weekStart, 7)];
-  const sleepInfo = computeSleep(span, p.shifts, s);
+  const events = (p.events || []).filter((e) => !e.deleted && e.date && e.start && e.end).map(eventBlock);
+  const sleepInfo = computeSleep(span, p.shifts, s, events);
   const keep = p.keepBlocks || [];
   const blocks = [];
   const warnings = [];
@@ -191,7 +218,7 @@ export function planWeek(p) {
     if (D.bed != null) {
       add({ kind: 'sleep', start: D.bed, end: sleepInfo[addDays(d, 1)].wake + DAY, title: 'Schlafen', emoji: '🌙' });
       if (D.shortBy > 0) {
-        warnings.push({ date: d, text: `Nur ${((s.sleepHours * 60 - D.shortBy) / 60).toFixed(1).replace('.', ',')} Std Schlaf möglich – zwischen den Schichten ist es eng.` });
+        warnings.push({ date: d, text: `Nur ${((s.sleepHours * 60 - D.shortBy) / 60).toFixed(1).replace('.', ',')} Std Schlaf möglich – dazwischen ist es eng.` });
       }
     }
 
@@ -202,6 +229,12 @@ export function planWeek(p) {
     if (sh) busy.push([sh.prepStart - s.gap, sh.home + s.gap]);
     for (const k of keep.filter((b) => b.date === d && KEEP_KINDS.has(b.kind))) {
       busy.push([k.start - s.gap, k.end + s.gap]);
+    }
+    for (const e of events.filter((x) => x.date === d)) {
+      blocks.push({ ...e });
+      busy.push([e.start - e.buffer - s.gap, e.end + e.buffer + s.gap]);
+      if (sh && hitsEvent(e, d, sh.prepStart, sh.home)) warnings.push({ date: d, text: `„${e.title}“ überschneidet sich mit deiner Arbeit oder dem Weg.` });
+      else if (e.start < D.wake) warnings.push({ date: d, text: `„${e.title}“ liegt in deiner Schlafenszeit.` });
     }
     let win = subtract([[dayStart, dayEnd]], busy);
     if (d === nb.date) win = subtract(win, [[-DAY, nb.min]]);
@@ -240,8 +273,10 @@ export function planWeek(p) {
       if (D.routinesHere.has(r.id) || isPast(d, start)) continue;
       const sh = D.shift;
       let why = null;
+      const ev = events.find((e) => hitsEvent(e, d, start, end));
       if (sh && start < sh.home && end > sh.prepStart) why = 'Arbeit';
       else if (start < D.wake || (D.bed != null && end > D.bed)) why = 'Schlafenszeit';
+      else if (ev) why = ev.title;
       else if (blocks.some((b) => b.date === d && KEEP_KINDS.has(b.kind) && b.start < end && b.end > start)) why = 'anderer Termin';
       if (why) { missed.push(`${WEEKDAYS[weekdayIdx(d)]} (${why})`); continue; }
       const block = {
@@ -258,6 +293,11 @@ export function planWeek(p) {
     }
   }
 
+  /** Ende des letzten Termins an diesem Tag (inkl. freier Zeit danach) */
+  function lastEvent(d) {
+    return Math.max(-Infinity, ...events.filter((e) => e.date === d).map((e) => e.end + e.buffer));
+  }
+
   // ---------- 3: Gewohnheiten ----------
   /**
    * findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück.
@@ -268,7 +308,7 @@ export function planWeek(p) {
     const sh = D.shift;
     if (placement === 'bedtime') {
       if (D.bed == null || isPast(d, D.bed - maxDur)) return null;
-      const floor = sh ? sh.home + 15 : D.wake + 60;
+      const floor = Math.max(sh ? sh.home + 15 : D.wake + 60, lastEvent(d));
       for (const dur of [maxDur, minDur]) {
         if (D.bed - dur >= floor) return { start: D.bed - dur, dur, bedtime: true };
       }
@@ -399,7 +439,7 @@ export function planWeek(p) {
     const br = bedRoutine[d] || blocks.find((b) => b.date === d && b.kind === 'routine' && b.end === D.bed);
     const dur = br ? br.end - br.start : 0;
     const total = Math.max(s.windDown, dur);
-    const floor = D.shift ? D.shift.home : -Infinity;
+    const floor = Math.max(D.shift ? D.shift.home : -Infinity, lastEvent(d));
     const wdStart = Math.max(floor, D.bed - total);
     const wdEnd = D.bed - dur;
     if (wdEnd - wdStart >= 5) {

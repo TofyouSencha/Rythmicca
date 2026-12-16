@@ -278,13 +278,15 @@ export function colorFor(b) {
 }
 
 function blockToEvent(b, ws) {
-  const kindLabel = { prep: 'Fertigmachen', commute: 'Weg', shift: 'Arbeit', routine: 'Gewohnheit', task: 'Aufgabe', winddown: 'Abschalten', shower: 'Duschen' };
+  const kindLabel = { prep: 'Fertigmachen', commute: 'Weg', shift: 'Arbeit', routine: 'Gewohnheit', task: 'Aufgabe', winddown: 'Abschalten', shower: 'Duschen', event: 'Termin' };
   const reminders = (b.kind === 'routine' || b.kind === 'task' || b.kind === 'winddown')
     ? { useDefault: false, overrides: [{ method: 'popup', minutes: b.kind === 'winddown' ? 0 : 10 }] }
     : { useDefault: false, overrides: [] };
+  // Termine: rechtzeitig vor der freigehaltenen Zeit erinnern
+  if (b.kind === 'event') reminders.overrides.push({ method: 'popup', minutes: (b.buffer || 0) + 15 });
   const ev = {
     summary: `${b.emoji ? b.emoji + ' ' : ''}${b.title}${b.mini ? ' (Mini)' : ''}`,
-    description: [b.sub, kindLabel[b.kind] ? `Rhythmicca · ${kindLabel[b.kind]}` : 'Rhythmicca'].filter(Boolean).join('\n'),
+    description: [b.sub, b.note, kindLabel[b.kind] ? `Rhythmicca · ${kindLabel[b.kind]}` : 'Rhythmicca'].filter(Boolean).join('\n'),
     start: { dateTime: toRfc3339(b.date, b.start) },
     end: { dateTime: toRfc3339(b.date, b.end) },
     reminders,

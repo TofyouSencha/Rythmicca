@@ -1,8 +1,8 @@
 import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtDur, fmtRange, isoWeek, weekDates, weekStart, addDays, today, WEEKDAYS, parseIso, DAY } from '../time.js';
 import { get, put, getState, list } from '../store.js';
-import { getPlan, generatePlan, planIsStale, updateBlock } from '../logic.js';
-import { blockRow, blockSheet, shiftSheet, onCheck, SHIFT_LABEL } from './common.js';
+import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween } from '../logic.js';
+import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, SHIFT_LABEL } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
 import { importSheet } from './import.js';
@@ -131,13 +131,31 @@ function shiftStrip() {
   }).join('')}</div>`;
 }
 
+function eventsCard() {
+  const evs = eventsBetween(ws, addDays(ws, 6));
+  return `
+    <section class="card">
+      <div class="card-head"><h2>Termine</h2>
+        <button class="btn ghost small" data-act="newEvent">${icon('plus', 15)} Termin</button>
+      </div>
+      ${evs.length ? `<div class="ev-list">${evs.map((e) => `
+        <button class="ev-row" data-act="editEvent" data-id="${e.id}">
+          <span class="ev-day">${WEEKDAYS[(parseIso(e.date).getDay() + 6) % 7]} ${parseIso(e.date).getDate()}.</span>
+          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}</span>
+          <span class="ev-time">${esc(e.start)}–${esc(e.end)}</span>
+        </button>`).join('')}</div>`
+        : '<p class="muted small">Verabredung, Arzt, Geburtstag? Trag es hier ein, dann plant die App drumherum.</p>'}
+    </section>`;
+}
+
 function weekGrid(plan) {
   const dates = weekDates(ws);
   const nights = plan.nights || {};
   const wakes = dates.map((d) => nights[d]?.wake).filter((x) => x != null);
   const beds = dates.map((d) => nights[d]?.bed).filter((x) => x != null);
   const lo = Math.floor((Math.min(...wakes, 7 * 60) - 30) / 60) * 60;
-  const hi = Math.ceil((Math.max(...beds, 23 * 60) + 30) / 60) * 60;
+  const lates = plan.blocks.filter((b) => b.kind === 'event').map((b) => b.end);
+  const hi = Math.ceil((Math.max(...beds, ...lates, 23 * 60) + 30) / 60) * 60;
   const k = 0.62; // px pro Minute
   const H = (hi - lo) * k;
   const hours = [];
@@ -215,7 +233,8 @@ export function render() {
       </div>
       ${shiftStrip()}
       ${missing && missing < 7 ? `<p class="hint">${missing} ${missing === 1 ? 'Tag' : 'Tage'} ohne Eintrag zählen als frei.</p>` : ''}
-    </section>`;
+    </section>
+    ${eventsCard()}`;
 
   if (!plan) {
     html += `
@@ -238,7 +257,7 @@ export function render() {
       </div>
       ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender wird automatisch aktuell gehalten${plan.exportedAt ? ` · zuletzt ${new Date(plan.exportedAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</p>` :
         plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${new Date(plan.exportedAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
-      ${stale ? `<p class="hint">${icon('alert', 14)} Schichten oder Einstellungen haben sich seit dem Vorschlag geändert.</p>` : ''}
+      ${stale ? `<p class="hint">${icon('alert', 14)} Schichten, Termine oder Einstellungen haben sich seit dem Vorschlag geändert.</p>` : ''}
       ${warnings.map((w) => `<p class="hint warn">${icon('moon', 14)} ${WEEKDAYS[(parseIso(w.date).getDay() + 6) % 7]}: ${esc(w.text)}</p>`).join('')}
       ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
         `<p class="small muted">• ${esc(u.title)}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
@@ -282,6 +301,8 @@ export const handlers = {
     next: () => { ws = addDays(ws, 7); },
     now: () => { ws = weekStart(today()); },
     setShift: (el) => shiftSheet(el.dataset.date),
+    newEvent: () => eventSheet({ date: ws <= today() && today() <= addDays(ws, 6) ? today() : ws }),
+    editEvent: (el) => eventSheet(get('events', el.dataset.id)),
     copyPrev: () => {
       weekDates(addDays(ws, -7)).forEach((d, i) => {
         const s = get('shifts', d);

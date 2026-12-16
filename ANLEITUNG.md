@@ -116,6 +116,10 @@ Daten überall gleich.
   Pro Termin lässt es sich auch einzeln an- und abwählen.
 - **Ausweichzeit:** Gewohnheiten → z. B. Sport → „Passt es da nicht, dann lieber …“: direkt nach der
   Arbeit, abends oder spät abends. Wird genutzt, wenn die Wunschzeit an einem Tag zu knapp ist.
+- **Einzelne Termine:** In **Woche** bei „Termine“ auf **+ Termin** tippen, z. B. für eine Verabredung.
+  Tag, Beginn und Ende eintragen und wählen, wie viel Zeit davor und danach frei bleiben soll (Weg,
+  Fertigmachen). Die App plant die betroffenen Tage sofort neu, der Rest der Woche bleibt stehen.
+  Wird es spät, rückt auch die Schlafenszeit nach hinten. Der Termin landet mit im Google Kalender.
 - **Feste Uhrzeiten:** Gewohnheiten → Neu (oder bearbeiten) → „Wann am liebsten?“ → **Feste Uhrzeit**.
   Uhrzeit und Dauer einstellen, dann im **Monatskalender** die Tage antippen. Wer ein Muster will,
   wählt bei „Wiederholen“ z. B. „Alle 2 Wochen“ plus Wochentage – einzelne Tage lassen sich im
