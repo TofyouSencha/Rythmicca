@@ -1,10 +1,10 @@
 // Rückblick: Woche / Monat. Ohne Druck – Wochenziele statt Streaks, freundliche Sprache.
 import { esc, icon, segmented, cols } from '../ui.js';
-import { feelBar } from './common.js';
+import { feelBar, strengthRow, SHIFT_LABEL, ABSENT_EMOJI, isAbsent } from './common.js';
 import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
 import { list, get, getState } from '../store.js';
-import { getPlan, dayType, FEELINGS, MOODS } from '../logic.js';
-import { spread } from '../planner.js';
+import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS } from '../logic.js';
+import { spread, goalOf } from '../planner.js';
 
 let mode = 'week';
 let anchor = today();
@@ -55,13 +55,18 @@ function compute() {
   const blocks = planBlocksIn(r);
   const checks = list('checks').filter((c) => c.date >= r.start && c.date <= r.end);
   const nights = nightsIn(r);
+  // Krank oder Urlaub: Was an Ruhetagen geplant war, zählt nicht als verpasst
+  const away = { vacation: 0, sick: 0 };
+  for (const d of dates) { const t = get('shifts', d)?.type; if (isAbsent(t)) away[t]++; }
+  const resting = new Set(dates.filter((d) => restOn(d)?.routine));
 
   // Gewohnheiten
   const routines = Object.values(getState().routines);
   const rStats = routines.map((rt) => {
-    const planned = blocks.filter((b) => b.kind === 'routine' && b.refId === rt.id);
     const cs = checks.filter((c) => c.kind === 'routine' && c.refId === rt.id);
     const done = cs.filter((c) => c.done);
+    const doneDays = new Set(done.map((c) => c.date));
+    const planned = blocks.filter((b) => b.kind === 'routine' && b.refId === rt.id && (!resting.has(b.date) || doneDays.has(b.date)));
     const fe = { good: 0, ok: 0, bad: 0 };
     done.forEach((c) => c.feeling && fe[c.feeling]++);
     const byType = {};
@@ -70,8 +75,8 @@ function compute() {
       (byType[t] ||= []).push(FEELINGS[c.feeling].val);
     });
     return {
-      rt, planned: planned.length, done: done.length, skipped: cs.filter((c) => c.skipped).length,
-      fe, feN: fe.good + fe.ok + fe.bad, byType, doneDates: new Set(done.map((c) => c.date)),
+      rt, planned: planned.length, done: done.length, skipped: cs.filter((c) => c.skipped && !resting.has(c.date)).length,
+      fe, feN: fe.good + fe.ok + fe.bad, byType, doneDates: doneDays,
       plannedDates: new Set(planned.map((b) => b.date)), mini: done.filter((c) => c.mini).length,
     };
   }).filter((x) => x.planned || x.done || (!x.rt.deleted && x.rt.active));
@@ -95,9 +100,9 @@ function compute() {
 
   // Stimmung nach Schichtart
   const moodByType = {};
-  upto.forEach((d) => { if (days[d].mood) (moodByType[dayType(d)] ||= []).push(days[d].mood); });
+  upto.forEach((d) => { if (days[d].mood && get('shifts', d)?.type !== 'sick') (moodByType[dayType(d)] ||= []).push(days[d].mood); });
 
-  return { r, dates, upto, days, rStats, moods, energies, sleepRows, consistency, tasksDone, moodByType, nights };
+  return { r, dates, upto, days, rStats, moods, energies, sleepRows, consistency, tasksDone, moodByType, nights, away, resting, strong: strengths(r.end < today() ? r.end : today()) };
 }
 
 // ---------- Diagramme ----------
@@ -225,6 +230,8 @@ function insights(S) {
   }
   const shortN = S.sleepRows.filter((x) => (S.nights[x.d]?.shortBy || 0) > 0).length;
   if (shortN) hard.push(`${shortN} ${shortN === 1 ? 'Nacht war' : 'Nächte waren'} durch Schichtwechsel kürzer als geplant – plan an den Tagen danach etwas Ruhe ein.`);
+  if (S.away.sick) hard.push(`Du warst ${S.away.sick} ${S.away.sick === 1 ? 'Tag' : 'Tage'} krank. Diese Tage zählen nicht zu deinen Wochenzielen.`);
+  if (S.away.vacation) good.push(`${S.away.vacation} ${S.away.vacation === 1 ? 'Urlaubstag' : 'Urlaubstage'} ${ABSENT_EMOJI.vacation} – hoffentlich mit viel Erholung.`);
   const imp = S.tasksDone.filter((t) => t.important).length;
   if (S.tasksDone.length) good.push(`${S.tasksDone.length} ${S.tasksDone.length === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt${imp ? `, davon ${imp} wichtige` : ''}.`);
   const best = S.upto.filter((d) => S.days[d].mood >= 4);
@@ -285,13 +292,26 @@ export function render() {
         ${S.rStats.map((x) => `
           <div class="r-row">
             <div class="r-name"><span>${esc(x.rt.emoji)}</span> ${esc(x.rt.name)}</div>
-            <div class="r-count"><b>${x.done}×</b> ${x.planned ? `von ${x.planned}` : mode === 'week' ? `· Ziel ${x.rt.perWeek}×` : ''}</div>
-            ${mode === 'week' ? `<div class="r-dots">${S.dates.map((d, i) => `<span class="rd ${x.doneDates.has(d) ? 'on c-' + x.rt.color : x.plannedDates.has(d) ? 'planned' : ''}" title="${WEEKDAYS[i]}${x.doneDates.has(d) ? ': erledigt' : x.plannedDates.has(d) ? ': geplant' : ''}">${WEEKDAYS[i][0]}</span>`).join('')}</div>` : ''}
+            <div class="r-count"><b>${x.done}×</b> ${x.planned ? `von ${x.planned}` : mode === 'week' ? `· Ziel ${goalOf(x.rt, S.resting.size)}×` : ''}</div>
+            ${mode === 'week' ? `<div class="r-dots">${S.dates.map((d, i) => `<span class="rd ${x.doneDates.has(d) ? 'on c-' + x.rt.color : x.plannedDates.has(d) ? 'planned' : S.resting.has(d) ? 'rest' : ''}" title="${WEEKDAYS[i]}${x.doneDates.has(d) ? ': erledigt' : x.plannedDates.has(d) ? ': geplant' : S.resting.has(d) ? `: ${SHIFT_LABEL[get('shifts', d).type]}, ruht` : ''}">${WEEKDAYS[i][0]}</span>`).join('')}</div>` : ''}
             <div class="r-feel">${feelBar(x.fe) || '<span class="muted small">kein Feedback</span>'}</div>
           </div>`).join('')}
       </div>
       <div class="legend"><span><i class="lg fb-good"></i>😊 gut</span><span><i class="lg fb-ok"></i>😐 okay</span><span><i class="lg fb-bad"></i>😕 nicht so</span></div>
-    </section>`, c: `
+    </section>
+
+    ${S.rStats.some((x) => S.strong[x.rt.id]) ? `
+    <section class="card">
+      <div class="card-head"><h2>Wie fest sie sitzen</h2><span class="muted small">Verlauf über 12 Wochen</span></div>
+      <div class="s-rows">
+        ${S.rStats.filter((x) => S.strong[x.rt.id]).sort((a, b) => S.strong[b.rt.id].value - S.strong[a.rt.id].value).map((x) => `
+          <div class="s-row c-${x.rt.color}">
+            <div class="r-name"><span>${esc(x.rt.emoji)}</span> ${esc(x.rt.name)}</div>
+            ${strengthRow(S.strong[x.rt.id], { name: x.rt.name })}
+          </div>`).join('')}
+      </div>
+      <p class="muted small">Die Stärke wächst und sinkt langsam. Einzelne verpasste Tage fallen kaum ins Gewicht, Krankheitstage gar nicht.</p>
+    </section>` : ''}`, c: `
     <section class="card">
       <div class="card-head"><h2>Schlafenszeiten</h2></div>
       ${sleepChart(S.sleepRows, target)}

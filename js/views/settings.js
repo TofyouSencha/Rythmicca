@@ -151,6 +151,10 @@ export function render() {
       ${num('gap', 'Luft zwischen Blöcken', s.gap)}
       ${num('taskMinShiftDay', 'Max. Aufgaben an Arbeitstagen', s.taskMinShiftDay, 'Min', 15)}
       ${num('taskMinFreeDay', 'Max. Aufgaben an freien Tagen', s.taskMinFreeDay, 'Min', 15)}
+      <p class="small strong cal-title">Im Urlaub</p>
+      <label class="switch"><input type="checkbox" data-act="bool" name="vacationHabits" ${s.vacationHabits ? 'checked' : ''}><span>Gewohnheiten einplanen</span></label>
+      <label class="switch"><input type="checkbox" data-act="bool" name="vacationTasks" ${s.vacationTasks ? 'checked' : ''}><span>Aufgaben einplanen</span></label>
+      <p class="muted small">Urlaub und Krankheit trägst du ein, indem du in „Woche“ oder oben auf „Heute“ den Tag antippst. An Krankheitstagen ruht immer alles.</p>
     </section>`, b: `
     <section class="card">
       <div class="card-head"><h2>${icon('cloud', 18)} Google (Sync & Kalender)</h2></div>
@@ -179,7 +183,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca · v1.13</p>`;
+    <p class="muted small center">Rhythmicca · v1.14</p>`;
 }
 
 export const handlers = {

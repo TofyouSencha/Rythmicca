@@ -111,6 +111,7 @@ Today is ${todayIso}. Extract EVERY calendar day that is visible in the screensh
 For each day return the date (YYYY-MM-DD; infer month and year from the screenshot and today's date — dates are usually in the near future or recent past),
 whether it is a day off, and the shift start and end time in 24h HH:MM format.
 Treat days marked as frei, Frei, X, Urlaub, U, Ruhetag, krank, "-" or with no shift as off.
+If a day off is marked as vacation or sick leave (Urlaub, U, krank, K), put "Urlaub" or "krank" in label.
 If a day shows a shift name but no times, set start/end to null and put the name in label.
 If a shift ends after midnight, still give the end time (e.g. 00:30).
 Do not invent days that are not visible. Respond only with JSON that matches the schema.`;
@@ -150,7 +151,8 @@ function normalize(days) {
     if (d.off || !start) {
       // Schichtname ohne Uhrzeit (z. B. "Früh"): Art erkennen, Zeiten ergänzt die App
       const guess = d.off ? null : /fr(ü|ue)h|^f$/i.test(d.label || '') ? 'early' : /sp(ä|ae)t|^s$/i.test(d.label || '') ? 'late' : null;
-      out.set(d.date, { date: d.date, type: guess || 'off', start: null, end: null, label: d.label || '', unsure: !d.off });
+      const away = /urlaub|^u$/i.test(d.label || '') ? 'vacation' : /krank|^k$/i.test(d.label || '') ? 'sick' : 'off';
+      out.set(d.date, { date: d.date, type: guess || away, start: null, end: null, label: d.label || '', unsure: !d.off && away === 'off' });
       continue;
     }
     const type = toMin(start) < 12 * 60 ? 'early' : 'late';

@@ -3,7 +3,8 @@ import '../sky.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, DAY, DAY_START } from '../time.js';
 import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
-import { blockRow, onCheck, blockSheet, shiftSheet, SHIFT_LABEL } from './common.js';
+import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, SHIFT_LABEL, isWork } from './common.js';
+import { timeable, timerFor } from './timer.js';
 import { timeInput } from '../timefield.js';
 import { taskBoard, handlers as taskHandlers } from './tasks.js';
 
@@ -41,7 +42,8 @@ function nowNext(blocks, night, n) {
         ${cur
           ? `<span class="nn-title"><span class="emo">${esc(cur.emoji || '')}</span> ${esc(cur.title)}</span>
              <span class="nn-meta">bis ${fmt(cur.end)} · noch ${fmtDur(cur.end - n)}</span>
-             <span class="nn-bar k-${cur.kind} ${cur.color ? 'c-' + cur.color : ''}"><i style="width:${pct}%"></i></span>`
+             <span class="nn-bar k-${cur.kind} ${cur.color ? 'c-' + cur.color : ''}"><i style="width:${pct}%"></i></span>
+             ${timeable(cur, getCheck(cur.date, cur.id)?.done) ? `<button class="btn soft small nn-timer" data-act="timer" data-id="${cur.id}" data-date="${cur.date}">${icon('timer', 16)} ${timerFor(cur) || 'Timer starten'}</button>` : ''}`
           : '<span class="nn-title muted">Gerade nichts geplant</span><span class="nn-meta">Freie Zeit 🌿</span>'}
       </div>
       ${next ? `<div class="nn">
@@ -64,15 +66,14 @@ export function render() {
   const n = nowMin();
 
   // Begrüßung / Status
-  const shiftTxt = shift && shift.type !== 'off' && shift.start
-    ? `${SHIFT_LABEL[shift.type]}schicht ${fmt(shift.start)}–${fmt(shift.end)}`
-    : shift?.type === 'off' ? 'Heute frei' : '';
+  const shiftTxt = !shift ? '' : isWork(shift.type) ? `${SHIFT_LABEL[shift.type]}schicht ${fmt(shift.start)}–${fmt(shift.end)}`
+    : { off: 'Heute frei', vacation: 'Urlaub 🌴 Genieß den Tag', sick: 'Krank 🤒 Ruh dich aus und werde gesund' }[shift.type];
 
   let html = `
     <header class="page-head">
       <p class="eyebrow">${fmtDateLong(d)}${n >= DAY ? ` · noch bis ${fmt(DAY_START)}` : ''}</p>
       <h1>${greeting(n)}</h1>
-      ${shiftTxt ? `<p class="lede">${esc(shiftTxt)}</p>` : `<p class="lede"><button class="link" data-act="setShift" data-date="${d}">Schicht für heute eintragen</button></p>`}
+      ${shiftTxt ? `<p class="lede"><button class="day-pill" data-act="setShift" data-date="${d}" title="Schicht, Urlaub oder Krankheit ändern">${esc(shiftTxt)} ${icon('edit', 14)}</button></p>` : `<p class="lede"><button class="link" data-act="setShift" data-date="${d}">Schicht für heute eintragen</button></p>`}
     </header>`;
 
   // Willkommen / kein Plan
@@ -127,7 +128,7 @@ export function render() {
     col.a += `
       <section class="card">
         <div class="card-head"><h2>Gewohnheiten heute</h2><span class="count">${doneN}/${focus.length}</span></div>
-        <div class="blk-list">${focus.map((b) => blockRow(b)).join('')}</div>
+        <div class="blk-list">${focus.map((b) => blockRow(b, { timer: true })).join('')}</div>
       </section>`;
   }
 
@@ -178,6 +179,7 @@ export const handlers = {
   click: {
     ...taskHandlers.click,
     check: (el, e) => { e.stopPropagation(); onCheck(getPlan(weekStart(el.dataset.date)), el.dataset.id); },
+    timer: (el) => timerStart(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     setShift: (el) => shiftSheet(el.dataset.date),
     mood: (el) => { setDay(today(), { mood: Number(el.dataset.val) }); },

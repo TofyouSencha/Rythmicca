@@ -2,10 +2,10 @@ import { esc, icon, openSheet, pick, segmented, confirmSheet, toast, gcalSwatche
 import { APP_TO_GCAL, DEFAULT_SHOWER, GCAL_COLORS } from '../settings-defaults.js';
 import { fmt, fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, generatePlan, unplan } from '../logic.js';
+import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, generatePlan, unplan, strengths } from '../logic.js';
 import { fixedActive, fixedOn } from '../planner.js';
 import { timeInput } from '../timefield.js';
-import { feelBar } from './common.js';
+import { feelBar, strengthRow } from './common.js';
 
 /** Farbe, mit der die Gewohnheit im Google Kalender steht */
 const calHex = (r) => GCAL_COLORS[r.gcalColor || APP_TO_GCAL[r.color] || '2']?.hex || '#33B679';
@@ -55,12 +55,13 @@ function feedback(id) {
 
 export function render() {
   const rs = list('routines').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const strong = strengths();
   return `
     <header class="page-head row between">
       <div><p class="eyebrow">Was dir guttut</p><h1>Gewohnheiten</h1></div>
       <button class="btn primary" data-act="new">${icon('plus', 16)} Neu</button>
     </header>
-    <p class="muted intro">Wochenziele statt Streaks: Wenn es mal nicht klappt, ist das kein Rückschlag. Die App lernt aus deinem Feedback, wann sich etwas gut anfühlt.</p>
+    <p class="muted intro">Wochenziele statt Streaks: Jede Gewohnheit wächst langsam wie eine Pflanze. Ein verpasster Tag macht ihr kaum etwas aus, und bei Krankheit ruht sie. Der Verlauf zeigt die letzten 12 Wochen.</p>
     <div class="habit-list">
       ${rs.map((r) => `
         <button class="card habit c-${r.color} ${r.active ? '' : 'inactive'}" data-act="edit" data-id="${r.id}" style="--acc:${calHex(r)}">
@@ -71,6 +72,7 @@ export function render() {
             <span class="h-feel">${feedback(r.id)}</span>
           </span>
           ${icon('right', 18)}
+          ${strengthRow(strong[r.id], { name: r.name })}
         </button>`).join('') || '<p class="muted">Noch keine Gewohnheiten.</p>'}
     </div>`;
 }

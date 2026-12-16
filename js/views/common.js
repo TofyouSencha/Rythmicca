@@ -1,16 +1,22 @@
 // Gemeinsame Bausteine für Heute- und Wochenansicht.
 
 import { esc, icon, openSheet, pick, segmented, toast } from '../ui.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort, diffDays, DAY } from '../time.js';
-import { put, remove, get, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent } from '../logic.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort, diffDays, addDays, DAY } from '../time.js';
+import { put, remove, get, getState, recentShiftTimes } from '../store.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, saveDays } from '../logic.js';
+import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
+import { startTimer, timeable, timerFor } from './timer.js';
 
-export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei' };
+export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei', vacation: 'Urlaub', sick: 'Krank' };
+export const ABSENT_EMOJI = { vacation: '🌴', sick: '🤒' };
+export const isAbsent = (type) => type in ABSENT_EMOJI;
+/** Hat diese Art von Tag Arbeitszeiten? */
+export const isWork = (type) => type === 'early' || type === 'late';
 export const SHIFT_DEFAULTS = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
 
-export function blockRow(b, { checkable = true, showNow = false } = {}) {
+export function blockRow(b, { checkable = true, showNow = false, timer = false } = {}) {
   const check = getCheck(b.date, b.id);
   const isCheck = checkable && (b.kind === 'routine' || b.kind === 'task');
   const done = isDone(b);
@@ -34,7 +40,7 @@ export function blockRow(b, { checkable = true, showNow = false } = {}) {
       <div class="blk-title"><span class="emo">${esc(b.emoji || '')}</span> ${esc(b.title)} ${feel}</div>
       ${sub ? `<div class="blk-sub">${sub}</div>` : ''}
     </div>
-    ${isCheck ? `<button class="chk ${done ? 'on' : ''}" data-act="check" data-id="${b.id}" data-date="${b.date}" aria-label="${done ? 'Erledigt' : 'Als erledigt markieren'}">${icon('check', 16)}</button>` : ''}
+    ${isCheck ? `<span class="blk-act">${timer && timeable(b, done) ? `<button class="tm-btn" data-act="timer" data-id="${b.id}" data-date="${b.date}" aria-label="Timer für ${esc(b.title)}" title="${timerFor(b) || 'Timer starten'}">${icon('timer', 17)}</button>` : ''}<button class="chk ${done ? 'on' : ''}" data-act="check" data-id="${b.id}" data-date="${b.date}" aria-label="${done ? 'Erledigt' : 'Als erledigt markieren'}">${icon('check', 16)}</button></span>` : ''}
   </div>`;
 }
 
@@ -44,6 +50,45 @@ export function feelBar(n) {
   if (!all) return '';
   return `<div class="feelbar" role="img" aria-label="${n.good} gut, ${n.ok} okay, ${n.bad} nicht so">${Object.entries(FEELINGS).map(([k, f]) =>
     (n[k] ? `<span class="fb ${k}" style="width:${(n[k] / all) * 100}%" title="${n[k]}× ${f.label.toLowerCase()}"></span>` : '')).join('')}</div>`;
+}
+
+/** Pflanze, die mit der Stärke wächst: vom Keim mit einem Blattpaar bis zu vier */
+function plant(v) {
+  const h = 7 + 21 * v, top = 35 - h, pairs = Math.max(1, Math.ceil(v * 4));
+  const leaf = (y, s, side) => `<path class="pl-leaf" d="M20 ${y.toFixed(1)}q${side * 4 * s} ${-7 * s} ${side * 11 * s} ${-6 * s}q${-side * 1 * s} ${8 * s} ${-side * 11 * s} ${6 * s}z"/>`;
+  const leaves = Array.from({ length: pairs }, (_, i) => {
+    const y = top + 1 + (i * (h - 3)) / pairs, s = 0.62 + 0.14 * Math.min(i, 2);
+    return leaf(y, s, -1) + leaf(y, s, 1);
+  }).join('');
+  return `<svg class="plant" viewBox="0 0 40 40" aria-hidden="true"><path class="pl-soil" d="M8 36q12 -5 24 0z"/><path class="pl-stem" d="M20 35V${top.toFixed(1)}"/>${leaves}</svg>`;
+}
+
+/** Weiche Linie durch die Punkte, ohne über sie hinauszuschwingen */
+function softLine(pts) {
+  return pts.map(([x, y], i) => {
+    if (!i) return `M${x} ${y}`;
+    const [a, b] = pts[i - 1], mid = ((a + x) / 2).toFixed(1);
+    return `C${mid} ${b} ${mid} ${y} ${x} ${y}`;
+  }).join('');
+}
+
+/** Stärke einer Gewohnheit: Pflanze, sanfter Verlauf über 12 Wochen, Wort und Prozent. `s` aus strengths() */
+export function strengthRow(s, { name = '' } = {}) {
+  if (!s) return `<span class="strength empty">${plant(0)}<span class="st-txt">Wartet auf das erste Mal</span></span>`;
+  const W = 240, H = 44, pct = Math.round(s.value * 100), word = levelOf(s.value);
+  const n = s.curve.length;
+  // rechts ist heute; ist die Gewohnheit jünger als 12 Wochen, beginnt die Linie weiter rechts
+  const pts = s.curve.map((c, i) => [+(W - 5 - ((n - 1 - i) * (W - 10)) / 11).toFixed(1), +(H - 5 - c.v * (H - 10)).toFixed(1)]);
+  const line = softLine(pts), [lx, ly] = pts[n - 1];
+  return `<span class="strength" role="img" aria-label="Stärke${name ? ` von ${esc(name)}` : ''}: ${word}, ${pct} von 100">
+    ${plant(s.value)}
+    <svg class="st-curve" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">
+      <path class="st-base" d="M5 ${H - 4}H${W - 5}"/>
+      ${n > 1 ? `<path class="st-area" d="${line}V${H - 4}H${pts[0][0]}Z"/><path class="st-line" d="${line}"/>` : ''}
+      <path class="st-dot" d="M${lx} ${ly}h.01"/>
+    </svg>
+    <span class="st-txt"><b>${word}</b><span>${pct} %</span></span>
+  </span>`;
 }
 
 function findBlock(plan, id) { return plan?.blocks.find((b) => b.id === id); }
@@ -66,6 +111,17 @@ export function onCheck(plan, id) {
   setCheck(b, { done: true, skipped: false });
   feelingSheet(b);
 }
+
+/** „Geschafft“ im Timer: abhaken und nach dem Gefühl fragen */
+export function complete(plan, id) {
+  const b = findBlock(plan, id);
+  if (!b) return;
+  if (!isDone(b)) setCheck(b, { done: true, skipped: false });
+  feelingSheet(b);
+}
+
+/** Timer für einen Block starten */
+export function timerStart(plan, id) { const b = findBlock(plan, id); if (b) startTimer(b); }
 
 function feelingSheet(b) {
   const c = getCheck(b.date, b.id) || {};
@@ -149,6 +205,7 @@ export function blockSheet(plan, id) {
   const r = b.kind === 'routine' ? get('routines', b.refId) : null;
   const showerDur = existing ? existing.end - existing.start : (r?.shower?.dur || DEFAULT_SHOWER.dur);
   const body = `
+    ${timeable(b, isDone(b)) ? `<button type="button" class="btn soft" data-act="timer">${icon('timer', 17)} ${timerFor(b) ? `Timer öffnen (${timerFor(b)})` : 'Timer starten'}</button>` : ''}
     <form data-act="saveBlock" class="stack">
       <label class="field"><span>Tag</span>
         <select name="date">${days.map((d) => `<option value="${d}" ${d === b.date ? 'selected' : ''}>${fmtDateShort(d)}</option>`).join('')}</select>
@@ -188,6 +245,7 @@ export function blockSheet(plan, id) {
       },
       click: {
         del: (_, __, { close }) => { removeBlock(plan.weekStart, b.id); close(); toast('Entfernt'); },
+        timer: (_, __, { close }) => { close(); startTimer(b); },
       },
     },
   });
@@ -275,13 +333,20 @@ export function shiftSheet(date) {
     return c?.start ? { start: c.start, end: c.end } : (recentShiftTimes(type, 1)[0] || SHIFT_DEFAULTS[type] || {});
   };
   const quick = (t) => {
-    if (t === 'off') return '';
     const r = recentShiftTimes(t);
     const list = r.length ? r : [SHIFT_DEFAULTS[t]];
     return `<div class="chips">${list.map((x) => `<button type="button" class="chip" data-act="quick" data-start="${x.start}" data-end="${x.end}">${fmt(x.start)}–${fmt(x.end)}</button>`).join('')}</div>`;
   };
   const renderFields = () => {
     const t = times();
+    if (isAbsent(type)) {
+      const s = getState().settings;
+      const also = [s.vacationHabits && 'Gewohnheiten', s.vacationTasks && 'Aufgaben'].filter(Boolean).join(' und ');
+      return `<p class="muted">${type === 'sick'
+        ? 'Gute Besserung! Gewohnheiten und Aufgaben ruhen an diesen Tagen, und deine Wochenziele werden anteilig kleiner.'
+        : `Schöne Zeit! ${also ? `Im Urlaub plant die App weiterhin ${also} ein.` : 'Gewohnheiten und Aufgaben ruhen.'} Das kannst du in den Einstellungen ändern.`}</p>
+        <label class="field"><span>Bis einschließlich</span><input type="date" name="until" value="${date}" min="${date}" max="${addDays(date, 59)}" required></label>`;
+    }
     return type === 'off'
       ? '<p class="muted">Frei – Zeit für Erholung, Gewohnheiten und alles, was liegen geblieben ist.</p>'
       : `${quick(type)}
@@ -314,14 +379,21 @@ export function shiftSheet(date) {
           d.querySelector('[name=start]').value = el.dataset.start;
           d.querySelector('[name=end]').value = el.dataset.end;
         },
-        clear: (_, __, { close }) => { remove('shifts', date); close(); },
+        clear: (_, __, { close }) => { if (isAbsent(cur.type)) saveDays([date], null); else remove('shifts', date); close(); },
       },
       submit: {
         saveShift: (form, _, { close }) => {
           const f = new FormData(form);
-          if (type === 'off') put('shifts', date, { type: 'off', start: null, end: null, deleted: false });
-          else put('shifts', date, { type, start: f.get('start'), end: f.get('end'), deleted: false });
           close();
+          const shift = { type, start: f.get('start'), end: f.get('end') };
+          if (isAbsent(type)) {
+            const n = Math.max(0, Math.min(59, diffDays(date, f.get('until') || date)));
+            const planned = saveDays(Array.from({ length: n + 1 }, (_, i) => addDays(date, i)), { type });
+            toast(`${ABSENT_EMOJI[type]} ${SHIFT_LABEL[type]} ${n ? `bis ${fmtDateShort(addDays(date, n))} ` : ''}eingetragen${planned ? ' – der Plan ist angepasst' : ''}.`);
+          } else if (cur && isAbsent(cur.type)) {
+            saveDays([date], shift); // wieder gesund oder zurück aus dem Urlaub
+            toast('Eingetragen. Den Rest der Woche ordnet „Neu vorschlagen“.');
+          } else put('shifts', date, { ...shift, deleted: false });
         },
       },
     },

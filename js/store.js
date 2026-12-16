@@ -1,22 +1,28 @@
 // Zentraler Datenspeicher. Local-first: alles liegt im Browser (localStorage)
 // und wird optional über Google Drive zwischen Geräten abgeglichen.
-// Jeder Datensatz trägt einen Zeitstempel `_u`; beim Zusammenführen gewinnt
-// pro Datensatz der jüngere. Gelöschtes bleibt als `deleted: true` erhalten,
-// damit das Löschen auch auf dem anderen Gerät ankommt.
+// Jeder Datensatz trägt einen Zeitstempel `_u`; beim Zusammenführen gewinnt die
+// jüngere Änderung, je nach Art pro Feld, pro Block oder pro Datensatz (merge.js).
+// Gelöschtes bleibt als `deleted: true` erhalten, damit das Löschen auch auf dem
+// anderen Gerät ankommt.
 
 const KEY = 'rhythmus.v1';
-const COLLECTIONS = ['shifts', 'routines', 'tasks', 'plans', 'checks', 'days', 'events'];
+const BY_FIELD = ['tasks', 'days']; // einzeln verglichene Felder
 
 import { DEFAULT_SETTINGS } from './settings-defaults.js';
-export { DEFAULT_SETTINGS };
+import { COLLECTIONS, merge, sameData, tick, flat, stamps, patchFields, patchBlocks, newPlan } from './merge.js';
+export { DEFAULT_SETTINGS, merge, sameData };
 
 function withDefaults(set = {}) {
-  return {
+  const out = {
     ...DEFAULT_SETTINGS, ...set,
     export: { ...DEFAULT_SETTINGS.export, ...(set.export || {}) },
     calColors: { ...DEFAULT_SETTINGS.calColors, ...(set.calColors || {}) },
     emojis: { ...DEFAULT_SETTINGS.emojis, ...(set.emojis || {}) },
   };
+  // Neue, noch nie gewählte Einstellungen bekommen Zeitstempel 0: Jede echte Wahl eines anderen Geräts gewinnt
+  const known = stamps(set), missing = Object.keys(flat(out)).filter((k) => !(k in known));
+  if (missing.length && set._u) out._f = { ...Object.fromEntries(missing.map((k) => [k, 0])), ...known };
+  return out;
 }
 
 // Beispiel-Gewohnheiten für den ersten Start. Sie haben feste IDs und den Zeitstempel 0:
@@ -98,15 +104,27 @@ function emit(reason) {
 /** Datensatz anlegen/ändern */
 export function put(collection, key, patch) {
   const prev = state[collection][key] || {};
-  state[collection][key] = { ...prev, ...patch, _u: Date.now() };
+  state[collection][key] = BY_FIELD.includes(collection) ? patchFields(prev, patch) : { ...prev, ...patch, _u: tick(prev._u) };
   emit(collection);
   return state[collection][key];
 }
 
 export function remove(collection, key) {
-  if (!state[collection][key]) return;
-  state[collection][key] = { ...state[collection][key], deleted: true, _u: Date.now() };
-  emit(collection);
+  if (state[collection][key]) put(collection, key, { deleted: true });
+}
+
+/** Neu geplante Woche speichern */
+export function putPlan(ws, data) {
+  state.plans[ws] = newPlan(state.plans[ws], data);
+  emit('plans');
+  return state.plans[ws];
+}
+
+/** Einzelne Blöcke einer Woche ändern, ergänzen oder weglassen */
+export function putBlocks(ws, blocks) {
+  if (!state.plans[ws]) return;
+  state.plans[ws] = patchBlocks(state.plans[ws], blocks);
+  emit('plans');
 }
 
 /**
@@ -119,7 +137,7 @@ export function setExported(ws) {
 }
 
 export function setSettings(patch) {
-  state.settings = { ...state.settings, ...patch, _u: Date.now() };
+  state.settings = patchFields(state.settings, patch);
   emit('settings');
 }
 
@@ -138,35 +156,7 @@ export function get(collection, key) {
   return x && !x.deleted ? x : null;
 }
 
-// ---------- Zusammenführen (Sync) ----------
-
-export function merge(local, remote) {
-  if (!remote) return local;
-  const out = { ...local };
-  out.settings = (remote.settings?._u || 0) > (local.settings?._u || 0)
-    ? withDefaults(remote.settings)
-    : local.settings;
-  for (const c of COLLECTIONS) {
-    const a = local[c] || {}, b = remote[c] || {};
-    const m = { ...a };
-    for (const [k, v] of Object.entries(b)) {
-      const d = m[k] ? (v._u || 0) - (m[k]._u || 0) : 1;
-      if (d > 0 || (d === 0 && (v.exportedAt || 0) > (m[k].exportedAt || 0))) m[k] = v;
-    }
-    out[c] = m;
-  }
-  out.meta = { ...remote.meta, ...local.meta, onboarded: !!(local.meta?.onboarded || remote.meta?.onboarded) };
-  return out;
-}
-
-/** Gleicher Stand? Vergleicht Zeitstempel statt Inhalte, die Reihenfolge ist egal. */
-export function sameData(a, b) {
-  const same = (x, y) => (x?._u || 0) === (y?._u || 0) && (x?.exportedAt || 0) === (y?.exportedAt || 0);
-  return same(a.settings, b.settings) && !!a.meta?.onboarded === !!b.meta?.onboarded && COLLECTIONS.every((c) => {
-    const x = a[c] || {}, y = b[c] || {}, keys = Object.keys(x);
-    return keys.length === Object.keys(y).length && keys.every((k) => k in y && same(x[k], y[k]));
-  });
-}
+// ---------- Zusammenführen (Sync), Regeln in merge.js ----------
 
 /** unveränderte Beispiel-Gewohnheit (neue Art: feste ID, Zeitstempel 0) */
 function untouchedSeed(r) { return !!r.seed && !r._u && !r.deleted; }
@@ -219,6 +209,7 @@ function take(data, { first = false } = {}) {
   const keepOwn = !first || !Object.values(data.routines || {}).some((r) => !r.deleted);
   const mine = keepOwn ? state : { ...state, routines: Object.fromEntries(Object.entries(state.routines).filter(([, r]) => !untouchedSeed(r))) };
   state = merge(mine, data);
+  state.settings = withDefaults(state.settings);
   cleanupSeeds(state);
   return !sameData(before, state);
 }

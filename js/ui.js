@@ -32,6 +32,8 @@ const P = {
   pause: '<path d="M8 5v14M16 5v14"/>',
   play: '<path d="M8 5.5v13l10.5-6.5z"/>',
   pin: '<path d="M12 21s7-6.2 7-11.3A7 7 0 0 0 5 9.7C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.4"/>',
+  edit: '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13 7 4 4"/>',
+  timer: '<circle cx="12" cy="13.5" r="7.5"/><path d="M12 9.5v4l2.5 1.5M9.5 2.5h5"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
@@ -76,9 +78,9 @@ const draftFields = (root) => [...root.querySelectorAll('[name]')].filter((el) =
  * Zustand, `set(state)` setzt ihn, `html()` baut den Inhalt damit neu auf, und `after(dlg)`
  * läuft, wenn auch die Felder wieder gefüllt sind.
  */
-export function openSheet({ title, body, handlers = {}, onClose, wide = false, draft = null }) {
+export function openSheet({ title, body, handlers = {}, onClose, wide = false, cls = '', draft = null }) {
   const dlg = document.createElement('dialog');
-  dlg.className = 'sheet' + (wide ? ' wide' : '');
+  dlg.className = `sheet ${wide ? 'wide' : ''} ${cls}`;
   dlg.innerHTML = `
     <div class="sheet-inner">
       <header class="sheet-head">
@@ -97,8 +99,10 @@ export function openSheet({ title, body, handlers = {}, onClose, wide = false, d
   const hide = () => {
     closing = true;
     dlg.classList.add('closing');
-    setTimeout(() => { dlg.close(); dlg.remove(); onClose?.(); }, 160);
+    setTimeout(() => dlg.close(), 160);
   };
+  // Auch wenn der Browser das Fenster selbst schließt (Zurück-Geste)
+  dlg.addEventListener('close', () => { dlg.remove(); onClose?.(); }, { once: true });
   const close = () => {
     if (closing) return;
     if (draft) writeDraft(draft.key, null);

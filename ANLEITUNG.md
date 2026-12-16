@@ -88,7 +88,7 @@ Daten überall gleich.
 
 ## So benutzt du Rhythmicca
 
-1. **Woche → Schichten**: pro Tag Früh, Spät oder Frei antippen, Zeiten anpassen.
+1. **Woche → Schichten**: pro Tag Früh, Spät, Frei, Urlaub oder Krank antippen, Zeiten anpassen.
    Zuletzt benutzte Zeiten stehen als Schnellauswahl bereit, und „Wie letzte Woche“ kopiert
    die Vorwoche.
 2. **Plan vorschlagen**: Die App plant zuerst den Schlaf (so konstant wie möglich), dann
@@ -137,6 +137,14 @@ Daten überall gleich.
   den alten Tag, und Stimmung, Notiz und Häkchen landen beim richtigen Datum.
 - **Aufgabentafel:** „Heute“ zeigt deine wichtigen Aufgaben groß und die weniger wichtigen klein darunter.
   Mit dem Stern stufst du eine Aufgabe hoch oder herunter, mit dem Kreis hakst du sie ab.
+- **Urlaub und Krankheit:** In **Woche** den Tag antippen (oder auf „Heute“ oben die Schicht), dann
+  **Urlaub** oder **Krank** wählen, auf Wunsch gleich für mehrere Tage. Der Plan passt sich sofort an. An
+  Krankheitstagen ruht alles, im Urlaub bestimmst du unter Einstellungen → Tagesgestaltung, ob Gewohnheiten
+  und Aufgaben weiter eingeplant werden. Ruhetage zählen nicht als verpasst, die Wochenziele werden kleiner.
+- **Stärke einer Gewohnheit:** Unter **Gewohnheiten** und im **Rückblick** wächst jede Gewohnheit als kleine
+  Pflanze, mit dem Verlauf der letzten 12 Wochen. Ein verpasster Tag kostet kaum etwas.
+- **Ruhiger Timer:** Tippe bei einer Gewohnheit von heute auf die kleine Uhr. Ein Ring füllt sich langsam, am
+  Ende kommt ein leiser Ton (abschaltbar). Der Ton kommt nur, solange die App offen ist.
 - **Sonne und Mond:** Auf „Heute“ zeigt der kleine Himmel neben Schlafen und Wecker, wo Sonne oder Mond
   gerade stehen, mit Auf- und Untergang. Deinen Ort stellst du unter Einstellungen → Ort für Sonne und Mond
   ein, sonst schätzt die App ihn aus der Zeitzone.
@@ -150,9 +158,11 @@ Daten überall gleich.
 ## Für später
 
 - **Updates einspielen:** Dateien bei GitHub ersetzen und vorher einmal
-  `node tests/version.test.mjs --write` aufrufen. Das setzt in `sw.js` die `VERSION`. Die Geräte laden die neue
+  `node tests/version.test.mjs --write` aufrufen. Das setzt in `sw.js` die `VERSION` und in
+  `index.html` die Prüfsumme der Schutzregel. Die Geräte laden die neue
   Version beim nächsten Öffnen im Hintergrund, und die App startet danach einmal neu.
 - **Lokal testen:** im App-Ordner `python -m http.server 8765` starten und
   <http://localhost:8765> öffnen.
-- **Planer-Test:** `node tests/planner.test.mjs`
+- **Tests:** Laufen bei jedem Hochladen von selbst (auf GitHub unter „Actions“). Schlägt einer fehl, schickt GitHub
+  eine E-Mail. Die Seite wird trotzdem veröffentlicht. Von Hand: z. B. `node tests/planner.test.mjs`
 - **Sicherung:** Einstellungen → „Sicherung herunterladen“ (JSON-Datei).

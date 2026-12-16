@@ -83,6 +83,25 @@ export function fixedOn(r, d) {
   return fixedActive(r, addDays(d, -weekdayIdx(d)));
 }
 
+/** Tage ohne Arbeit, die keine gewöhnlichen freien Tage sind */
+export const ABSENT = { vacation: 'Urlaub', sick: 'krank' };
+
+/**
+ * Was an einem Tag nicht eingeplant wird: krank gar nichts, im Urlaub je nach Einstellung.
+ * Gibt { routine, task } zurück oder null an gewöhnlichen Tagen.
+ */
+export function restOf(shift, s) {
+  if (shift?.deleted) return null;
+  if (shift?.type === 'sick') return { routine: true, task: true };
+  if (shift?.type === 'vacation') return { routine: s.vacationHabits === false, task: !s.vacationTasks };
+  return null;
+}
+
+/** Wochenziel, anteilig ohne die Tage, an denen Gewohnheiten ruhen */
+export function goalOf(r, restDays) {
+  return Math.round((Math.min(7, r.perWeek) * (7 - restDays)) / 7);
+}
+
 const KEEP_KINDS = new Set(['routine', 'task', 'shower']);
 
 /** Einzelner Termin als Block. `buffer` = Minuten, die davor und danach frei bleiben. */
@@ -167,7 +186,7 @@ export function computeSleep(dates, shifts, s, events = []) {
  * @param {object} p
  * @param {string} p.weekStart        Montag der Woche (ISO)
  * @param {object} p.settings
- * @param {object} p.shifts           { [iso]: {type,start,end} }
+ * @param {object} p.shifts           { [iso]: {type,start,end} }, type = early|late|off|vacation|sick
  * @param {Array}  p.routines         aktive Gewohnheiten
  * @param {Array}  p.tasks            offene Aufgaben
  * @param {Array}  [p.events]         einzelne Termine { id, date, start, end, title, buffer }
@@ -197,8 +216,9 @@ export function planWeek(p) {
   const day = {};
   for (const d of dates) {
     const si = sleepInfo[d];
-    day[d] = { ...si, type: si.shift ? si.shift.type : 'off', windows: [], taskUsed: 0, routinesHere: new Set() };
+    day[d] = { ...si, type: si.shift ? si.shift.type : 'off', windows: [], taskUsed: 0, routinesHere: new Set(), rest: restOf(p.shifts[d], s) };
   }
+  const restDays = dates.filter((d) => day[d].rest?.routine).length;
 
   // ---------- 1+2: Schlaf & feste Blöcke ----------
   for (const d of dates) {
@@ -273,7 +293,8 @@ export function planWeek(p) {
       const sh = D.shift;
       let why = null;
       const ev = events.find((e) => hitsEvent(e, d, start, end));
-      if (sh && start < sh.home && end > sh.prepStart) why = 'Arbeit';
+      if (D.rest?.routine) why = ABSENT[p.shifts[d].type];
+      else if (sh && start < sh.home && end > sh.prepStart) why = 'Arbeit';
       else if (start < D.wake || (D.bed != null && end > D.bed)) why = 'Schlafenszeit';
       else if (ev) why = ev.title;
       else if (blocks.some((b) => b.date === d && KEEP_KINDS.has(b.kind) && b.start < end && b.end > start)) why = 'anderer Termin';
@@ -305,6 +326,7 @@ export function planWeek(p) {
   function findSlot(r, d, minDur, maxDur, extra = 0, placement = r.placement) {
     const D = day[d];
     const sh = D.shift;
+    if (D.rest?.routine) return null;
     if (placement === 'bedtime') {
       if (D.bed == null || isPast(d, D.bed - maxDur)) return null;
       const floor = Math.max(sh ? sh.home + 15 : D.wake + 60, lastEvent(d));
@@ -355,7 +377,7 @@ export function planWeek(p) {
 
   for (const { r } of tight) {
     const fb = fallbackOf(r);
-    let need = Math.max(0, Math.min(7, r.perWeek) - (keptRoutineCount[r.id] || 0));
+    let need = Math.max(0, goalOf(r, restDays) - (keptRoutineCount[r.id] || 0));
     const chosen = dates.filter((d) => day[d].routinesHere.has(r.id));
     const feel = p.feel?.[r.id] || {};
 
@@ -441,7 +463,7 @@ export function planWeek(p) {
     const options = [];
     for (const d of dates) {
       if (t.due && d > t.due) continue;
-      if (cap(d) < t.dur) continue;
+      if (day[d].rest?.task || cap(d) < t.dur) continue;
       const W = day[d].windows;
       // an freien Tagen erst ab 10 Uhr, sonst so früh wie möglich
       const late = day[d].shift ? [] : W.map(([a, b]) => [Math.max(a, OFF_DAY_FLEX_START), b]);
@@ -453,7 +475,8 @@ export function planWeek(p) {
       const longest = Math.max(0, ...dates.flatMap((d) => day[d].windows.map(([a, b]) => b - a)));
       unplaced.push({
         kind: 'task', refId: t.id, title: t.title,
-        reason: t.dur > longest ? 'Kein so langes freies Zeitfenster – vielleicht in kleinere Schritte teilen?' :
+        reason: dates.every((d) => day[d].rest?.task || d < nb.date) ? 'Aufgaben ruhen im Urlaub und bei Krankheit.' :
+          t.dur > longest ? 'Kein so langes freies Zeitfenster – vielleicht in kleinere Schritte teilen?' :
           t.due ? 'Vor der Deadline ist kein Platz mehr frei.' : 'Diese Woche ist kein Platz mehr frei.',
       });
       continue;

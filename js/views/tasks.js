@@ -87,7 +87,7 @@ export function render() {
     </div>
     <p class="hint">Neue Aufgaben landen beim nächsten „Neu vorschlagen“ in deiner Woche. Wichtige zuerst, vor ihrer Deadline.</p>
     ${done.length ? `
-      <button class="btn ghost small" data-act="showDone">${showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>
+      <button class="btn ghost small gap-top" data-act="showDone">${showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>
       ${showDone ? `<section class="card"><div class="task-list">${done.map(row).join('')}</div></section>` : ''}` : ''}`;
 }
 

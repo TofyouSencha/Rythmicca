@@ -1,7 +1,8 @@
 // Abgeleitete Daten und Aktionen, die mehrere Ansichten brauchen.
 
-import { getState, put, remove, list, get, setMeta } from './store.js';
-import { planWeek, computeSleep, eventBlock, hitsEvent } from './planner.js';
+import { getState, put, putPlan, putBlocks, remove, list, get, setMeta } from './store.js';
+import { planWeek, computeSleep, eventBlock, hitsEvent, restOf } from './planner.js';
+import { strength } from './strength.js';
 import { addDays, weekStart, today, nowMin, weekDates, uid, DAY, DAY_START } from './time.js';
 
 export const PLACEMENTS = {
@@ -40,17 +41,22 @@ export function dayType(date) {
   return s && s.type !== 'off' && s.start ? s.type : 'off';
 }
 
+/** Ruht an diesem Tag etwas (krank oder Urlaub)? { routine, task } oder null */
+export const restOn = (date) => restOf(get('shifts', date), getState().settings);
+
 function shiftHash(ws) {
   const st = getState();
   const ev = eventsHash(ws);
   return weekDates(addDays(ws, -1)).concat([addDays(ws, 7)]).map((d) => {
     const s = st.shifts[d];
     return s && !s.deleted ? `${s.type}${s.start || ''}${s.end || ''}` : '-';
-  }).join('|') + '|' + JSON.stringify(planningSettingsKey(st.settings)) + (ev ? `|E${ev}` : '');
+  }).join('|') + '|' + JSON.stringify(planningSettingsKey(st.settings)) + (ev ? `|E${ev}` : '')
+    // Die Urlaubsregeln zählen nur in Wochen mit Urlaub
+    + (weekDates(ws).some((d) => get('shifts', d)?.type === 'vacation') ? `|U${+st.settings.vacationHabits}${+st.settings.vacationTasks}` : '');
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
   return rest;
 }
 
@@ -84,6 +90,22 @@ export function feelStats() {
   return out;
 }
 
+/** Stärke aller Gewohnheiten bis zu einem Tag: { [id]: { value, curve } | null } */
+export function strengths(to = today()) {
+  const plans = list('plans').filter((p) => p.blocks);
+  const days = {}; // je Gewohnheit: erledigte und geplante Tage
+  const of = (id) => (days[id] ||= { done: new Set(), planned: new Set() });
+  const weeks = new Set(plans.map((p) => p.weekStart));
+  for (const p of plans) for (const b of p.blocks) if (b.kind === 'routine') of(b.refId).planned.add(b.date);
+  for (const c of list('checks')) if (c.kind === 'routine' && c.done && c.refId) of(c.refId).done.add(c.date);
+  const memo = new Map();
+  const counts = (d) => {
+    if (!memo.has(d)) memo.set(d, weeks.has(weekStart(d)) && !restOn(d)?.routine);
+    return memo.get(d);
+  };
+  return Object.fromEntries(list('routines').map((r) => [r.id, strength({ perWeek: r.perWeek, fixed: r.placement === 'fixed', ...of(r.id), counts, to })]));
+}
+
 /**
  * Plan (neu) erzeugen. Gesperrte (manuell angepasste) Blöcke und alles, was schon
  * vorbei ist, bleibt erhalten. `around` = Liste von Tagen: Nur diese Tage (und Tage, an
@@ -109,9 +131,11 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const showerEnd = (b) => (old.blocks.find((x) => x.kind === 'shower' && x.parent === b.id) || b).end;
   const kept = (old?.blocks || []).filter((b) => {
     if (b.kind !== 'routine' && b.kind !== 'task') return false;
-    if (b.date < t || (b.date === t && b.end <= notBefore.min)) return true;
+    if (b.date < t) return true;
     // Schon abgehakt (z. B. früher am Tag als geplant): bleibt stehen und zählt zum Wochenziel
     if (b.kind === 'routine' && getCheck(b.date, b.id)?.done) return true;
+    if (restOf(shifts[b.date], st.settings)?.[b.kind]) return !!b.locked; // krank oder Urlaub: nur, was danach von Hand dorthin kam
+    if (b.date === t && b.end <= notBefore.min) return true;
     // Ein Termin geht vor: Was darunter liegt, bekommt einen neuen Platz – auch Gesperrtes
     if (evBlocks.some((e) => hitsEvent(e, b.date, b.start, showerEnd(b)))) return false;
     return b.locked || (replan && !replan.has(b.date));
@@ -140,17 +164,15 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
     const k = fixedKey(b);
     if (k && oldIds.has(k)) { b.id = oldIds.get(k); oldIds.delete(k); }
   }
-  const plan = put('plans', ws, {
-    weekStart: ws, ...res, hash: shiftHash(ws), generatedAt: Date.now(), seed, exportedAt: null,
-  });
+  const plan = putPlan(ws, { weekStart: ws, ...res, hash: shiftHash(ws), seed });
   if (!st.meta.onboarded) setMeta({ onboarded: true });
   return plan;
 }
 
 // ---------- Einzelne Termine ----------
 
-/** Termine ändern und die betroffenen, schon geplanten Wochen drumherum neu planen */
-function changeEvents(dates, change) {
+/** Termine (oder Urlaub und Krankheit) ändern und die betroffenen, schon geplanten Wochen drumherum neu planen */
+function changeDays(dates, change) {
   const cur = weekStart(today());
   const home = new Set(dates.map(weekStart));
   // Ein Termin am Rand der Woche kann auch den Schlaf der Nachbarwoche verschieben
@@ -172,13 +194,30 @@ export function saveEvent(id, data) {
   const old = id ? get('events', id) : null;
   const key = old ? id : uid();
   const dates = [...new Set([old?.date, data.date].filter(Boolean))];
-  changeEvents(dates, () => put('events', key, { id: key, ...data, deleted: false }));
+  changeDays(dates, () => put('events', key, { id: key, ...data, deleted: false }));
   return !!getPlan(weekStart(data.date));
 }
 
 export function removeEvent(id) {
   const e = get('events', id);
-  if (e) changeEvents([e.date], () => remove('events', id));
+  if (e) changeDays([e.date], () => remove('events', id));
+}
+
+/**
+ * Urlaub oder Krankheit für mehrere Tage eintragen (oder mit `shift` einen solchen Tag wieder ändern).
+ * Schon Eingeplantes macht Platz, auch von Hand Verschobenes. Gibt die Zahl der neu geplanten Wochen zurück.
+ */
+export function saveDays(dates, shift) {
+  const t = today();
+  return changeDays(dates, () => {
+    for (const d of dates) {
+      if (shift) put('shifts', d, { start: null, end: null, ...shift, deleted: false }); else remove('shifts', d);
+      const rest = restOn(d), p = getPlan(weekStart(d));
+      if (!rest || !p || d < t) continue;
+      const gone = new Set(p.blocks.filter((b) => b.date === d && rest[b.kind] && !getCheck(d, b.id)?.done).map((b) => b.id));
+      if (gone.size) putBlocks(p.weekStart, p.blocks.filter((b) => !gone.has(b.id) && !gone.has(b.parent)));
+    }
+  });
 }
 
 /** Termine zwischen zwei Tagen (einschließlich), nach Zeit sortiert */
@@ -206,11 +245,9 @@ export function applyEmojis() {
       changed = true;
       return { ...b, emoji: E[k] };
     });
-    if (changed) put('plans', p.weekStart, { blocks });
+    if (changed) putBlocks(p.weekStart, blocks);
   }
 }
-
-const byTime = (a, b) => a.date.localeCompare(b.date) || a.start - b.start;
 
 /** Block ändern. Ein zugehöriger Dusch-Block wandert mit. */
 export function updateBlock(ws, blockId, patch) {
@@ -223,14 +260,14 @@ export function updateBlock(ws, blockId, patch) {
     if (b.id === blockId) return next;
     if (b.kind === 'shower' && b.parent === blockId) return { ...b, date: next.date, start: next.end, end: next.end + (b.end - b.start), locked: true };
     return b;
-  }).sort(byTime);
-  put('plans', ws, { blocks, exportedAt: null });
+  });
+  putBlocks(ws, blocks);
 }
 
 export function removeBlock(ws, blockId) {
   const p = getPlan(ws);
   if (!p) return;
-  put('plans', ws, { blocks: p.blocks.filter((b) => b.id !== blockId && b.parent !== blockId), exportedAt: null });
+  putBlocks(ws, p.blocks.filter((b) => b.id !== blockId && b.parent !== blockId));
 }
 
 /** Gibt es nach diesem Block eine Duschzeit? */
@@ -248,8 +285,7 @@ export function setShower(ws, blockId, on, dur = 20) {
   if (on) {
     blocks.push({ id: uid(), date: b.date, kind: 'shower', parent: b.id, start: b.end, end: b.end + dur, title: 'Duschen', emoji: '🚿', locked: true });
   }
-  blocks = blocks.map((x) => (x.id === blockId ? { ...x, locked: true } : x)).sort(byTime);
-  put('plans', ws, { blocks, exportedAt: null });
+  putBlocks(ws, blocks.map((x) => (x.id === blockId ? { ...x, locked: true } : x)));
 }
 
 /** Gelöschte Gewohnheit oder Aufgabe auch aus den Plänen nehmen: alles ab jetzt, was nicht erledigt ist */
@@ -257,7 +293,7 @@ export function unplan(refId) {
   const t = today(), n = nowMin();
   for (const p of list('plans')) {
     const gone = new Set(p.blocks.filter((b) => b.refId === refId && (b.date > t || (b.date === t && b.end > n)) && !getCheck(b.date, b.id)?.done).map((b) => b.id));
-    if (gone.size) put('plans', p.weekStart, { blocks: p.blocks.filter((b) => !gone.has(b.id) && !gone.has(b.parent)), exportedAt: null });
+    if (gone.size) putBlocks(p.weekStart, p.blocks.filter((b) => !gone.has(b.id) && !gone.has(b.parent)));
   }
 }
 

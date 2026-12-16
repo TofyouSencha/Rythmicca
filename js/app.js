@@ -10,6 +10,9 @@ import * as habits from './views/habits.js';
 import * as tasks from './views/tasks.js';
 import * as review from './views/review.js';
 import * as settings from './views/settings.js';
+import { initTimer, openTimer } from './views/timer.js';
+import { complete } from './views/common.js';
+import { getPlan } from './logic.js';
 
 const ROUTES = {
   heute: { view: today, label: 'Heute', icon: 'today' },
@@ -59,7 +62,7 @@ function applyTheme() {
   document.documentElement.dataset.tf = getState().settings.timeFormat;
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#141716' : '#F6F4EF');
+  document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#111918' : '#EBF3EF');
 }
 
 /** Woran ein Element nach dem Neuzeichnen wiedererkannt wird */
@@ -118,6 +121,7 @@ function dispatch(type) {
 }
 
 async function globalAction(a) {
+  if (a === 'timer') openTimer();
   if (a === 'sync') {
     try {
       if (!google.hasToken()) await google.connect();
@@ -174,6 +178,7 @@ document.addEventListener('visibilitychange', () => {
 setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) refresh(); }, 60_000);
 
 render();
+initTimer((t) => complete(getPlan(weekStart(t.date)), t.id));
 if (oauth) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
 if (google.hasToken()) google.syncNow();
 kickCalendar(3000);

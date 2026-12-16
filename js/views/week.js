@@ -1,8 +1,8 @@
 import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
-import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween } from '../logic.js';
-import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, isDone, SHIFT_LABEL } from './common.js';
+import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, restOn } from '../logic.js';
+import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, isDone, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
 import { importSheet } from './import.js';
@@ -123,8 +123,7 @@ function shiftStrip() {
     const s = get('shifts', d);
     const isToday = d === today();
     const label = !s ? '<span class="add">+</span>' :
-      s.type === 'off' ? '<span class="st off">Frei</span>' :
-      `<span class="st ${s.type}">${SHIFT_LABEL[s.type]}</span><span class="tm">${fmt(s.start)}</span>`;
+      `<span class="st ${s.type}">${SHIFT_LABEL[s.type]}</span>${isWork(s.type) ? `<span class="tm">${fmt(s.start)}</span>` : isAbsent(s.type) ? `<span class="tm" aria-hidden="true">${ABSENT_EMOJI[s.type]}</span>` : ''}`;
     return `<button class="shift-day ${isToday ? 'today' : ''} ${s ? 'set' : ''}" data-act="setShift" data-date="${d}">
       <span class="wd">${WEEKDAYS[i]}</span><span class="dt">${parseIso(d).getDate()}</span>${label}
     </button>`;
@@ -253,6 +252,7 @@ export function render() {
 
   const unplaced = plan.unplaced || [];
   const warnings = plan.warnings || [];
+  const resting = dates.filter((d) => restOn(d)?.routine);
   html += `
     <section class="card actions-card">
       <div class="row wrap gap">
@@ -264,6 +264,7 @@ export function render() {
         plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${stamp(plan.exportedAt)}</p>` : ''}
       ${stale ? `<p class="hint">${icon('alert', 14)} Schichten, Termine oder Einstellungen haben sich seit dem Vorschlag geändert.</p>` : ''}
       ${warnings.map((w) => `<p class="hint warn">${icon('moon', 14)} ${WEEKDAYS[weekdayIdx(w.date)]}: ${esc(w.text)}</p>`).join('')}
+      ${resting.length ? `<p class="hint">${icon('habits', 14)} ${resting.map((d) => WEEKDAYS[weekdayIdx(d)]).join(', ')}: Gewohnheiten ruhen. Deine Wochenziele sind entsprechend kleiner.</p>` : ''}
       ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
         `<p class="small muted">• ${esc(u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
     </section>
@@ -309,7 +310,7 @@ export const handlers = {
     copyPrev: () => {
       weekDates(addDays(ws, -7)).forEach((d, i) => {
         const s = get('shifts', d);
-        if (s) put('shifts', addDays(ws, i), { type: s.type, start: s.start, end: s.end, deleted: false });
+        if (s && !isAbsent(s.type)) put('shifts', addDays(ws, i), { type: s.type, start: s.start, end: s.end, deleted: false });
       });
       toast('Schichten übernommen – passe abweichende Tage an.');
     },

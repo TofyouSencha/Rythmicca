@@ -6,7 +6,7 @@ import { fmt, addDays, parseIso, weekdayIdx, weekStart, today, WEEKDAYS, fmtDate
 import { get, put, recentShiftTimes } from '../store.js';
 import { generatePlan } from '../logic.js';
 import * as gemini from '../gemini.js';
-import { SHIFT_DEFAULTS, SHIFT_LABEL } from './common.js';
+import { SHIFT_DEFAULTS, SHIFT_LABEL, isWork } from './common.js';
 import { timeInput } from '../timefield.js';
 
 /** Fehlende Tage zwischen dem ersten und letzten erkannten Tag als frei ergänzen */
@@ -22,12 +22,12 @@ function fillGaps(days) {
 
 function describe(s) {
   if (!s) return 'noch leer';
-  return s.type === 'off' ? 'Frei' : `${SHIFT_LABEL[s.type]} ${fmt(s.start)}–${fmt(s.end)}`;
+  return isWork(s.type) ? `${SHIFT_LABEL[s.type]} ${fmt(s.start)}–${fmt(s.end)}` : SHIFT_LABEL[s.type];
 }
 
 function rowHtml(d, i) {
   const cur = get('shifts', d.date);
-  const same = cur && cur.type === d.type && (d.type === 'off' || (cur.start === d.start && cur.end === d.end));
+  const same = cur && cur.type === d.type && (!isWork(d.type) || (cur.start === d.start && cur.end === d.end));
   return `
     <div class="imp-row ${d.type}" data-i="${i}">
       <label class="imp-on"><input type="checkbox" name="on${i}" ${same ? '' : 'checked'} aria-label="${fmtDateShort(d.date)} übernehmen"></label>
@@ -35,7 +35,7 @@ function rowHtml(d, i) {
       <select name="type${i}" data-act="impType" data-i="${i}">
         ${Object.entries(SHIFT_LABEL).map(([k, l]) => `<option value="${k}" ${k === d.type ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
-      <div class="imp-times" ${d.type === 'off' ? 'hidden' : ''}>
+      <div class="imp-times" ${isWork(d.type) ? '' : 'hidden'}>
         ${timeInput(`start${i}`, d.start, 'aria-label="Beginn"')}<span>–</span>${timeInput(`end${i}`, d.end, 'aria-label="Ende"')}
       </div>
       <div class="imp-note small muted">${[
@@ -93,7 +93,7 @@ export function importSheet(initial = null, onDone = () => {}) {
       after: (root) => root.querySelectorAll('.imp-row').forEach((row) => {
         const t = row.querySelector('select').value;
         row.className = `imp-row ${t}`;
-        row.querySelector('.imp-times').hidden = t === 'off';
+        row.querySelector('.imp-times').hidden = !isWork(t);
       }),
     },
     wide: true,
@@ -103,7 +103,7 @@ export function importSheet(initial = null, onDone = () => {}) {
         file: (el) => { if (el.files?.[0]) { blob = el.files[0]; draw(); } },
         impType: (el) => {
           const row = el.closest('.imp-row');
-          const off = el.value === 'off';
+          const off = !isWork(el.value);
           row.className = `imp-row ${el.value}`;
           row.querySelector('.imp-times').hidden = off;
           row.querySelector('[type=checkbox]').checked = true;
@@ -127,7 +127,7 @@ export function importSheet(initial = null, onDone = () => {}) {
             const r = await gemini.readShifts(blob, today());
             if (!r.days.length) throw new Error('Auf dem Bild wurden keine Schichten gefunden. Ist der Kalender gut sichtbar?');
             days = fillGaps(r.days).map((d) => {
-              if (d.type === 'off' || d.start) return d;
+              if (!isWork(d.type) || d.start) return d;
               const t = recentShiftTimes(d.type, 1)[0] || SHIFT_DEFAULTS[d.type];
               return { ...d, start: t.start, end: t.end };
             });
@@ -149,7 +149,7 @@ export function importSheet(initial = null, onDone = () => {}) {
           days.forEach((d, i) => {
             if (f.get(`on${i}`) !== 'on') return;
             const type = f.get(`type${i}`);
-            if (type === 'off') put('shifts', d.date, { type: 'off', start: null, end: null, deleted: false });
+            if (!isWork(type)) put('shifts', d.date, { type, start: null, end: null, deleted: false });
             else {
               const start = f.get(`start${i}`), end = f.get(`end${i}`);
               if (!start || !end) return;
