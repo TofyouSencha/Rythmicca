@@ -12,7 +12,7 @@
 //     bisher angefühlt hat. Passt die volle Version nicht, gibt es die Mini-Version.
 //  4. Aufgaben: wichtige zuerst, vor ihrer Deadline, in die Lücken.
 
-import { addDays, toMin, weekdayIdx, uid, diffDays, DAY, WEEKDAYS } from './time.js';
+import { addDays, toMin, weekdayIdx, uid, diffDays, DAY, DAY_START, WEEKDAYS } from './time.js';
 
 const OFF_DAY_FLEX_START = 10 * 60;  // flexible Dinge an freien Tagen nicht vor 10 Uhr
 const MORNING_END = 13 * 60;         // "vor der Arbeit" an freien Tagen = vormittags
@@ -85,8 +85,6 @@ export function fixedOn(r, d) {
 
 const KEEP_KINDS = new Set(['routine', 'task', 'shower']);
 
-const EARLIEST_EVENT = 4 * 60; // Termine davor gehören noch zur Nacht und wecken niemanden
-
 /** Einzelner Termin als Block. `buffer` = Minuten, die davor und danach frei bleiben. */
 export function eventBlock(e) {
   const start = toMin(e.start);
@@ -125,9 +123,10 @@ export function computeSleep(dates, shifts, s, events = []) {
   if (target < 12 * 60) target += DAY;  // z. B. 00:30 -> 24:30
   const info = dates.map((d) => shiftInfo(shifts[d], s));
   // Termine: abends frühestens nach Termin + Abschalten ins Bett, morgens rechtzeitig wach
+  // (vor 4 Uhr gehören sie noch zur Nacht und wecken niemanden)
   const evs = events.map((e) => (e.kind === 'event' ? e : eventBlock(e)));
   const evEnd = dates.map((d) => Math.max(-Infinity, ...evs.filter((e) => e.date === d).map((e) => e.end + e.buffer + s.windDown)));
-  const evWake = dates.map((d) => Math.min(Infinity, ...evs.filter((e) => e.date === d && e.start >= EARLIEST_EVENT).map((e) => e.start - e.buffer - s.morningSlack)));
+  const evWake = dates.map((d) => Math.min(Infinity, ...evs.filter((e) => e.date === d && e.start >= DAY_START).map((e) => e.start - e.buffer - s.morningSlack)));
   const nights = [];
   for (let i = 0; i < dates.length - 1; i++) {
     const today = info[i], tomorrow = info[i + 1];

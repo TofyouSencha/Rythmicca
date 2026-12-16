@@ -72,11 +72,21 @@ export function addDays(isoStr, n) {
   return iso(d);
 }
 
-export function today() { return iso(new Date()); }
+/** Der Tag wechselt erst um 4 Uhr: Wer nach Mitternacht von der Spätschicht kommt, ist noch im alten Tag. */
+export const DAY_START = 4 * 60;
 
+/** Der laufende Tag (oder der Tag eines Zeitstempels) */
+export function today(ts = Date.now()) {
+  const d = new Date(ts);
+  if (d.getHours() * 60 < DAY_START) d.setDate(d.getDate() - 1);
+  return iso(d);
+}
+
+/** Minuten seit Mitternacht des laufenden Tages: um 00:30 also 1470, passend zu Blöcken über Mitternacht */
 export function nowMin() {
   const d = new Date();
-  return d.getHours() * 60 + d.getMinutes();
+  const m = d.getHours() * 60 + d.getMinutes();
+  return m < DAY_START ? m + DAY : m;
 }
 
 /** Wochentag 0 = Montag … 6 = Sonntag */

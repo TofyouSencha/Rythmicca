@@ -91,8 +91,7 @@ function compute() {
   const consistency = actualBeds.length >= 3 ? { v: spread(actualBeds), src: 'tatsächlich' } : plannedBeds.length >= 2 ? { v: spread(plannedBeds), src: 'geplant' } : null;
 
   // Aufgaben
-  const startTs = parseIso(r.start).getTime(), endTs = parseIso(addDays(r.end, 1)).getTime();
-  const tasksDone = list('tasks').filter((t) => t.done && t.doneAt >= startTs && t.doneAt < endTs);
+  const tasksDone = list('tasks').filter((t) => t.done && t.doneAt && today(t.doneAt) >= r.start && today(t.doneAt) <= r.end);
 
   // Stimmung nach Schichtart
   const moodByType = {};

@@ -1,5 +1,5 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
-import { fmt, fmtDur, fmtDateShort, uid, today, iso } from '../time.js';
+import { fmt, fmtDur, fmtDateShort, uid, today } from '../time.js';
 import { list, put, remove, get } from '../store.js';
 import { taskSchedule, unplan } from '../logic.js';
 
@@ -32,7 +32,7 @@ export function taskBoard() {
   // Dringendes zuerst: frühester Tag aus Deadline und eingeplantem Termin
   const all = list('tasks').map((t) => {
     const day = taskSchedule(t.id)?.date;
-    return { t, key: [t.due, day].filter(Boolean).sort()[0] || '9', doneToday: t.done && t.doneAt && iso(new Date(t.doneAt)) === t0 };
+    return { t, key: [t.due, day].filter(Boolean).sort()[0] || '9', doneToday: t.done && t.doneAt && today(t.doneAt) === t0 };
   }).sort((a, b) => a.key.localeCompare(b.key) || (a.t.createdAt || 0) - (b.t.createdAt || 0));
   const group = (important, max) => {
     const mine = all.filter((x) => !!x.t.important === important);

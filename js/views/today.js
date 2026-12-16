@@ -1,18 +1,16 @@
 import { esc, icon, toast, cols } from '../ui.js';
 import '../sky.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays } from '../time.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, DAY, DAY_START } from '../time.js';
 import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, SHIFT_LABEL } from './common.js';
 import { timeInput } from '../timefield.js';
 import { taskBoard, handlers as taskHandlers } from './tasks.js';
 
-function greeting() {
-  const h = new Date().getHours();
-  if (h < 5) return 'Gute Nacht';
-  if (h < 11) return 'Guten Morgen';
-  if (h < 17) return 'Hallo';
-  return 'Guten Abend';
+function greeting(n) {
+  if (n < 11 * 60) return 'Guten Morgen';
+  if (n < 17 * 60) return 'Hallo';
+  return n < DAY ? 'Guten Abend' : 'Gute Nacht';
 }
 
 function scale(name, value, labels, act) {
@@ -72,8 +70,8 @@ export function render() {
 
   let html = `
     <header class="page-head">
-      <p class="eyebrow">${fmtDateLong(d)}</p>
-      <h1>${greeting()}</h1>
+      <p class="eyebrow">${fmtDateLong(d)}${n >= DAY ? ` · noch bis ${fmt(DAY_START)}` : ''}</p>
+      <h1>${greeting(n)}</h1>
       ${shiftTxt ? `<p class="lede">${esc(shiftTxt)}</p>` : `<p class="lede"><button class="link" data-act="setShift" data-date="${d}">Schicht für heute eintragen</button></p>`}
     </header>`;
 
@@ -107,8 +105,7 @@ export function render() {
   col.a += nowNext(blocks, night, n);
 
   // Morgen-Check-in: Schlaf
-  const h = new Date().getHours();
-  if (h >= 4 && h < 14 && !dayLog.sleep) {
+  if (n < 14 * 60 && !dayLog.sleep) {
     const planned = yesterdayNight?.bed != null ? hhmm(yesterdayNight.bed) : st.settings.bedtime;
     col.a += `
       <section class="card checkin">
@@ -163,7 +160,7 @@ export function render() {
   }
 
   // Abend-Check-in
-  const showEvening = h >= 16 || dayLog.mood;
+  const showEvening = n >= 16 * 60 || dayLog.mood;
   col.c += `
     <section class="card checkin ${showEvening ? '' : 'quiet'}">
       <h2>Wie war dein Tag?</h2>

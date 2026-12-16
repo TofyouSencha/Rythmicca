@@ -2,7 +2,7 @@
 
 import { getState, put, remove, list, get, setMeta } from './store.js';
 import { planWeek, computeSleep, eventBlock, hitsEvent } from './planner.js';
-import { addDays, weekStart, today, nowMin, weekDates, uid } from './time.js';
+import { addDays, weekStart, today, nowMin, weekDates, uid, DAY, DAY_START } from './time.js';
 
 export const PLACEMENTS = {
   beforeWork: 'Vor der Arbeit',
@@ -276,9 +276,15 @@ export function calendarBlocks(plan) {
 
 /** Blöcke eines Tages. Der Schlafblock des Vortags liefert die Aufstehzeit. */
 export function blocksOn(date) {
-  const p = getPlan(weekStart(date));
-  // Woche noch nicht geplant: wenigstens die eingetragenen Termine zeigen
-  return p ? p.blocks.filter((b) => b.date === date) : eventsBetween(date, date).map(eventBlock);
+  const of = (d) => {
+    const p = getPlan(weekStart(d));
+    // Woche noch nicht geplant: wenigstens die eingetragenen Termine zeigen
+    return p ? p.blocks.filter((b) => b.date === d) : eventsBetween(d, d).map(eventBlock);
+  };
+  // Der Tag geht bis 4 Uhr: Termine kurz nach Mitternacht zählen noch zum Abend davor
+  const night = (b) => b.kind === 'event' && b.start < DAY_START;
+  const late = of(addDays(date, 1)).filter(night).map((b) => ({ ...b, start: b.start + DAY, end: b.end + DAY, on: date }));
+  return [...of(date).filter((b) => !night(b)), ...late];
 }
 
 export function nightOf(date) {

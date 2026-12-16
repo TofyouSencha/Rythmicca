@@ -1,7 +1,7 @@
 // Gemeinsame Bausteine für Heute- und Wochenansicht.
 
 import { esc, icon, openSheet, pick, segmented, toast } from '../ui.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort } from '../time.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort, diffDays, DAY } from '../time.js';
 import { put, remove, get, recentShiftTimes } from '../store.js';
 import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent } from '../logic.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
@@ -15,7 +15,8 @@ export function blockRow(b, { checkable = true, showNow = false } = {}) {
   const isCheck = checkable && (b.kind === 'routine' || b.kind === 'task');
   const done = isDone(b);
   const skipped = check && check.done === false && check.skipped;
-  const now = showNow && b.date === today() && nowMin() >= b.start && nowMin() < b.end;
+  const n = nowMin() + DAY * diffDays(b.on || b.date, today()); // jetzt, gerechnet ab dem Tag des Blocks
+  const now = showNow && n >= b.start && n < b.end;
   const dur = b.end - b.start;
   let sub = b.sub ? esc(b.sub) : '';
   if (b.kind === 'routine' || b.kind === 'task') sub = fmtDur(dur) + (b.mini ? ' · Mini-Version' : '') + (b.alt ? ' · Ausweichzeit' : '') + (b.fixed ? ' · feste Zeit' : '') + (b.locked ? ` · ${icon('lock', 12)}` : '');

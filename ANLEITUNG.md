@@ -133,6 +133,8 @@ Daten überall gleich.
   Eingaben. Öffne es noch einmal und tippe oben auf **Wiederherstellen**. (Pro Gerät, 7 Tage lang.)
 - **Gewohnheit abhaken:** Ein Tipp auf den Kreis genügt, sie wird durchgestrichen. Das Gefühl und eine Notiz
   sind freiwillig. Noch ein Tipp auf den Kreis nimmt das Häkchen zurück.
+- **Nach Mitternacht:** Der Tag wechselt erst um 4 Uhr. Kommst du spät von der Schicht, zeigt „Heute“ noch
+  den alten Tag, und Stimmung, Notiz und Häkchen landen beim richtigen Datum.
 - **Aufgabentafel:** „Heute“ zeigt deine wichtigen Aufgaben groß und die weniger wichtigen klein darunter.
   Mit dem Stern stufst du eine Aufgabe hoch oder herunter, mit dem Kreis hakst du sie ab.
 - **Sonne und Mond:** Auf „Heute“ zeigt der kleine Himmel neben Schlafen und Wecker, wo Sonne oder Mond
