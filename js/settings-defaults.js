@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   autoCalendar: true,      // Plan-Änderungen automatisch in den Kalender übertragen
   calendarId: null,
   theme: 'auto',
+  timeFormat: 'h24',       // Uhrzeiten als 17:30 ('h24') oder 5:30 PM ('h12')
 };
 
 /** Google-Kalender-Farben (IDs und Farbtöne wie in Google Kalender) */

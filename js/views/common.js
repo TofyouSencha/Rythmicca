@@ -1,10 +1,11 @@
 // Gemeinsame Bausteine für Heute- und Wochenansicht.
 
 import { esc, icon, openSheet, segmented, toast } from '../ui.js';
-import { fmt, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort } from '../time.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort } from '../time.js';
 import { put, remove, get, recentShiftTimes } from '../store.js';
 import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent } from '../logic.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
+import { timeInput } from '../timefield.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei' };
 const SHIFT_DEFAULTS = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
@@ -56,7 +57,7 @@ export function onCheck(plan, id) {
 export function feelingSheet(b) {
   const c = getCheck(b.date, b.id) || {};
   let feeling = c.feeling || null;
-  const body = `
+  const body = () => `
     <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? Ein Tipp reicht.</p>
     <div class="feel-pick">
       ${Object.entries(FEELINGS).map(([k, f]) => `
@@ -73,7 +74,8 @@ export function feelingSheet(b) {
     </div>`;
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
-    body,
+    body: body(),
+    draft: { key: `feel:${b.date}:${b.id}`, get: () => ({ feeling }), set: (d) => { feeling = d.feeling; }, html: body },
     handlers: {
       click: {
         feel: (el, _, { dlg }) => {
@@ -137,7 +139,7 @@ export function blockSheet(plan, id) {
         <select name="date">${days.map((d) => `<option value="${d}" ${d === b.date ? 'selected' : ''}>${fmtDateShort(d)}</option>`).join('')}</select>
       </label>
       <div class="row gap">
-        <label class="field grow"><span>Beginn</span><input type="time" name="start" value="${fmt(b.start)}" required></label>
+        <label class="field grow"><span>Beginn</span>${timeInput('start', hhmm(b.start), 'required')}</label>
         <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" step="5" value="${b.end - b.start}" required></label>
       </div>
       ${b.kind === 'routine' ? `<label class="switch"><input type="checkbox" name="shower" ${hasShower ? 'checked' : ''}><span>🚿 Danach duschen <span class="muted">(${showerDur} Min)</span></span></label>` : ''}
@@ -150,6 +152,7 @@ export function blockSheet(plan, id) {
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
     body,
+    draft: { key: `block:${b.id}` },
     handlers: {
       submit: {
         saveBlock: (form, _, { close }) => {
@@ -182,20 +185,17 @@ export function eventSheet(e = {}) {
   const isNew = !e.id;
   const v = { title: '', emoji: '📅', date: today(), start: '18:00', end: '20:00', buffer: 30, note: '', ...e };
   const buffers = [...new Set([0, 15, 30, 45, 60, 90, 120, v.buffer])].sort((a, b) => a - b);
-  const hhmm = (m) => fmt(((m % 1440) + 1440) % 1440);
   const nextDay = (f) => { f.querySelector('.ev-next').hidden = !(f.end.value && f.start.value && toMin(f.end.value) <= toMin(f.start.value)); };
   let lastStart = v.start;
-  openSheet({
-    title: isNew ? 'Neuer Termin' : 'Termin',
-    body: `
+  const body = () => `
       <form data-act="saveEvent" class="stack">
         <label class="field"><span>Was?</span><input name="title" value="${esc(v.title)}" placeholder="z. B. Verabredung mit Alex" required autocomplete="off" ${isNew ? 'autofocus' : ''}></label>
         <div class="chips" role="group" aria-label="Symbol">${[...new Set([v.emoji, ...EVENT_EMOJIS])].map((x) =>
           `<button type="button" class="chip ev-emo ${x === v.emoji ? 'on' : ''}" data-act="evEmoji" data-val="${esc(x)}" aria-pressed="${x === v.emoji}">${esc(x)}</button>`).join('')}</div>
         <label class="field"><span>Tag</span><input type="date" name="date" value="${v.date}" required></label>
         <div class="row gap">
-          <label class="field grow"><span>Beginn</span><input type="time" name="start" value="${v.start}" data-act="evStart" required></label>
-          <label class="field grow"><span>Ende</span><input type="time" name="end" value="${v.end}" data-act="evEnd" required></label>
+          <label class="field grow"><span>Beginn</span>${timeInput('start', v.start, 'data-act="evStart" required')}</label>
+          <label class="field grow"><span>Ende</span>${timeInput('end', v.end, 'data-act="evEnd" required')}</label>
         </div>
         <p class="hint ev-next" ${toMin(v.end) <= toMin(v.start) ? '' : 'hidden'}>${icon('moon', 14)} Endet am nächsten Tag.</p>
         <label class="field"><span>Davor und danach freihalten (Weg, Fertigmachen)</span>
@@ -206,7 +206,17 @@ export function eventSheet(e = {}) {
           ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="delEvent">${icon('trash', 16)} Löschen</button>`}
           <button class="btn primary">${isNew ? 'Eintragen' : 'Speichern'}</button>
         </div>
-      </form>`,
+      </form>`;
+  openSheet({
+    title: isNew ? 'Neuer Termin' : 'Termin',
+    body: body(),
+    draft: {
+      key: `event:${isNew ? 'new' : v.id}`,
+      get: () => ({ emoji: v.emoji }),
+      set: (d) => { v.emoji = d.emoji; },
+      html: body,
+      after: (dlg) => { const f = dlg.querySelector('form'); lastStart = f.start.value || lastStart; nextDay(f); },
+    },
     handlers: {
       click: {
         evEmoji: (el, _, { dlg }) => {
@@ -256,7 +266,7 @@ export function shiftSheet(date) {
     if (t === 'off') return '';
     const r = recentShiftTimes(t);
     const list = r.length ? r : [SHIFT_DEFAULTS[t]];
-    return `<div class="chips">${list.map((x) => `<button type="button" class="chip" data-act="quick" data-start="${x.start}" data-end="${x.end}">${x.start}–${x.end}</button>`).join('')}</div>`;
+    return `<div class="chips">${list.map((x) => `<button type="button" class="chip" data-act="quick" data-start="${x.start}" data-end="${x.end}">${fmt(x.start)}–${fmt(x.end)}</button>`).join('')}</div>`;
   };
   const renderFields = () => {
     const t = times();
@@ -264,13 +274,11 @@ export function shiftSheet(date) {
       ? '<p class="muted">Frei – Zeit für Erholung, Gewohnheiten und alles, was liegen geblieben ist.</p>'
       : `${quick(type)}
          <div class="row gap">
-           <label class="field grow"><span>Beginn</span><input type="time" name="start" value="${t.start || ''}" required></label>
-           <label class="field grow"><span>Ende</span><input type="time" name="end" value="${t.end || ''}" required></label>
+           <label class="field grow"><span>Beginn</span>${timeInput('start', t.start, 'required')}</label>
+           <label class="field grow"><span>Ende</span>${timeInput('end', t.end, 'required')}</label>
          </div>`;
   };
-  const { dlg } = openSheet({
-    title: fmtDateLong(date),
-    body: `
+  const body = () => `
       <form data-act="saveShift" class="stack">
         ${segmented('type', SHIFT_LABEL, type, 'type')}
         <div class="shift-fields">${renderFields()}</div>
@@ -278,7 +286,11 @@ export function shiftSheet(date) {
           ${cur ? '<button type="button" class="btn ghost danger-text" data-act="clear">Eintrag löschen</button>' : '<span></span>'}
           <button class="btn primary">Übernehmen</button>
         </div>
-      </form>`,
+      </form>`;
+  const { dlg } = openSheet({
+    title: fmtDateLong(date),
+    body: body(),
+    draft: { key: `shift:${date}`, get: () => ({ type }), set: (d) => { type = d.type; }, html: body },
     handlers: {
       click: {
         type: (el, _, { dlg: d }) => {

@@ -129,6 +129,9 @@ Daten überall gleich.
 - **Verschieben per Ziehen:** In **Woche** Gewohnheiten und Aufgaben mit der Maus ziehen – auch auf
   einen anderen Tag. Auf dem Handy oben „Raster“ wählen, den Eintrag kurz gedrückt halten und ziehen.
   Verschobene Einträge sind gesperrt 🔒 und bleiben bei „Neu vorschlagen“ stehen.
+- **Danebengetippt?** Schließt sich ein Fenster, bevor du gespeichert hast, merkt sich die App deine
+  Eingaben. Öffne es noch einmal und tippe oben auf **Wiederherstellen**. (Pro Gerät, 7 Tage lang.)
+- **Uhrzeitformat:** Einstellungen → Darstellung: 24 Stunden (17:30) oder 12 Stunden (5:30 PM).
 - **Symbole:** Einstellungen → Symbole: z. B. 🚌 statt 🚗 für die Anfahrt.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.

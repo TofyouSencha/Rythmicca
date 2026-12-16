@@ -1,5 +1,5 @@
 import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
-import { fmt, fmtDur, fmtRange, isoWeek, weekDates, weekStart, addDays, today, WEEKDAYS, parseIso, DAY } from '../time.js';
+import { fmt, fmtAxis, fmtClock, fmtDur, fmtRange, isoWeek, weekDates, weekStart, addDays, today, WEEKDAYS, parseIso, DAY } from '../time.js';
 import { get, put, getState, list } from '../store.js';
 import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween } from '../logic.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, SHIFT_LABEL } from './common.js';
@@ -124,7 +124,7 @@ function shiftStrip() {
     const isToday = d === today();
     const label = !s ? '<span class="add">+</span>' :
       s.type === 'off' ? '<span class="st off">Frei</span>' :
-      `<span class="st ${s.type}">${SHIFT_LABEL[s.type]}</span><span class="tm">${esc(s.start)}</span>`;
+      `<span class="st ${s.type}">${SHIFT_LABEL[s.type]}</span><span class="tm">${fmt(s.start)}</span>`;
     return `<button class="shift-day ${isToday ? 'today' : ''} ${s ? 'set' : ''}" data-act="setShift" data-date="${d}">
       <span class="wd">${WEEKDAYS[i]}</span><span class="dt">${parseIso(d).getDate()}</span>${label}
     </button>`;
@@ -142,7 +142,7 @@ function eventsCard() {
         <button class="ev-row" data-act="editEvent" data-id="${e.id}">
           <span class="ev-day">${WEEKDAYS[(parseIso(e.date).getDay() + 6) % 7]} ${parseIso(e.date).getDate()}.</span>
           <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}</span>
-          <span class="ev-time">${esc(e.start)}–${esc(e.end)}</span>
+          <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>
         </button>`).join('')}</div>`
         : '<p class="muted small">Verabredung, Arzt, Geburtstag? Trag es hier ein, dann plant die App drumherum.</p>'}
     </section>`;
@@ -159,7 +159,7 @@ function weekGrid(plan) {
   const k = 0.62; // px pro Minute
   const H = (hi - lo) * k;
   const hours = [];
-  for (let m = lo; m <= hi; m += 120) hours.push(`<div class="gh" style="top:${(m - lo) * k}px">${fmt(m)}</div>`);
+  for (let m = lo; m <= hi; m += 120) hours.push(`<div class="gh" style="top:${(m - lo) * k}px">${fmtAxis(m)}</div>`);
   const col = (d) => {
     const n = nights[d] || {};
     const bs = plan.blocks.filter((b) => b.date === d && b.kind !== 'sleep');
@@ -201,6 +201,9 @@ function dayCards(plan) {
     </details>`;
   }).join('')}</div>`;
 }
+
+/** "Di., 22:56" */
+const stamp = (ts) => `${new Date(ts).toLocaleDateString('de-DE', { weekday: 'short' })}, ${fmtClock(ts)}`;
 
 const autoCal = () => getState().settings.autoCalendar && google.isConfigured() && google.hasToken();
 
@@ -255,12 +258,12 @@ export function render() {
         <button class="btn ${stale ? 'ghost' : 'primary'}" data-act="export">${icon('calendar', 16)} ${plan.exportedAt ? 'Kalender aktualisieren' : 'In Google Kalender übernehmen'}</button>
         <button class="btn ghost" data-act="ics" title="Kalenderdatei für jeden Kalender">.ics</button>
       </div>
-      ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender wird automatisch aktuell gehalten${plan.exportedAt ? ` · zuletzt ${new Date(plan.exportedAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}` : ''}</p>` :
-        plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${new Date(plan.exportedAt).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</p>` : ''}
+      ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender wird automatisch aktuell gehalten${plan.exportedAt ? ` · zuletzt ${stamp(plan.exportedAt)}` : ''}</p>` :
+        plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${stamp(plan.exportedAt)}</p>` : ''}
       ${stale ? `<p class="hint">${icon('alert', 14)} Schichten, Termine oder Einstellungen haben sich seit dem Vorschlag geändert.</p>` : ''}
       ${warnings.map((w) => `<p class="hint warn">${icon('moon', 14)} ${WEEKDAYS[(parseIso(w.date).getDay() + 6) % 7]}: ${esc(w.text)}</p>`).join('')}
       ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
-        `<p class="small muted">• ${esc(u.title)}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
+        `<p class="small muted">• ${esc(u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
     </section>
     <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>
     <div class="wk-views ${viewMode() === 'grid' ? 'grid-mode' : ''}">

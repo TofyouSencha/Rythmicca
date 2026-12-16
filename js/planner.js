@@ -289,7 +289,7 @@ export function planWeek(p) {
       consume(d, start, end);
     }
     if (missed.length) {
-      unplaced.push({ kind: 'routine', refId: r.id, title: `${r.name} um ${r.time}`, reason: `fällt aus: ${missed.join(', ')}` });
+      unplaced.push({ kind: 'routine', refId: r.id, title: r.name, time: r.time, reason: `fällt aus: ${missed.join(', ')}` });
     }
   }
 

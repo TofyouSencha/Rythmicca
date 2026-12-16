@@ -1,8 +1,9 @@
 import { esc, icon, toast } from '../ui.js';
-import { fmt, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin } from '../time.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin } from '../time.js';
 import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, SHIFT_LABEL } from './common.js';
+import { timeInput } from '../timefield.js';
 
 function greeting() {
   const h = new Date().getHours();
@@ -64,7 +65,7 @@ export function render() {
 
   // Begrüßung / Status
   const shiftTxt = shift && shift.type !== 'off' && shift.start
-    ? `${SHIFT_LABEL[shift.type]}schicht ${shift.start}–${shift.end}`
+    ? `${SHIFT_LABEL[shift.type]}schicht ${fmt(shift.start)}–${fmt(shift.end)}`
     : shift?.type === 'off' ? 'Heute frei' : '';
 
   let html = `
@@ -103,13 +104,13 @@ export function render() {
   // Morgen-Check-in: Schlaf
   const h = new Date().getHours();
   if (h >= 4 && h < 14 && !dayLog.sleep) {
-    const planned = yesterdayNight?.bed != null ? fmt(yesterdayNight.bed) : st.settings.bedtime;
+    const planned = yesterdayNight?.bed != null ? hhmm(yesterdayNight.bed) : st.settings.bedtime;
     html += `
       <section class="card checkin">
         <h2>Wie hast du geschlafen?</h2>
         ${scale('Schlaf', dayLog.sleep, ['😴', '🥱', '😐', '🙂', '✨'], 'sleep')}
         <label class="field inline"><span>Ins Bett gegangen um</span>
-          <input type="time" data-act="bedActual" value="${dayLog.bedActual || planned}">
+          ${timeInput('', dayLog.bedActual || planned, 'data-act="bedActual"')}
         </label>
       </section>`;
   }

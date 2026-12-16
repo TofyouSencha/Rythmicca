@@ -59,6 +59,7 @@ export function render() {
 function editor(t) {
   openSheet({
     title: 'Aufgabe',
+    draft: { key: `task:${t.id}` },
     body: `
       <form data-act="save" class="stack">
         <label class="field"><span>Titel</span><input name="title" value="${esc(t.title)}" required></label>

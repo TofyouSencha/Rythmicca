@@ -15,11 +15,35 @@ export function toMin(hhmm) {
   return h * 60 + (m || 0);
 }
 
-/** 450 -> "07:30" (Werte über 24 h werden auf den Folgetag umgebrochen) */
-export function fmt(min) {
+/** 450 -> "07:30" zum Speichern und für Eingabefelder (Werte über 24 h gehören zum Folgetag) */
+export function hhmm(min) {
   let m = Math.round(min);
   m = ((m % DAY) + DAY) % DAY;
   return `${pad(Math.floor(m / 60))}:${pad(m % 60)}`;
+}
+
+// Anzeige: 'h24' (17:30) oder 'h12' (5:30 PM), kommt aus den Einstellungen
+let timeFormat = 'h24';
+export function setTimeFormat(f) { timeFormat = f === 'h12' ? 'h12' : 'h24'; }
+export function getTimeFormat() { return timeFormat; }
+
+/** Uhrzeit zum Anzeigen, aus Minuten oder "HH:MM": "17:30" bzw. "5:30 PM" */
+export function fmt(t) {
+  const s = hhmm(toMin(t));
+  if (timeFormat === 'h24') return s;
+  const h = Number(s.slice(0, 2));
+  return `${h % 12 || 12}${s.slice(2)} ${h < 12 ? 'AM' : 'PM'}`;
+}
+
+/** Kurzform für Achsen: "18:00" bzw. "6 PM" */
+export function fmtAxis(min) {
+  return fmt(min).replace(/:00 /, ' ');
+}
+
+/** Uhrzeit eines Zeitstempels */
+export function fmtClock(ts) {
+  const d = new Date(ts);
+  return fmt(d.getHours() * 60 + d.getMinutes());
 }
 
 /** Dauer schön formatieren: 90 -> "1:30 Std", 45 -> "45 Min" */

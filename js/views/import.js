@@ -2,11 +2,12 @@
 // die Schichten -> Ergebnis prüfen und anpassen -> übernehmen (+ Plan aktualisieren).
 
 import { esc, icon, openSheet, toast } from '../ui.js';
-import { addDays, parseIso, weekStart, today, WEEKDAYS, fmtDateShort } from '../time.js';
+import { fmt, addDays, parseIso, weekStart, today, WEEKDAYS, fmtDateShort } from '../time.js';
 import { get, put, recentShiftTimes } from '../store.js';
 import { generatePlan } from '../logic.js';
 import * as gemini from '../gemini.js';
 import { SHIFT_LABEL } from './common.js';
+import { timeInput } from '../timefield.js';
 
 const DEFAULT_TIMES = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
 
@@ -25,7 +26,7 @@ function wd(date) { return WEEKDAYS[(parseIso(date).getDay() + 6) % 7]; }
 
 function describe(s) {
   if (!s) return 'noch leer';
-  return s.type === 'off' ? 'Frei' : `${SHIFT_LABEL[s.type]} ${s.start}–${s.end}`;
+  return s.type === 'off' ? 'Frei' : `${SHIFT_LABEL[s.type]} ${fmt(s.start)}–${fmt(s.end)}`;
 }
 
 function rowHtml(d, i) {
@@ -39,7 +40,7 @@ function rowHtml(d, i) {
         ${Object.entries(SHIFT_LABEL).map(([k, l]) => `<option value="${k}" ${k === d.type ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
       <div class="imp-times" ${d.type === 'off' ? 'hidden' : ''}>
-        <input type="time" name="start${i}" value="${d.start || ''}" aria-label="Beginn"><span>–</span><input type="time" name="end${i}" value="${d.end || ''}" aria-label="Ende">
+        ${timeInput(`start${i}`, d.start, 'aria-label="Beginn"')}<span>–</span>${timeInput(`end${i}`, d.end, 'aria-label="Ende"')}
       </div>
       <div class="imp-note small muted">${[
         same ? 'schon so eingetragen' : cur ? `bisher: ${esc(describe(cur))}` : '',
@@ -84,9 +85,21 @@ export function importSheet(initial = null, onDone = () => {}) {
       </div>
     </form>`;
 
+  const body = () => `<div class="imp-body">${days.length ? resultHtml() : pickHtml()}</div>`;
   const { dlg, close } = openSheet({
     title: 'Schichtplan aus Screenshot',
-    body: `<div class="imp-body">${pickHtml()}</div>`,
+    body: body(),
+    draft: {
+      key: 'import',
+      get: () => ({ days, note }),
+      set: (d) => { days = d.days; note = d.note; },
+      html: body,
+      after: (root) => root.querySelectorAll('.imp-row').forEach((row) => {
+        const t = row.querySelector('select').value;
+        row.className = `imp-row ${t}`;
+        row.querySelector('.imp-times').hidden = t === 'off';
+      }),
+    },
     wide: true,
     onClose: () => window.removeEventListener('paste', onPaste),
     handlers: {

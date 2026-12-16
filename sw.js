@@ -1,10 +1,10 @@
 // Service Worker: macht die App offline nutzbar.
 // Bei jeder neuen Version VERSION erhÃ¶hen, dann holen sich alle GerÃ¤te die neuen Dateien.
-const VERSION = 'rhythmus-v16';
+const VERSION = 'rhythmus-v17';
 const SHARE_CACHE = 'rhythmus-share';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './config.js', './css/app.css',
-  './js/app.js', './js/store.js', './js/settings-defaults.js', './js/time.js', './js/planner.js', './js/logic.js',
+  './js/app.js', './js/store.js', './js/settings-defaults.js', './js/time.js', './js/timefield.js', './js/planner.js', './js/logic.js',
   './js/ui.js', './js/google.js', './js/ics.js', './js/gemini.js',
   './js/views/common.js', './js/views/today.js', './js/views/week.js', './js/views/habits.js',
   './js/views/tasks.js', './js/views/review.js', './js/views/settings.js', './js/views/import.js', './js/views/widget.js',

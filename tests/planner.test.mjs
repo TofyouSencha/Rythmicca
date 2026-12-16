@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { planWeek, computeSleep, eventBlock, hitsEvent } from '../js/planner.js';
 import { DEFAULT_SETTINGS } from '../js/settings-defaults.js';
-import { fmt, addDays } from '../js/time.js';
+import { fmt, fmtAxis, hhmm, setTimeFormat, addDays } from '../js/time.js';
 
 const s = { ...DEFAULT_SETTINGS };
 const week = '2026-12-14'; // Montag
@@ -227,6 +227,20 @@ for (const [fb, check] of [
   // Gelöschte Termine zählen nicht, ohne Termine bleibt alles wie vorher
   assert.equal(run([ev({ deleted: true })]).blocks.filter((b) => b.kind === 'event').length, 0);
   console.log('Einzelne Termine: ok');
+}
+
+// --- Uhrzeitformat: nur die Anzeige ändert sich ---
+{
+  const show = () => ['00:00', '00:05', '09:15', '12:00', '12:30', '17:30', '23:59'].map(fmt);
+  assert.deepEqual(show(), ['00:00', '00:05', '09:15', '12:00', '12:30', '17:30', '23:59']);
+  setTimeFormat('h12');
+  assert.deepEqual(show(), ['12:00 AM', '12:05 AM', '9:15 AM', '12:00 PM', '12:30 PM', '5:30 PM', '11:59 PM']);
+  assert.equal(fmt(24 * 60 + 30), '12:30 AM');
+  assert.equal(fmtAxis(18 * 60), '6 PM');
+  assert.equal(hhmm(17 * 60 + 30), '17:30'); // Gespeichertes bleibt im 24-Stunden-Format
+  setTimeFormat('h24');
+  assert.equal(fmtAxis(18 * 60), '18:00');
+  console.log('Uhrzeitformat: ok');
 }
 
 console.log('\n✓ Alle Prüfungen bestanden');

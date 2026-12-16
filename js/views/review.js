@@ -1,6 +1,6 @@
 // Rückblick: Woche / Monat. Ohne Druck – Wochenziele statt Streaks, freundliche Sprache.
 import { esc, icon, segmented } from '../ui.js';
-import { fmt, fmtRange, isoWeek, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
+import { fmt, fmtAxis, fmtRange, isoWeek, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, FEELINGS, MOODS } from '../logic.js';
 import { spread } from '../planner.js';
@@ -169,7 +169,7 @@ function sleepChart(rows, target) {
   const x = (i) => padL + (rows.length === 1 ? 0 : (i * (W - padL - padR)) / (rows.length - 1));
   const y = (m) => padT + ((m - lo) * (H - padT - padB)) / (hi - lo);
   let g = '';
-  for (let m = lo; m <= hi; m += 60) g += `<line class="grid" x1="${padL}" x2="${W - padR}" y1="${y(m)}" y2="${y(m)}"/><text class="axis" x="${padL - 8}" y="${y(m) + 4}" text-anchor="end">${fmt(m)}</text>`;
+  for (let m = lo; m <= hi; m += 60) g += `<line class="grid" x1="${padL}" x2="${W - padR}" y1="${y(m)}" y2="${y(m)}"/><text class="axis" x="${padL - 8}" y="${y(m) + 4}" text-anchor="end">${fmtAxis(m)}</text>`;
   g += `<line class="target" x1="${padL}" x2="${W - padR}" y1="${y(target)}" y2="${y(target)}"><title>Ziel ${fmt(target)}</title></line>`;
   const step = rows.length > 10 ? Math.ceil(rows.length / (W < 420 ? 5 : 8)) : 1;
   rows.forEach((row, i) => {

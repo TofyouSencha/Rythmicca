@@ -3,7 +3,7 @@
 // er wird weder synchronisiert noch irgendwo anders gespeichert.
 
 import { esc, icon, openSheet, toast } from './ui.js';
-import { toMin, fmt, iso } from './time.js';
+import { toMin, hhmm, iso } from './time.js';
 
 const KEY_STORE = 'rhythmus.geminiKey';
 const MODEL_STORE = 'rhythmus.geminiModel';
@@ -160,7 +160,7 @@ export function normalize(days) {
       continue;
     }
     const type = toMin(start) < 12 * 60 ? 'early' : 'late';
-    out.set(d.date, { date: d.date, type, start, end: end || fmt(toMin(start) + 8.5 * 60), label: d.label || '', unsure: !end });
+    out.set(d.date, { date: d.date, type, start, end: end || hhmm(toMin(start) + 8.5 * 60), label: d.label || '', unsure: !end });
   }
   return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
 }

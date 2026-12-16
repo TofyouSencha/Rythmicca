@@ -1,8 +1,9 @@
-import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip } from '../ui.js';
+import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts } from '../ui.js';
 import { DEFAULT_SETTINGS, GCAL_COLORS } from '../settings-defaults.js';
 import * as gemini from '../gemini.js';
 import { widgetHelp } from './widget.js';
-import { fmt, toMin } from '../time.js';
+import { fmt, fmtClock, toMin } from '../time.js';
+import { timeInput } from '../timefield.js';
 import { getState, setSettings, snapshot, replaceAll, resetAll } from '../store.js';
 import { applyEmojis } from '../logic.js';
 
@@ -98,7 +99,7 @@ export function render() {
   if (!google.isConfigured()) {
     googleCard = `<p class="muted">Noch nicht eingerichtet. Trage einmalig deine Google-Client-ID in <code>config.js</code> ein – Schritt für Schritt erklärt in <strong>ANLEITUNG.md</strong>. Bis dahin funktioniert alles lokal, und du kannst Wochen als .ics-Datei exportieren.</p>`;
   } else if (google.hasToken()) {
-    googleCard = `<p class="ok-line">${icon('check', 16)} Verbunden${gs.last ? ` · zuletzt synchronisiert ${new Date(gs.last).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}` : ''}</p>
+    googleCard = `<p class="ok-line">${icon('check', 16)} Verbunden${gs.last ? ` · zuletzt synchronisiert ${fmtClock(gs.last)}` : ''}</p>
       ${gs.state === 'error' ? `<p class="hint warn">${esc(gs.message)}</p>` : ''}
       <div class="row gap wrap"><button class="btn ghost" data-act="syncNow">${icon('sync', 16)} Jetzt synchronisieren</button>
       <button class="btn ghost danger-text" data-act="disconnect">Trennen</button></div>`;
@@ -113,7 +114,7 @@ export function render() {
 
     <section class="card">
       <div class="card-head"><h2>${icon('moon', 18)} Schlaf</h2></div>
-      <label class="field set-row"><span>Ziel-Schlafenszeit</span><input type="time" data-act="text" name="bedtime" value="${s.bedtime}"></label>
+      <label class="field set-row"><span>Ziel-Schlafenszeit</span>${timeInput('bedtime', s.bedtime, 'data-act="text"')}</label>
       ${num('sleepHours', 'Schlafdauer', s.sleepHours, 'Std', 0.25, 5, 11)}
       <p class="hint">→ Aufstehen an freien Tagen um ${wake} (${sleepH} Std Schlaf).</p>
       ${num('windDown', 'Abschalten vorher', s.windDown)}
@@ -148,6 +149,8 @@ export function render() {
     <section class="card">
       <div class="card-head"><h2>Darstellung</h2></div>
       ${segmented('theme', { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }, s.theme, 'theme')}
+      <p class="small strong cal-title">Uhrzeiten</p>
+      ${segmented('timeFormat', { h24: '24 Stunden (17:30)', h12: '12 Stunden (5:30 PM)' }, s.timeFormat, 'timeFormat')}
     </section>
 
     <section class="card">
@@ -159,7 +162,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>
-    <p class="muted small center">Rhythmicca · v1.7</p>`;
+    <p class="muted small center">Rhythmicca · v1.8</p>`;
 }
 
 export const handlers = {
@@ -187,6 +190,7 @@ export const handlers = {
   },
   click: {
     theme: (el) => setSettings({ theme: el.dataset.val }),
+    timeFormat: (el) => setSettings({ timeFormat: el.dataset.val }),
     emojiPick: (el) => setEmoji(el.dataset.key, el.dataset.val),
     pickColor: (el) => {
       const key = el.dataset.key;
@@ -218,6 +222,7 @@ export const handlers = {
     reset: async () => {
       if (await confirmSheet('Alles zurücksetzen?', 'Löscht alle Schichten, Pläne, Aufgaben und Rückblick-Daten auf diesem Gerät. Lade vorher eine Sicherung herunter, wenn du unsicher bist. Das lässt sich nicht rückgängig machen.', 'Zurücksetzen', true)) {
         resetAll();
+        clearDrafts();
         toast('Zurückgesetzt');
       }
     },

@@ -29,6 +29,7 @@ const P = {
   image: '<rect x="3" y="3.5" width="18" height="17" rx="3"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5-5 3.5 3.5L15 14l5 4.5"/>',
   drop: '<path d="M12 3.5s-6 6.6-6 10.8a6 6 0 0 0 12 0C18 10.1 12 3.5 12 3.5z"/>',
   widget: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="17" height="7" rx="2"/>',
+  undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
 };
@@ -39,11 +40,40 @@ export function icon(name, size = 20) {
 
 // ---------- Sheets (Dialoge, die von unten hochfahren) ----------
 
+// Nicht gespeicherte Eingaben: Wird ein Sheet ohne Speichern geschlossen (daneben getippt,
+// ✕, Esc, Zurück), bleiben sie auf diesem Gerät liegen und lassen sich beim nächsten Öffnen
+// zurückholen. Nach 7 Tagen verfallen sie.
+const DRAFT_KEY = 'rhythmus.drafts';
+const DRAFT_TTL = 7 * 864e5;
+
+function readDrafts() {
+  try {
+    const all = JSON.parse(localStorage.getItem(DRAFT_KEY) || '{}');
+    return Object.fromEntries(Object.entries(all).filter(([, d]) => Date.now() - d.at < DRAFT_TTL));
+  } catch { return {}; }
+}
+
+function writeDraft(key, data) {
+  const all = readDrafts();
+  if (data) all[key] = { ...data, at: Date.now() }; else delete all[key];
+  try { localStorage.setItem(DRAFT_KEY, JSON.stringify(all)); } catch (e) { console.warn('Entwurf nicht gespeichert', e); }
+}
+
+export function clearDrafts() { localStorage.removeItem(DRAFT_KEY); }
+
+const draftFields = (root) => [...root.querySelectorAll('[name]')].filter((el) => !['password', 'file'].includes(el.type));
+
 /**
  * Öffnet ein Sheet. `handlers` = { click: {act: fn}, change: {...}, submit: {...} },
- * angesprochen über data-act="name" an Elementen im Sheet.
+ * angesprochen über data-act="name" an Elementen im Sheet. `close` in den Handlern heißt
+ * "fertig"; alles andere (daneben tippen, ✕, Esc) verwirft die Eingaben.
+ *
+ * `draft` macht verworfene Eingaben wiederherstellbar: { key, get, set, html, after }.
+ * Felder mit `name` werden automatisch gemerkt. Für Auswahl-Knöpfe liefert `get()` den
+ * Zustand, `set(state)` setzt ihn, `html()` baut den Inhalt damit neu auf, und `after(dlg)`
+ * läuft, wenn auch die Felder wieder gefüllt sind.
  */
-export function openSheet({ title, body, handlers = {}, onClose, wide = false }) {
+export function openSheet({ title, body, handlers = {}, onClose, wide = false, draft = null }) {
   const dlg = document.createElement('dialog');
   dlg.className = 'sheet' + (wide ? ' wide' : '');
   dlg.innerHTML = `
@@ -55,16 +85,69 @@ export function openSheet({ title, body, handlers = {}, onClose, wide = false })
       <div class="sheet-body">${body}</div>
     </div>`;
   document.body.appendChild(dlg);
-  const close = () => {
+  const bodyEl = dlg.querySelector('.sheet-body');
+  const snap = () => ({
+    fields: Object.fromEntries(draftFields(bodyEl).map((el) => [el.name, el.type === 'checkbox' ? el.checked : el.value])),
+    state: draft?.get?.() ?? null,
+  });
+  let closing = false;
+  const hide = () => {
+    closing = true;
     dlg.classList.add('closing');
     setTimeout(() => { dlg.close(); dlg.remove(); onClose?.(); }, 160);
   };
+  const close = () => {
+    if (closing) return;
+    if (draft) writeDraft(draft.key, null);
+    hide();
+  };
+  let initial = null;
+  let restored = false;
+  const dismiss = () => {
+    if (closing) return;
+    if (draft) {
+      const now = snap();
+      if (JSON.stringify(now) !== initial) {
+        writeDraft(draft.key, now);
+        toast('Nicht gespeichert. Beim nächsten Öffnen kannst du deine Eingaben wiederherstellen.');
+      } else if (restored) writeDraft(draft.key, null);
+    }
+    hide();
+  };
+  const restore = () => {
+    const d = readDrafts()[draft.key];
+    dlg.querySelector('.draft-bar')?.remove();
+    if (!d) return;
+    if (d.state != null) draft.set?.(d.state);
+    if (draft.html) bodyEl.innerHTML = draft.html();
+    for (const el of draftFields(bodyEl)) {
+      if (!(el.name in d.fields)) continue;
+      if (el.type === 'checkbox') el.checked = d.fields[el.name]; else el.value = d.fields[el.name];
+    }
+    draft.after?.(dlg);
+    restored = true;
+  };
+  if (draft) {
+    initial = JSON.stringify(snap());
+    if (readDrafts()[draft.key]) {
+      bodyEl.insertAdjacentHTML('beforebegin', `<div class="draft-bar">
+        <span>Deine letzten Eingaben wurden nicht gespeichert.</span>
+        <button type="button" class="btn small" data-act="__restore">${icon('undo', 15)} Wiederherstellen</button>
+        <button type="button" class="icon-btn" data-act="__forget" aria-label="Letzte Eingaben verwerfen">${icon('trash', 16)}</button>
+      </div>`);
+    }
+  }
+  // Nur schließen, wenn der Klick auch außerhalb begonnen hat (nicht beim Markieren von Text)
+  let downOutside = false;
+  dlg.addEventListener('pointerdown', (e) => { downOutside = e.target === dlg; });
   const route = (type) => (e) => {
     const el = e.target.closest('[data-act]');
-    if (type === 'click' && e.target === dlg) { close(); return; }
+    if (type === 'click' && e.target === dlg) { if (downOutside) dismiss(); return; }
     if (!el || !dlg.contains(el)) return;
     const act = el.dataset.act;
-    if (type === 'click' && act === '__close') { close(); return; }
+    if (type === 'click' && act === '__close') { dismiss(); return; }
+    if (type === 'click' && act === '__restore') { restore(); return; }
+    if (type === 'click' && act === '__forget') { writeDraft(draft.key, null); dlg.querySelector('.draft-bar')?.remove(); return; }
     const fn = handlers[type]?.[act];
     if (fn) { if (type === 'submit') e.preventDefault(); fn(el, e, { close, dlg }); }
   };
@@ -72,7 +155,7 @@ export function openSheet({ title, body, handlers = {}, onClose, wide = false })
   dlg.addEventListener('change', route('change'));
   dlg.addEventListener('input', route('input'));
   dlg.addEventListener('submit', route('submit'));
-  dlg.addEventListener('cancel', (e) => { e.preventDefault(); close(); });
+  dlg.addEventListener('cancel', (e) => { e.preventDefault(); dismiss(); });
   dlg.showModal();
   const first = dlg.querySelector('[autofocus]');
   if (first) first.focus();

@@ -1,5 +1,6 @@
 import { subscribe, getState, put } from './store.js';
-import { weekStart, today as todayIso } from './time.js';
+import { weekStart, today as todayIso, setTimeFormat } from './time.js';
+import './timefield.js';
 import { importSheet } from './views/import.js';
 import { icon, toast } from './ui.js';
 import * as google from './google.js';
@@ -54,6 +55,8 @@ function renderChrome() {
 
 function applyTheme() {
   const t = getState().settings.theme;
+  setTimeFormat(getState().settings.timeFormat);
+  document.documentElement.dataset.tf = getState().settings.timeFormat;
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#141716' : '#F6F4EF');

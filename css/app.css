@@ -547,6 +547,10 @@ dialog.sheet.closing { animation: down .16s ease forwards; }
 .sheet-head { display: flex; align-items: center; justify-content: space-between; padding: 10px 0 8px; position: sticky; top: 0; background: var(--surface); z-index: 1; }
 .sheet-head h2 { font-size: 18px; }
 .sheet-body { display: flex; flex-direction: column; gap: 14px; padding-bottom: 4px; }
+.draft-bar { display: flex; align-items: center; gap: 8px; margin: 2px 0 14px; padding: 8px 8px 8px 14px; border-radius: 14px; background: var(--accent-soft); }
+.draft-bar span { flex: 1; font-size: 14px; line-height: 1.35; }
+.draft-bar .btn { flex: none; background: var(--accent); color: var(--accent-ink); border-color: transparent; }
+.draft-bar .icon-btn { flex: none; }
 @keyframes up { from { transform: translateY(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes down { to { transform: translateY(40px); opacity: 0; } }
 @keyframes fade { from { opacity: 0; } }
@@ -594,6 +598,23 @@ dialog.sheet.closing { animation: down .16s ease forwards; }
 .nn-bar i { display: block; height: 100%; border-radius: 99px; background: var(--kc); }
 .nn-bar.k-shift { --kc: var(--k-shift); } .nn-bar.k-prep { --kc: var(--k-prep); } .nn-bar.k-commute { --kc: var(--k-commute); }
 .nn-bar.k-winddown { --kc: var(--k-wind); } .nn-bar.k-shower { --kc: var(--k-shower); } .nn-bar.k-event { --kc: var(--k-event); }
+
+/* ---------- Uhrzeitfeld & 12-Stunden-Anzeige ---------- */
+time-field {
+  display: inline-flex; align-items: center; gap: 2px; width: 100%; min-height: 44px; padding: 4px 6px 4px 8px;
+  border: 1px solid var(--line); border-radius: 12px; background: var(--surface-2); font-variant-numeric: tabular-nums;
+}
+time-field:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+time-field input.tf.tf { width: 2.1em; min-width: 0; min-height: 34px; padding: 0; border: 0; background: transparent; box-shadow: none; text-align: center; border-radius: 8px; }
+time-field input.tf.tf:focus { background: var(--accent-soft); }
+.tf-ap { margin-left: auto; min-width: 44px; min-height: 34px; padding: 0 6px; border: 0; border-radius: 8px; background: var(--accent-soft); color: var(--accent); font: inherit; font-size: 13.5px; font-weight: 650; cursor: pointer; }
+.set-row time-field, .field.inline time-field { width: 132px; flex: none; }
+.imp-times time-field { min-height: 38px; padding: 2px 4px; }
+.imp-times .tf-ap { min-width: 36px; padding: 0 2px; }
+[data-tf="h12"] .blk { grid-template-columns: 66px 4px 1fr auto; }
+[data-tf="h12"] .blk-time { font-size: 13px; white-space: nowrap; }
+[data-tf="h12"] .night-grid .val { font-size: 23px; white-space: nowrap; }
+[data-tf="h12"] .gh { white-space: nowrap; }
 
 /* ---------- Einzelne Termine ---------- */
 .ev-list { display: flex; flex-direction: column; gap: 4px; }

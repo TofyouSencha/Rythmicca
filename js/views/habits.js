@@ -3,10 +3,11 @@ import { APP_TO_GCAL, DEFAULT_SHOWER, GCAL_COLORS } from '../settings-defaults.j
 
 /** Farbe, mit der die Gewohnheit im Google Kalender steht */
 const calHex = (r) => GCAL_COLORS[r.gcalColor || APP_TO_GCAL[r.color] || '2']?.hex || '#33B679';
-import { fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
+import { fmt, fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
 import { list, put, remove, get } from '../store.js';
 import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, feelStats, generatePlan } from '../logic.js';
 import { fixedActive, fixedOn } from '../planner.js';
+import { timeInput } from '../timefield.js';
 
 const REPEAT = { 0: 'Nur ausgewählte Tage', ...EVERY };
 
@@ -32,8 +33,8 @@ function summary(r) {
   if (r.placement === 'fixed') {
     const n = Number(r.every ?? 1);
     const nd = nextDate(r);
-    const head = n >= 1 ? `${daysText(r.days)} um ${r.time || '–'} · ${fmtDur(r.minDur)} · ${EVERY[n] || `Alle ${n} Wochen`}`
-      : `Ausgewählte Tage um ${r.time || '–'} · ${fmtDur(r.minDur)}`;
+    const head = n >= 1 ? `${daysText(r.days)} um ${r.time ? fmt(r.time) : '–'} · ${fmtDur(r.minDur)} · ${EVERY[n] || `Alle ${n} Wochen`}`
+      : `Ausgewählte Tage um ${r.time ? fmt(r.time) : '–'} · ${fmtDur(r.minDur)}`;
     return `${head} · ${nd ? `nächster: ${fmtDateShort(nd)}` : 'keine weiteren Termine'}`;
   }
   const dur = r.minDur === r.maxDur ? fmtDur(r.minDur) : `${fmtDur(r.minDur)}–${fmtDur(r.maxDur)}`;
@@ -133,7 +134,7 @@ function editor(r) {
   const daysLabel = () => (isFixed() ? 'An welchen Wochentagen? (keine Auswahl = jeden Tag)' : 'Wunschtage (optional)');
   const shower = { ...DEFAULT_SHOWER, ...(r.shower || {}) };
   const gcalVal = () => st.gcal || APP_TO_GCAL[st.color] || '2';
-  const body = `
+  const body = () => `
     <form data-act="save" class="stack">
       <div class="row gap">
         <label class="field emoji-field"><span>Symbol</span><input name="emoji" value="${esc(r.emoji)}" maxlength="4"></label>
@@ -147,7 +148,7 @@ function editor(r) {
       <div class="field"><span>Wann am liebsten?</span>${segmented('placement', PLACEMENTS, st.placement, 'pl')}</div>
       <div class="stack fixed-only" ${isFixed() ? '' : 'hidden'}>
         <div class="row gap">
-          <label class="field grow"><span>Uhrzeit</span><input type="time" name="time" value="${esc(r.time || '17:00')}"></label>
+          <label class="field grow"><span>Uhrzeit</span>${timeInput('time', r.time || '17:00')}</label>
           <label class="field grow"><span>Dauer (Min)</span><input type="number" name="fixedDur" min="5" step="5" value="${r.minDur}"></label>
         </div>
         <div class="field"><span>Wiederholen</span>${segmented('every', REPEAT, String(st.every), 'ev')}</div>
@@ -193,7 +194,13 @@ function editor(r) {
     </form>`;
   openSheet({
     title: isNew ? 'Neue Gewohnheit' : r.name,
-    body,
+    body: body(),
+    draft: {
+      key: `habit:${isNew ? 'new' : r.id}`,
+      get: () => { const { month: _m, ...rest } = st; return rest; }, // Blättern im Kalender ist keine Eingabe
+      set: (d) => Object.assign(st, d),
+      html: body,
+    },
     handlers: {
       click: {
         pl: (el, _, { dlg }) => {
