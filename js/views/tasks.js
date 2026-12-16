@@ -42,6 +42,7 @@ export function render() {
         <button class="btn primary">${icon('plus', 16)} Hinzufügen</button>
       </div>
     </form>
+    <div class="cols two">
     <section class="card">
       <div class="card-head"><h2>${icon('star', 16)} Wichtig</h2><span class="count">${imp.length}</span></div>
       <div class="task-list">${imp.map(row).join('') || '<p class="muted small">Nichts Dringendes. 🌿</p>'}</div>
@@ -50,6 +51,7 @@ export function render() {
       <div class="card-head"><h2>Irgendwann</h2><span class="count">${rest.length}</span></div>
       <div class="task-list">${rest.map(row).join('') || '<p class="muted small">Leer.</p>'}</div>
     </section>
+    </div>
     <p class="hint">Neue Aufgaben landen beim nächsten „Neu vorschlagen“ in deiner Woche. Wichtige zuerst, vor ihrer Deadline.</p>
     ${done.length ? `
       <button class="btn ghost small" data-act="showDone">${showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>

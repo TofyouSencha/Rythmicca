@@ -50,7 +50,7 @@ export function shiftHash(ws) {
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
   return rest;
 }
 

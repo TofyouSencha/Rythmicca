@@ -1,4 +1,5 @@
-import { esc, icon, toast } from '../ui.js';
+import { esc, icon, toast, cols } from '../ui.js';
+import '../sky.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin } from '../time.js';
 import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
@@ -98,14 +99,17 @@ export function render() {
     html += `<section class="card notice">${icon('alert', 18)} <span>Schichten, Termine oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
   }
 
+  // Bereiche: a = jetzt & Fokus, b = Nacht/Himmel, t = Tagesablauf, c = Abend-Check-in
+  const col = { a: '', b: '', t: '', c: '' };
+
   // Jetzt & gleich
-  html += nowNext(blocks, night, n);
+  col.a += nowNext(blocks, night, n);
 
   // Morgen-Check-in: Schlaf
   const h = new Date().getHours();
   if (h >= 4 && h < 14 && !dayLog.sleep) {
     const planned = yesterdayNight?.bed != null ? hhmm(yesterdayNight.bed) : st.settings.bedtime;
-    html += `
+    col.a += `
       <section class="card checkin">
         <h2>Wie hast du geschlafen?</h2>
         ${scale('Schlaf', dayLog.sleep, ['😴', '🥱', '😐', '🙂', '✨'], 'sleep')}
@@ -120,40 +124,42 @@ export function render() {
   const side = blocks.filter((b) => b.kind === 'task' && !b.important);
   if (focus.length) {
     const doneN = focus.filter((b) => getCheck(b.date, b.id)?.done).length;
-    html += `
+    col.a += `
       <section class="card">
         <div class="card-head"><h2>Fokus heute</h2><span class="count">${doneN}/${focus.length}</span></div>
         <div class="blk-list">${focus.map((b) => blockRow(b)).join('')}</div>
       </section>`;
   }
   if (side.length) {
-    html += `
+    col.a += `
       <section class="card">
         <div class="card-head"><h2>Wenn Zeit ist</h2></div>
         <div class="blk-list">${side.map((b) => blockRow(b)).join('')}</div>
       </section>`;
   }
 
-  // Heute Abend
-  if (night?.bed != null) {
-    const wakeTomorrow = nightOf(addDays(d, 1))?.wake;
-    const wd = blocks.find((b) => b.kind === 'winddown');
-    html += `
-      <section class="card night">
-        <div class="night-grid">
+  // Heute Abend: Schlafen & Wecker, daneben Sonnen- bzw. Mondstand
+  const wakeTomorrow = nightOf(addDays(d, 1))?.wake;
+  const wd = blocks.find((b) => b.kind === 'winddown');
+  col.b += `
+    <section class="card night">
+      <div class="night-row">
+        ${night?.bed != null ? `<div class="night-vals">
           ${wd ? `<div><span class="lbl">Abschalten</span><span class="val">${fmt(wd.start)}</span></div>` : ''}
           <div><span class="lbl">Schlafen</span><span class="val">${fmt(night.bed)}</span></div>
           ${wakeTomorrow != null ? `<div><span class="lbl">Wecker</span><span class="val">${fmt(wakeTomorrow)}</span></div>` : ''}
-        </div>
-        ${night.shortBy > 0 ? `<p class="hint">${icon('moon', 14)} Heute wird die Nacht kürzer. Ein ruhiger Abend hilft.</p>` : ''}
-      </section>`;
-  }
+        </div>` : ''}
+        <sky-view></sky-view>
+      </div>
+      <p class="sky-cap"></p>
+      ${night?.shortBy > 0 ? `<p class="hint">${icon('moon', 14)} Heute wird die Nacht kürzer. Ein ruhiger Abend hilft.</p>` : ''}
+    </section>`;
 
   // Tagesablauf
   const timeline = blocks.filter((b) => b.kind !== 'sleep');
   if (timeline.length) {
     const wake = night?.wake;
-    html += `
+    col.t += `
       <section class="card">
         <div class="card-head"><h2>Tagesablauf</h2>${wake != null ? `<span class="muted small">Aufstehen ${fmt(wake)}</span>` : ''}</div>
         <div class="blk-list timeline">${timeline.map((b) => blockRow(b, { showNow: true })).join('')}</div>
@@ -162,7 +168,7 @@ export function render() {
 
   // Abend-Check-in
   const showEvening = h >= 16 || dayLog.mood;
-  html += `
+  col.c += `
     <section class="card checkin ${showEvening ? '' : 'quiet'}">
       <h2>Wie war dein Tag?</h2>
       <div class="scale-row"><span class="lbl">Stimmung</span>${scale('Stimmung', dayLog.mood, MOODS, 'mood')}</div>
@@ -172,7 +178,7 @@ export function render() {
       </label>
     </section>`;
 
-  return html;
+  return html + cols('today', col);
 }
 
 export const handlers = {

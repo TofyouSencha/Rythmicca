@@ -1,5 +1,5 @@
 // Rückblick: Woche / Monat. Ohne Druck – Wochenziele statt Streaks, freundliche Sprache.
-import { esc, icon, segmented } from '../ui.js';
+import { esc, icon, segmented, cols } from '../ui.js';
 import { fmt, fmtAxis, fmtRange, isoWeek, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, FEELINGS, MOODS } from '../logic.js';
@@ -110,8 +110,11 @@ function labelAt(i, n, step) {
 
 /** Diagrammbreite = echte Pixelbreite, damit Schrift auf dem Handy lesbar bleibt */
 function chartW() {
-  const w = (document.getElementById('view')?.clientWidth || 680) - 74;
-  return Math.round(Math.min(680, Math.max(280, w)));
+  const v = document.getElementById('view');
+  const cs = v && getComputedStyle(v);
+  const inner = v ? v.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 680;
+  const n = matchMedia('(min-width: 1560px)').matches ? 3 : matchMedia('(min-width: 1100px)').matches ? 2 : 1; // wie .cols in app.css
+  return Math.round(Math.min(900, Math.max(280, (inner - (n - 1) * 18) / n - 38)));
 }
 
 function lineChart(dates, days) {
@@ -267,6 +270,7 @@ export function render() {
       <div class="tile"><span class="t-lbl">Aufgaben</span><span class="t-val">${S.tasksDone.length}</span><span class="t-sub">erledigt</span></div>
     </section>
 
+    ${cols('review', { a: `
     ${(I.good.length || I.hard.length || I.patterns.length) ? `
     <section class="card insights">
       ${I.good.length ? `<h2>🌿 Was gut lief</h2><ul>${I.good.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
@@ -284,8 +288,7 @@ export function render() {
           <table><thead><tr><th>Tag</th><th>Stimmung</th><th>Energie</th><th>Schlaf</th></tr></thead><tbody>
           ${S.dates.filter((d) => S.days[d].mood || S.days[d].energy).map((d) => `<tr><td>${WEEKDAYS[(parseIso(d).getDay() + 6) % 7]} ${parseIso(d).getDate()}.</td><td>${S.days[d].mood || '–'}</td><td>${S.days[d].energy || '–'}</td><td>${S.days[d].sleep || '–'}</td></tr>`).join('')}
           </tbody></table></details>` : '<p class="muted small">Noch keine Einträge. Den Abend-Check-in findest du unter „Heute“.</p>'}
-    </section>
-
+    </section>`, b: `
     <section class="card">
       <div class="card-head"><h2>Gewohnheiten</h2><span class="muted small">umgesetzt / geplant</span></div>
       <div class="r-rows">
@@ -298,8 +301,7 @@ export function render() {
           </div>`).join('')}
       </div>
       <div class="legend"><span><i class="lg fb-good"></i>😊 gut</span><span><i class="lg fb-ok"></i>😐 okay</span><span><i class="lg fb-bad"></i>😕 nicht so</span></div>
-    </section>
-
+    </section>`, c: `
     <section class="card">
       <div class="card-head"><h2>Schlafenszeiten</h2></div>
       ${sleepChart(S.sleepRows, target)}
@@ -312,7 +314,7 @@ export function render() {
         ${notes.map((x) => `<li><span class="muted small">${WEEKDAYS[(parseIso(x.d).getDay() + 6) % 7]} ${parseIso(x.d).getDate()}.</span> ${esc(x.n)}</li>`).join('')}
         ${routineNotes.map((c) => `<li><span class="muted small">${WEEKDAYS[(parseIso(c.date).getDay() + 6) % 7]} ${parseIso(c.date).getDate()}. · ${esc(c.title || '')}</span> ${esc(c.note)}</li>`).join('')}
       </ul>
-    </section>` : ''}`;
+    </section>` : ''}` })}`;
 }
 
 export const handlers = {

@@ -1,0 +1,238 @@
+// <sky-view>: kleiner Himmel mit dem echten Sonnen- oder Mondstand.
+// Links Beginn, rechts Ende des Tages bzw. der Nacht; dazwischen wandert die Sonne oder der Mond auf der
+// berechneten Bahn. Die Himmelsfarben folgen der Sonnenhöhe (Tag, Dämmerung, Nacht).
+import { skyAt, sunAlt, moonAlt, position } from './astro.js';
+import { fmtClock, fmtDur } from './time.js';
+import { getState } from './store.js';
+import { icon } from './ui.js';
+
+const PAUSE_KEY = 'rhythmus.skyPaused';
+const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+// Sonnenhöhe -> Himmel oben, Himmel am Horizont, Hügel hinten, Hügel vorn
+const COLORS = [
+  [-18, '#0A0F26', '#1B2348', '#141B36', '#0E142A'],
+  [-10, '#121A3E', '#33356A', '#1A2242', '#121830'],
+  [-5, '#26336C', '#8A6A93', '#263052', '#1A223C'],
+  [-0.8, '#4563A0', '#F0A67E', '#35465A', '#233243'],
+  [5, '#5B8DCB', '#F8D3A4', '#3F6459', '#2A473F'],
+  [12, '#5C9FDC', '#CFE5F2', '#447262', '#2C5145'],
+  [35, '#4692D8', '#BFE1F6', '#4A7D67', '#305A4A'],
+];
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+function colors(alt) {
+  let i = COLORS.findIndex((c) => c[0] > alt);
+  if (i === 0) return COLORS[0].slice(1);
+  if (i < 0) return COLORS[COLORS.length - 1].slice(1);
+  const a = COLORS[i - 1], b = COLORS[i], f = (alt - a[0]) / (b[0] - a[0]);
+  return [1, 2, 3, 4].map((k) => {
+    const x = rgb(a[k]), y = rgb(b[k]);
+    return `rgb(${x.map((v, j) => Math.round(v + (y[j] - v) * f)).join(' ')})`;
+  });
+}
+const clock = (ts) => fmtClock(ts + 30_000); // auf die Minute gerundet
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** Beleuchteter Teil der Mondscheibe (Radius r), zunehmend = rechts hell */
+export function moonPath(p, r) {
+  const wax = p <= 0.5 ? p : 1 - p;
+  const k = Math.cos(2 * Math.PI * wax);
+  return `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${(Math.abs(k) * r).toFixed(2)} ${r} 0 0 ${k > 0 ? 0 : 1} 0 ${-r}Z`;
+}
+
+/** Text unter dem Bild */
+export function skyText(s) {
+  const dusk = s.sunAlt < -0.833 && s.sunAlt > -6;
+  if (s.day) {
+    const h = `Sonne ${Math.max(0, Math.round(s.alt))}° über dem Horizont`;
+    return s.polar ? `${h} · heute kein Untergang` : `${h} · Untergang in ${fmtDur(Math.max(1, Math.round((s.end - s.ts) / 60_000)))}`;
+  }
+  const next = s.moonNext ? clock(s.moonNext) : null;
+  const moon = s.moonUp
+    ? `${s.phase.name}, ${Math.round(s.phase.lit * 100)} % beleuchtet${next ? ` · geht um ${next} unter` : ''}`
+    : `Mond unter dem Horizont${next ? ` · geht um ${next} auf` : ''}`;
+  return dusk ? `Dämmerung · ${moon}` : moon;
+}
+
+// Immer gleiche Sterne (x, y in Anteilen; Radius; Verzögerung)
+const STARS = Array.from({ length: 46 }, (_, i) => {
+  const r = (n) => { const v = Math.sin((i + 1) * n) * 43758.5453; return v - Math.floor(v); };
+  return { x: r(12.9898), y: r(78.233) ** 1.2, r: 0.5 + r(37.719) * 1.0, d: r(93.989) * 6 };
+});
+
+const CLOUD = 'M8 22a9 9 0 0 1 2-17.6A13 13 0 0 1 34 3a10 10 0 0 1 14 7 7 7 0 0 1-2 12Z';
+
+// Damit der Zeitraffer beim minütlichen Aktualisieren nicht jedes Mal von vorn läuft. Beim Neuzeichnen wird
+// das neue Element angemeldet, bevor das alte abgemeldet ist – deshalb zählt auch "gerade noch eins da".
+let lastSeen = -Infinity;
+let alive = 0;
+let seq = 0;
+
+export class SkyView extends HTMLElement {
+  connectedCallback() {
+    if (!this.svg) this.build();
+    this.intro = !alive && performance.now() - lastSeen > 1500 && !still() && document.visibilityState === 'visible';
+    alive++;
+    this.ro = new ResizeObserver(() => this.layout());
+    this.ro.observe(this);
+    this.timer = setInterval(() => this.update(), 20_000);
+  }
+
+  disconnectedCallback() {
+    alive--;
+    lastSeen = performance.now();
+    clearInterval(this.timer);
+    cancelAnimationFrame(this.raf);
+    clearTimeout(this.endT);
+    this.ro?.disconnect();
+  }
+
+  build() {
+    // Dauerbewegungen laufen nach jedem Neuzeichnen der Seite an derselben Stelle weiter
+    this.style.setProperty('--ph', `${-(performance.now() / 1000).toFixed(2)}s`);
+    const id = `sky${++seq}`;
+    this.innerHTML = `
+      <svg role="img" focusable="false">
+        <defs>
+          <linearGradient id="${id}-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset="1"/></linearGradient>
+          <radialGradient id="${id}-glow"><stop offset="0" stop-color="#FFE9B8" stop-opacity=".95"/><stop offset=".35" stop-color="#FFC98A" stop-opacity=".45"/><stop offset="1" stop-color="#FFB27A" stop-opacity="0"/></radialGradient>
+          <radialGradient id="${id}-halo"><stop offset="0" stop-color="#DDE4FF" stop-opacity=".5"/><stop offset="1" stop-color="#BFC9FF" stop-opacity="0"/></radialGradient>
+        </defs>
+        <rect class="s-sky" fill="url(#${id}-g)"/>
+        <g class="s-stars">${STARS.map((s) => `<circle r="${s.r.toFixed(2)}" style="--d:${s.d.toFixed(1)}s"/>`).join('')}</g>
+        <ellipse class="s-dusk" fill="url(#${id}-glow)"/>
+        <path class="s-arc"/><path class="s-arc done"/>
+        <g class="s-sun"><circle class="s-sunglow" fill="url(#${id}-glow)"/><g class="s-rays"></g><circle class="s-disc"/></g>
+        <g class="s-moon"><circle class="s-halo" fill="url(#${id}-halo)"/><circle class="s-mdark"/><path class="s-mlit"/></g>
+        <g class="s-clouds"><g class="s-cloud a"><path d="${CLOUD}"/></g><g class="s-cloud b"><path d="${CLOUD}" transform="scale(.7)"/></g></g>
+        <path class="s-hill back"/><path class="s-hill front"/>
+        <g class="s-ghost"><circle class="s-mdark"/><path class="s-mlit"/></g>
+      </svg>
+      <span class="s-lbl from"></span><span class="s-lbl to"></span>
+      <button type="button" class="s-pause"></button>`;
+    this.svg = this.firstElementChild;
+    this.el = (c) => this.querySelector(c);
+    const btn = this.el('.s-pause');
+    const paused = () => localStorage.getItem(PAUSE_KEY) === '1';
+    const show = () => {
+      this.classList.toggle('paused', paused());
+      btn.innerHTML = icon(paused() ? 'play' : 'pause', 14);
+      btn.setAttribute('aria-label', paused() ? 'Himmelsanimation starten' : 'Himmelsanimation anhalten');
+      btn.title = btn.getAttribute('aria-label');
+    };
+    btn.addEventListener('click', () => { localStorage.setItem(PAUSE_KEY, paused() ? '0' : '1'); show(); });
+    show();
+  }
+
+  /** Feste Teile an die aktuelle Größe anpassen */
+  layout() {
+    const W = this.clientWidth, H = this.clientHeight;
+    if (!W || !H) return;
+    const ground = clamp(H * 0.24, 40, 70);
+    Object.assign(this, { W, H, yH: H - ground, r: clamp(H * 0.075, 12, 20), pad: 26 });
+    const { yH, r } = this;
+    this.svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    this.style.setProperty('--w', `${W}px`);
+    const set = (sel, o) => { for (const [k, v] of Object.entries(o)) this.el(sel).setAttribute(k, v); };
+    set('.s-sky', { width: W, height: H });
+    this.querySelectorAll('.s-stars circle').forEach((c, i) => { c.setAttribute('cx', STARS[i].x * W); c.setAttribute('cy', 6 + STARS[i].y * (yH - 12)); });
+    set('.s-hill.back', { d: `M0 ${yH + 3}C${W * 0.2} ${yH - 9} ${W * 0.34} ${yH + 7} ${W * 0.52} ${yH + 1}S${W * 0.84} ${yH - 8} ${W} ${yH + 3}V${H}H0Z` });
+    set('.s-hill.front', { d: `M0 ${yH + ground * 0.42}C${W * 0.25} ${yH + ground * 0.14} ${W * 0.45} ${yH + ground * 0.5} ${W * 0.66} ${yH + ground * 0.32}S${W * 0.9} ${yH + ground * 0.2} ${W} ${yH + ground * 0.3}V${H}H0Z` });
+    set('.s-disc', { r });
+    set('.s-sunglow', { r: r * 3.4 });
+    set('.s-halo', { r: r * 2.8 });
+    this.el('.s-rays').innerHTML = Array.from({ length: 8 }, (_, i) => `<path d="M0 ${-r * 1.38}V${-r * 1.72}" transform="rotate(${i * 45})"/>`).join('');
+    this.querySelectorAll('.s-mdark').forEach((c) => c.setAttribute('r', r));
+    this.el('.s-cloud.a').style.setProperty('--y', `${H * 0.14}px`);
+    this.el('.s-cloud.b').style.setProperty('--y', `${H * 0.34}px`);
+    this.update();
+  }
+
+  update() {
+    if (!this.W) return;
+    this.pos = position(getState().settings.place);
+    const s = this.s = skyAt(Date.now(), this.pos);
+    const { W, yH, r, pad } = this;
+
+    // Bahn: je höher Sonne oder Mond heute steigen, desto höher der Bogen
+    const top = Math.max(...s.pts);
+    const use = (yH - r * 2 - 8) * (0.6 + 0.4 * clamp(top / 62, 0, 1));
+    const k = use / Math.max(top, 12);
+    this.y = (alt) => yH - Math.max(alt, -90) * k;
+    this.x = (t) => pad + clamp(t, 0, 1) * (W - 2 * pad);
+    const d = s.pts.map((a, i) => `${i ? 'L' : 'M'}${this.x(i / (s.pts.length - 1)).toFixed(1)} ${Math.min(this.y(a), this.H + 20).toFixed(1)}`).join('');
+    this.el('.s-arc').setAttribute('d', d);
+
+    // Beschriftung
+    const [a, b] = s.day ? ['↑', '↓'] : ['↓', '↑'];
+    this.el('.from').textContent = s.polar ? '' : `${a} ${clock(s.start)}`;
+    this.el('.to').textContent = s.polar ? '' : `${b} ${clock(s.end)}`;
+    const word = (up) => (up ? 'Sonnenaufgang' : 'Sonnenuntergang');
+    this.el('.from').title = word(s.day); this.el('.to').title = word(!s.day);
+    const text = skyText(s);
+    this.svg.setAttribute('aria-label', `${text}${s.polar ? '' : `. ${word(s.day)} ${clock(s.start)}, ${word(!s.day)} ${clock(s.end)}`}`);
+    const cap = this.closest('.card')?.querySelector('.sky-cap');
+    if (cap) cap.textContent = text;
+
+    // Mondphase (auf der Südhalbkugel spiegelverkehrt)
+    const flip = (s.phase.p > 0.5) !== (this.pos.lat < 0) ? 'scale(-1 1)' : '';
+    this.querySelectorAll('.s-mlit').forEach((p) => { p.setAttribute('d', moonPath(s.phase.p, r)); p.setAttribute('transform', flip); });
+
+    if (this.intro) { this.intro = false; this.play(); } else if (!this.playing) this.paint(s.ts);
+  }
+
+  /** Beim Öffnen im Zeitraffer vom Beginn des Tages bzw. der Nacht bis jetzt */
+  play() {
+    const t0 = performance.now();
+    const dur = 900 + 1100 * this.s.t;
+    this.playing = true;
+    const step = (now) => {
+      const f = clamp((now - t0) / dur, 0, 1);
+      const e = 1 - (1 - f) ** 3;
+      this.paint(this.s.start + (this.s.ts - this.s.start) * e);
+      if (f < 1) this.raf = requestAnimationFrame(step); else this.playing = false;
+    };
+    // Lässt der Browser Bilder aus (z. B. Fenster verdeckt), trotzdem beim echten Stand ankommen
+    this.endT = setTimeout(() => { cancelAnimationFrame(this.raf); this.playing = false; this.paint(this.s.ts); }, dur + 300);
+    this.paint(this.s.start);
+    this.raf = requestAnimationFrame(step);
+  }
+
+  paint(ts) {
+    const { s, H, yH, r } = this;
+    const t = (ts - s.start) / (s.end - s.start);
+    const sa = sunAlt(ts, this.pos);
+    const [top, low, back, front] = colors(sa);
+    const stops = this.svg.querySelectorAll('linearGradient stop');
+    stops[0].setAttribute('stop-color', top);
+    stops[1].setAttribute('stop-color', low);
+    this.el('linearGradient').setAttribute('y2', (yH / H).toFixed(3));
+    this.el('.s-hill.back').setAttribute('fill', back);
+    this.el('.s-hill.front').setAttribute('fill', front);
+    this.el('.s-stars').style.opacity = clamp((-sa - 4) / 8, 0, 1);
+    this.el('.s-clouds').style.opacity = 0.08 + 0.5 * clamp((sa + 4) / 10, 0, 1);
+
+    // Dämmerungsschein dort, wo die Sonne gerade unter- oder aufgeht
+    const g = this.el('.s-dusk');
+    const gx = s.day ? this.x(t) : ts - s.start < s.end - ts ? this.x(0) : this.x(1);
+    g.setAttribute('cx', gx); g.setAttribute('cy', yH);
+    g.setAttribute('rx', this.W * 0.42); g.setAttribute('ry', yH * 0.55);
+    g.style.opacity = 0.85 * clamp(1 - Math.abs(sa + 1) / 8, 0, 1);
+
+    const alt = (s.day ? sunAlt : moonAlt)(ts, this.pos);
+    const x = this.x(t), y = Math.min(this.y(alt), H + 40);
+    const up = s.day || alt >= -0.833;
+    const sun = this.el('.s-sun'), moon = this.el('.s-moon'), ghost = this.el('.s-ghost');
+    sun.style.display = s.day ? '' : 'none';
+    moon.style.display = s.day || !up ? 'none' : '';
+    ghost.style.display = s.day || up ? 'none' : '';
+    (s.day ? sun : moon).setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    ghost.setAttribute('transform', `translate(${x.toFixed(1)} ${(yH + (H - yH) * 0.36).toFixed(1)}) scale(.62)`);
+    // Schon zurückgelegter Teil der Bahn
+    const n = s.pts.length - 1;
+    const past = s.pts.slice(0, Math.floor(t * n) + 1).map((a, i) => `${this.x(i / n).toFixed(1)} ${Math.min(this.y(a), H + 20).toFixed(1)}`);
+    this.el('.s-arc.done').setAttribute('d', `M${[...past, `${x.toFixed(1)} ${y.toFixed(1)}`].join('L')}`);
+    this.svg.dataset.body = s.day ? 'sun' : up ? 'moon' : 'hidden';
+  }
+}
+customElements.define('sky-view', SkyView);

@@ -156,7 +156,8 @@ function weekGrid(plan) {
   const lo = Math.floor((Math.min(...wakes, 7 * 60) - 30) / 60) * 60;
   const lates = plan.blocks.filter((b) => b.kind === 'event').map((b) => b.end);
   const hi = Math.ceil((Math.max(...beds, ...lates, 23 * 60) + 30) / 60) * 60;
-  const k = 0.62; // px pro Minute
+  // px pro Minute: am PC so hoch, dass die ganze Woche auf den Bildschirm passt
+  const k = window.innerWidth >= 960 ? Math.round(100 * Math.min(1.2, Math.max(0.62, (window.innerHeight - 170) / (hi - lo)))) / 100 : 0.62;
   const H = (hi - lo) * k;
   const hours = [];
   for (let m = lo; m <= hi; m += 120) hours.push(`<div class="gh" style="top:${(m - lo) * k}px">${fmtAxis(m)}</div>`);
@@ -227,6 +228,7 @@ export function render() {
       </div>
     </header>
 
+    <div class="week-top ${plan ? '' : 'no-plan'}">
     <section class="card">
       <div class="card-head"><h2>Schichten</h2>
         <div class="row gap-s wrap end">
@@ -245,7 +247,7 @@ export function render() {
         <h2>Bereit für deinen Plan?</h2>
         <p class="muted">Die App plant zuerst deinen Schlaf, dann Arbeitswege, deine Gewohnheiten und zuletzt die Aufgaben. Danach kannst du alles verschieben.</p>
         <button class="btn primary" data-act="generate">${icon('sparkle', 18)} Plan vorschlagen</button>
-      </section>`;
+      </section></div>`;
     return html;
   }
 
@@ -265,6 +267,7 @@ export function render() {
       ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
         `<p class="small muted">• ${esc(u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
     </section>
+    </div>
     <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>
     <div class="wk-views ${viewMode() === 'grid' ? 'grid-mode' : ''}">
     ${weekGrid(plan)}

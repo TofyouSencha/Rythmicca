@@ -19,6 +19,7 @@ export const DEFAULT_SETTINGS = {
   autoCalendar: true,      // Plan-Änderungen automatisch in den Kalender übertragen
   calendarId: null,
   theme: 'auto',
+  place: null,             // Ort für Sonnenauf-/-untergang { lat, lon, name }, null = aus der Zeitzone geschätzt
   timeFormat: 'h24',       // Uhrzeiten als 17:30 ('h24') oder 5:30 PM ('h12')
 };
 

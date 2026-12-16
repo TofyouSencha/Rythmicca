@@ -131,6 +131,9 @@ Daten überall gleich.
   Verschobene Einträge sind gesperrt 🔒 und bleiben bei „Neu vorschlagen“ stehen.
 - **Danebengetippt?** Schließt sich ein Fenster, bevor du gespeichert hast, merkt sich die App deine
   Eingaben. Öffne es noch einmal und tippe oben auf **Wiederherstellen**. (Pro Gerät, 7 Tage lang.)
+- **Sonne und Mond:** Auf „Heute“ zeigt der kleine Himmel neben Schlafen und Wecker, wo Sonne oder Mond
+  gerade stehen, mit Auf- und Untergang. Deinen Ort stellst du unter Einstellungen → Ort für Sonne und Mond
+  ein, sonst schätzt die App ihn aus der Zeitzone.
 - **Uhrzeitformat:** Einstellungen → Darstellung: 24 Stunden (17:30) oder 12 Stunden (5:30 PM).
 - **Symbole:** Einstellungen → Symbole: z. B. 🚌 statt 🚗 für die Anfahrt.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im

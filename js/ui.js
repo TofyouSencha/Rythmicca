@@ -29,6 +29,9 @@ const P = {
   image: '<rect x="3" y="3.5" width="18" height="17" rx="3"/><circle cx="9" cy="9.5" r="1.8"/><path d="m4 18 5-5 3.5 3.5L15 14l5 4.5"/>',
   drop: '<path d="M12 3.5s-6 6.6-6 10.8a6 6 0 0 0 12 0C18 10.1 12 3.5 12 3.5z"/>',
   widget: '<rect x="3.5" y="3.5" width="7" height="7" rx="2"/><rect x="13.5" y="3.5" width="7" height="7" rx="2"/><rect x="3.5" y="13.5" width="17" height="7" rx="2"/>',
+  pause: '<path d="M8 5v14M16 5v14"/>',
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  pin: '<path d="M12 21s7-6.2 7-11.3A7 7 0 0 0 5 9.7C5 14.8 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.4"/>',
   undo: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/>',
   key: '<circle cx="8" cy="15" r="4"/><path d="m11 12 9-9M17 6l3 3M15 8l2 2"/>',
   sparkle: '<path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M6 18l2.5-2.5M15.5 8.5 18 6"/>',
@@ -194,6 +197,12 @@ export function toast(msg) {
 }
 
 /** Segmentierte Auswahl */
+/** Spalten am PC: col('a', …) – auf dem Handy stehen sie einfach untereinander. Leere Spalten fallen weg. */
+export const cols = (cls, parts) => {
+  const used = Object.entries(parts).filter(([, html]) => html.trim());
+  return `<div class="cols ${cls} has-${used.map(([k]) => k).join('')}">${used.map(([k, html]) => `<div class="col col-${k}">${html}</div>`).join('')}</div>`;
+};
+
 export function segmented(name, options, value, act = 'seg') {
   return `<div class="seg" role="radiogroup">${Object.entries(options).map(([k, label]) =>
     `<button type="button" role="radio" aria-checked="${k === String(value)}" class="${k === String(value) ? 'on' : ''}" data-act="${act}" data-name="${esc(name)}" data-val="${esc(k)}">${label}</button>`).join('')}</div>`;

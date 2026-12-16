@@ -108,10 +108,14 @@ main.addEventListener('keydown', (e) => {
 
 window.addEventListener('hashchange', render);
 let resizeT = null;
-let lastW = window.innerWidth;
+let lastW = window.innerWidth, lastH = window.innerHeight;
 window.addEventListener('resize', () => {
   clearTimeout(resizeT);
-  resizeT = setTimeout(() => { if (Math.abs(window.innerWidth - lastW) > 40) { lastW = window.innerWidth; render(); } }, 200);
+  resizeT = setTimeout(() => { 
+    const w = window.innerWidth, h = window.innerHeight;
+    // Höhe zählt nur am PC – auf dem Handy ändert sie sich mit Adressleiste und Tastatur
+    if (Math.abs(w - lastW) > 40 || (w >= 960 && Math.abs(h - lastH) > 40 && !main.contains(document.activeElement))) { lastW = w; lastH = h; render(); }
+  }, 200);
 });
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 

@@ -1,4 +1,4 @@
-import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts } from '../ui.js';
+import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts, cols } from '../ui.js';
 import { DEFAULT_SETTINGS, GCAL_COLORS } from '../settings-defaults.js';
 import * as gemini from '../gemini.js';
 import { widgetHelp } from './widget.js';
@@ -6,6 +6,7 @@ import { fmt, fmtClock, toMin } from '../time.js';
 import { timeInput } from '../timefield.js';
 import { getState, setSettings, snapshot, replaceAll, resetAll } from '../store.js';
 import { applyEmojis } from '../logic.js';
+import { PLACES, position } from '../astro.js';
 
 const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep', 'Fertigmachen & Essen'], ['shift', 'Schicht'], ['winddown', 'Abschalten']];
 const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
@@ -75,6 +76,22 @@ function calendarCard(s) {
     </section>`;
 }
 
+function placeCard(s) {
+  const p = s.place;
+  const key = !p ? 'auto' : Object.keys(PLACES).find((k) => PLACES[k].name === p.name) || 'own';
+  return `
+    <section class="card">
+      <div class="card-head"><h2>${icon('pin', 18)} Ort für Sonne und Mond</h2></div>
+      <p class="muted small">Damit Auf- und Untergang in der Übersicht „Heute“ stimmen. Die App rechnet auf deinem Gerät und speichert den Ort nur auf etwa 10 km genau.</p>
+      <label class="field"><span>Ort</span><select data-act="place">
+        <option value="auto" ${key === 'auto' ? 'selected' : ''}>Automatisch (${esc(position(null).name)})</option>
+        ${key === 'own' ? '<option value="own" selected>Mein Standort</option>' : ''}
+        ${Object.entries(PLACES).map(([k, c]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
+      </select></label>
+      ${'geolocation' in navigator ? `<button class="btn ghost" data-act="locate">${icon('pin', 16)} Standort dieses Geräts verwenden</button>` : ''}
+    </section>`;
+}
+
 function geminiCard() {
   const has = gemini.hasKey();
   return `
@@ -111,7 +128,7 @@ export function render() {
 
   return `
     <header class="page-head"><p class="eyebrow">Rhythmicca</p><h1>Einstellungen</h1></header>
-
+    ${cols('settings', { a: `
     <section class="card">
       <div class="card-head"><h2>${icon('moon', 18)} Schlaf</h2></div>
       <label class="field set-row"><span>Ziel-Schlafenszeit</span>${timeInput('bedtime', s.bedtime, 'data-act="text"')}</label>
@@ -135,15 +152,14 @@ export function render() {
       ${num('gap', 'Luft zwischen Blöcken', s.gap)}
       ${num('taskMinShiftDay', 'Max. Aufgaben an Arbeitstagen', s.taskMinShiftDay, 'Min', 15)}
       ${num('taskMinFreeDay', 'Max. Aufgaben an freien Tagen', s.taskMinFreeDay, 'Min', 15)}
-    </section>
-
+    </section>`, b: `
     <section class="card">
       <div class="card-head"><h2>${icon('cloud', 18)} Google (Sync & Kalender)</h2></div>
       ${googleCard}
     </section>
 
     ${emojiCard(s)}
-    ${calendarCard(s)}
+    ${calendarCard(s)}`, c: `
     ${geminiCard()}
 
     <section class="card">
@@ -153,6 +169,8 @@ export function render() {
       ${segmented('timeFormat', { h24: '24 Stunden (17:30)', h12: '12 Stunden (5:30 PM)' }, s.timeFormat, 'timeFormat')}
     </section>
 
+    ${placeCard(s)}
+
     <section class="card">
       <div class="card-head"><h2>Daten</h2></div>
       <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff.</p>
@@ -161,8 +179,8 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
-    </section>
-    <p class="muted small center">Rhythmicca · v1.8</p>`;
+    </section>` })}
+    <p class="muted small center">Rhythmicca · v1.9</p>`;
 }
 
 export const handlers = {
@@ -173,6 +191,10 @@ export const handlers = {
     },
     text: (el) => { if (el.value) setSettings({ [el.name]: el.value }); },
     bool: (el) => setSettings({ [el.name]: el.checked }),
+    place: (el) => {
+      if (el.value === 'auto') setSettings({ place: null });
+      else if (PLACES[el.value]) setSettings({ place: { ...PLACES[el.value] } });
+    },
     emoji: (el) => setEmoji(el.name, el.value),
     exp: (el) => setSettings({ export: { ...getState().settings.export, [el.name]: el.checked } }),
     importJson: async (el) => {
@@ -191,6 +213,17 @@ export const handlers = {
   click: {
     theme: (el) => setSettings({ theme: el.dataset.val }),
     timeFormat: (el) => setSettings({ timeFormat: el.dataset.val }),
+    locate: async (el) => {
+      el.disabled = true;
+      try {
+        const { coords } = await new Promise((ok, no) => navigator.geolocation.getCurrentPosition(ok, no, { timeout: 15_000, maximumAge: 3_600_000 }));
+        const r = (v) => Math.round(v * 10) / 10; // ca. 10 km genügen
+        setSettings({ place: { lat: r(coords.latitude), lon: r(coords.longitude), name: 'Mein Standort' } });
+        toast('Standort übernommen ✓');
+      } catch (e) {
+        toast(e.code === 1 ? 'Standort nicht freigegeben. Du kannst auch eine Stadt aus der Liste wählen.' : 'Standort nicht gefunden. Wähle bitte eine Stadt aus der Liste.');
+      }
+    },
     emojiPick: (el) => setEmoji(el.dataset.key, el.dataset.val),
     pickColor: (el) => {
       const key = el.dataset.key;
