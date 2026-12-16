@@ -38,7 +38,7 @@ function seed() {
     ({ id: `seed-${key}`, active: true, deleted: false, days: [], _u: 0, seed: true, ...o }));
   return {
     v: 1,
-    settings: { ...DEFAULT_SETTINGS, _u: 0 },
+    settings: withDefaults({ _u: 0 }),
     shifts: {},
     routines: Object.fromEntries(routines.map((x) => [x.id, x])),
     tasks: {},
@@ -76,14 +76,19 @@ function load() {
 }
 
 let saveTimer = null;
+function save() {
+  saveTimer = null;
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  catch (e) { console.error('Speichern fehlgeschlagen', e); dispatchEvent(new Event('rhythmus:full')); }
+}
 function persist() {
   clearTimeout(saveTimer);
-  saveTimer = setTimeout(() => localStorage.setItem(KEY, JSON.stringify(state)), 50);
+  saveTimer = setTimeout(save, 50);
 }
 
 export function getState() { return state; }
 
-export function subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+export function subscribe(fn) { listeners.add(fn); }
 
 function emit(reason) {
   persist();
@@ -102,6 +107,15 @@ export function remove(collection, key) {
   if (!state[collection][key]) return;
   state[collection][key] = { ...state[collection][key], deleted: true, _u: Date.now() };
   emit(collection);
+}
+
+/**
+ * Merkt sich, wann eine Woche im Kalender gelandet ist. Absichtlich ohne neuen Zeitstempel: Sonst
+ * würde der Eintrag beim Abgleich eine neuere Änderung vom anderen Gerät überschreiben.
+ */
+export function setExported(ws) {
+  state.plans[ws] = { ...state.plans[ws], exportedAt: Date.now() };
+  emit('export');
 }
 
 export function setSettings(patch) {
@@ -136,12 +150,22 @@ export function merge(local, remote) {
     const a = local[c] || {}, b = remote[c] || {};
     const m = { ...a };
     for (const [k, v] of Object.entries(b)) {
-      if (!m[k] || (v._u || 0) > (m[k]._u || 0)) m[k] = v;
+      const d = m[k] ? (v._u || 0) - (m[k]._u || 0) : 1;
+      if (d > 0 || (d === 0 && (v.exportedAt || 0) > (m[k].exportedAt || 0))) m[k] = v;
     }
     out[c] = m;
   }
   out.meta = { ...remote.meta, ...local.meta, onboarded: !!(local.meta?.onboarded || remote.meta?.onboarded) };
   return out;
+}
+
+/** Gleicher Stand? Vergleicht Zeitstempel statt Inhalte, die Reihenfolge ist egal. */
+export function sameData(a, b) {
+  const same = (x, y) => (x?._u || 0) === (y?._u || 0) && (x?.exportedAt || 0) === (y?.exportedAt || 0);
+  return same(a.settings, b.settings) && !!a.meta?.onboarded === !!b.meta?.onboarded && COLLECTIONS.every((c) => {
+    const x = a[c] || {}, y = b[c] || {}, keys = Object.keys(x);
+    return keys.length === Object.keys(y).length && keys.every((k) => k in y && same(x[k], y[k]));
+  });
 }
 
 /** unveränderte Beispiel-Gewohnheit (neue Art: feste ID, Zeitstempel 0) */
@@ -187,18 +211,37 @@ function cleanupSeeds(s) {
   return removed;
 }
 
-/** Wird vom Sync aufgerufen: führt Daten von außen ein */
-export function absorb(remote) {
+/** Daten von außen dazunehmen. Gibt true zurück, wenn sich hier etwas geändert hat. */
+function take(data, { first = false } = {}) {
+  const before = state;
   // Erster Abgleich dieses Geräts: Gibt es online schon Gewohnheiten, gelten die –
   // die unveränderten Beispiele von hier werden nicht dazugemischt.
-  if (!state.meta?.synced && remote && Object.values(remote.routines || {}).some((r) => !r.deleted)) {
-    for (const [k, r] of Object.entries(state.routines)) if (untouchedSeed(r)) delete state.routines[k];
-  }
-  state = merge(state, remote);
+  const keepOwn = !first || !Object.values(data.routines || {}).some((r) => !r.deleted);
+  const mine = keepOwn ? state : { ...state, routines: Object.fromEntries(Object.entries(state.routines).filter(([, r]) => !untouchedSeed(r))) };
+  state = merge(mine, data);
   cleanupSeeds(state);
-  state.meta = { ...state.meta, synced: true };
-  emit('sync');
+  return !sameData(before, state);
 }
+
+/** Wird vom Sync aufgerufen. Meldet sich nur, wenn wirklich etwas Neues dabei war. */
+export function absorb(remote) {
+  const first = !state.meta?.synced;
+  const changed = take(remote, { first });
+  state.meta = { ...state.meta, synced: true };
+  if (changed || first) emit('sync');
+}
+
+// Beim Schließen oder Neuladen sofort speichern, nicht erst nach der Wartezeit
+globalThis.addEventListener?.('pagehide', () => { if (saveTimer) { clearTimeout(saveTimer); save(); } });
+
+// Zweites Fenster derselben App: Änderungen übernehmen, statt sie beim nächsten Speichern zu überschreiben
+globalThis.addEventListener?.('storage', (e) => {
+  if (e.key !== KEY || !e.newValue) return;
+  const data = JSON.parse(e.newValue);
+  if ((data.meta?.resetAt || 0) > (state.meta?.resetAt || 0)) state = { ...data, settings: withDefaults(data.settings) };
+  else if (!take(data)) return;
+  emit('sync');
+});
 
 /** Für Export/Sync: nur die synchronisierbaren Daten (ohne lokale Meta-Infos wie Login) */
 export function snapshot() {
@@ -206,15 +249,16 @@ export function snapshot() {
   return { ...rest, meta: { onboarded: meta?.onboarded } };
 }
 
-export function replaceAll(data) {
-  const s = seed();
-  state = merge({ ...s, routines: {} }, data);
-  state.meta.onboarded = true;
+/** Sicherung laden: wird mit den vorhandenen Daten zusammengeführt, neuere Einträge gewinnen */
+export function importData(data) {
+  take(data, { first: true });
+  state.meta = { ...state.meta, onboarded: true };
   emit('import');
 }
 
 export function resetAll() {
   state = seed();
+  state.meta.resetAt = Date.now();
   emit('import');
 }
 

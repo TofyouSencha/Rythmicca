@@ -45,14 +45,14 @@ function subtract(windows, busy) {
   return out.filter(([s, e]) => e - s >= 5);
 }
 
-/** Duschzeit nach einer Gewohnheit (volle bzw. Mini-Version), 0 = keine */
 /** Ausweichzeit, wenn die Wunschzeit nicht passt (null = keine) */
-export function fallbackOf(r) {
+function fallbackOf(r) {
   const f = r?.fallback;
   return f && f !== r.placement && ['afterWork', 'evening', 'lateEvening'].includes(f) ? f : null;
 }
 
-export function showerFor(r, useMini) {
+/** Duschzeit nach einer Gewohnheit (volle bzw. Mini-Version), 0 = keine */
+function showerFor(r, useMini) {
   const sh = r?.shower;
   if (!sh) return 0;
   return (useMini ? sh.mini : sh.full) ? Math.max(5, Number(sh.dur) || 20) : 0;
@@ -206,14 +206,14 @@ export function planWeek(p) {
     const D = day[d];
     const sh = D.shift;
     const add = (b) => blocks.push({ id: uid(), date: d, ...b });
-    const E = s.emojis || {};
+    const E = s.emojis;
 
     if (sh) {
-      add({ kind: 'prep', start: sh.prepStart, end: sh.leave, title: 'Fertigmachen & Essen', emoji: E.prep || '🍳' });
+      add({ kind: 'prep', start: sh.prepStart, end: sh.leave, title: 'Fertigmachen & Essen', emoji: E.prep });
       add({ kind: 'commute', start: sh.leave, end: sh.start, title: 'Anfahrt',
-            sub: `${s.commute} Min Fahrt · ${s.workBuffer} Min Puffer`, emoji: E.commuteTo || '🚗' });
-      add({ kind: 'shift', start: sh.start, end: sh.end, title: sh.type === 'early' ? 'Frühschicht' : 'Spätschicht', emoji: E.shift || '💼' });
-      add({ kind: 'commute', start: sh.end, end: sh.home, title: 'Heimweg', emoji: E.commuteHome || '🏠' });
+            sub: `${s.commute} Min Fahrt · ${s.workBuffer} Min Puffer`, emoji: E.commuteTo });
+      add({ kind: 'shift', start: sh.start, end: sh.end, title: sh.type === 'early' ? 'Frühschicht' : 'Spätschicht', emoji: E.shift });
+      add({ kind: 'commute', start: sh.end, end: sh.home, title: 'Heimweg', emoji: E.commuteHome });
     }
     if (D.bed != null) {
       add({ kind: 'sleep', start: D.bed, end: sleepInfo[addDays(d, 1)].wake + DAY, title: 'Schlafen', emoji: '🌙' });
@@ -314,9 +314,9 @@ export function planWeek(p) {
       }
       return null;
     }
-    let cands = [];
     const W = D.windows;
-    const pick = (ranges, mode) => {
+    // erstes ('early') oder letztes ('late') passendes Fenster, die lange Dauer zuerst
+    const pick = (ranges, mode = 'early') => {
       for (const dur of [maxDur, minDur]) {
         const fits = ranges.filter(([a, b]) => b - a >= dur + extra);
         if (!fits.length) continue;
@@ -329,28 +329,15 @@ export function planWeek(p) {
 
     switch (placement) {
       case 'beforeWork':
-        if (sh) return pick(clip(-DAY, sh.prepStart), 'late');
-        return pick(clip(-DAY, MORNING_END), 'early');
+        return sh ? pick(clip(-DAY, sh.prepStart), 'late') : pick(clip(-DAY, MORNING_END));
       case 'afterWork':
-        if (sh) return pick(clip(sh.home, 2 * DAY), 'early');
-        return pick(clip(14 * 60, 2 * DAY), 'early');
-      case 'evening': {
-        const ev = clip(EVENING_START, 2 * DAY);
-        return pick(ev, 'early') || pick(clip(16 * 60, 2 * DAY), 'late');
-      }
+        return pick(clip(sh ? sh.home : 14 * 60, 2 * DAY));
+      case 'evening':
+        return pick(clip(EVENING_START, 2 * DAY)) || pick(clip(16 * 60, 2 * DAY), 'late');
       case 'lateEvening': // so spät wie möglich, direkt vor dem Abschalten
-        if (sh) return pick(clip(sh.home, 2 * DAY), 'late');
-        return pick(clip(16 * 60, 2 * DAY), 'late');
-      default: { // flex
-        if (sh) cands = clip(-DAY, 2 * DAY);
-        else cands = [...clip(OFF_DAY_FLEX_START, 2 * DAY), ...clip(-DAY, OFF_DAY_FLEX_START)];
-        // größtes passendes Fenster bevorzugen, damit Platz für anderes bleibt
-        for (const dur of [maxDur, minDur]) {
-          const fits = cands.filter(([a, b]) => b - a >= dur + extra);
-          if (fits.length) return { start: fits[0][0], dur };
-        }
-        return null;
-      }
+        return pick(clip(sh ? sh.home : 16 * 60, 2 * DAY), 'late');
+      default: // flexibel; an freien Tagen lieber erst ab 10 Uhr
+        return pick(sh ? clip(-DAY, 2 * DAY) : [...clip(OFF_DAY_FLEX_START, 2 * DAY), ...clip(-DAY, OFF_DAY_FLEX_START)]);
     }
   }
 
@@ -383,7 +370,6 @@ export function planWeek(p) {
         const dist = Math.min(...chosen.map((c) => Math.abs(dates.indexOf(c) - dates.indexOf(d))));
         sc += dist === 1 ? (r.perWeek >= 5 ? 0 : -1.2) : dist === 2 ? 0.2 : 0.6;
       }
-      if (r.placement === 'bedtime') sc += 0; // gleichmäßig
       return sc + rand() * 0.6;
     };
 
@@ -443,7 +429,7 @@ export function planWeek(p) {
     const wdStart = Math.max(floor, D.bed - total);
     const wdEnd = D.bed - dur;
     if (wdEnd - wdStart >= 5) {
-      blocks.push({ id: uid(), date: d, kind: 'winddown', start: wdStart, end: wdEnd, title: 'Abschalten', sub: 'Bildschirme weg, Licht dimmen', emoji: (s.emojis || {}).winddown || '🕯️' });
+      blocks.push({ id: uid(), date: d, kind: 'winddown', start: wdStart, end: wdEnd, title: 'Abschalten', sub: 'Bildschirme weg, Licht dimmen', emoji: s.emojis.winddown });
     }
   }
 

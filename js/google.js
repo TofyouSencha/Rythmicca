@@ -2,7 +2,8 @@
 // App-Ordner in Google Drive und Export in einen eigenen Google-Kalender "Rhythmicca".
 
 import { GOOGLE_CLIENT_ID, GOOGLE_SCOPES } from '../config.js';
-import { getState, absorb, snapshot, setSettings, setMeta, DEFAULT_SETTINGS } from './store.js';
+import { getState, absorb, snapshot, sameData, setSettings, setMeta } from './store.js';
+import { calendarBlocks } from './logic.js';
 import { APP_TO_GCAL } from './settings-defaults.js';
 import { toRfc3339, addDays } from './time.js';
 
@@ -15,13 +16,20 @@ try { token = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch { t
 
 const status = { state: 'off', last: null, message: '' };
 const listeners = new Set();
-export function onStatus(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+export function onStatus(fn) { listeners.add(fn); }
 function setStatus(patch) { Object.assign(status, patch); listeners.forEach((f) => f(status)); }
 export function getStatus() { return status; }
 
 export function isConfigured() { return !!GOOGLE_CLIENT_ID; }
 export function isLinked() { return localStorage.getItem(LINKED_KEY) === '1'; }
 export function hasToken() { return !!token && token.exp > Date.now() + 60_000; }
+
+function saveToken(access, seconds) {
+  token = { access, exp: Date.now() + (Number(seconds) || 3600) * 1000 };
+  localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
+  localStorage.setItem(LINKED_KEY, '1');
+  setStatus({ state: 'ok', message: '' });
+}
 
 function loadGis() {
   if (window.google?.accounts?.oauth2) return Promise.resolve();
@@ -86,10 +94,7 @@ export function handleRedirect() {
   if (!GOOGLE_SCOPES.split(' ').every((sc) => granted.includes(sc))) {
     return { ok: false, error: 'Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.' };
   }
-  token = { access: p.get('access_token'), exp: Date.now() + (Number(p.get('expires_in')) || 3600) * 1000 };
-  localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
-  localStorage.setItem(LINKED_KEY, '1');
-  setStatus({ state: 'ok', message: '' });
+  saveToken(p.get('access_token'), p.get('expires_in'));
   return { ok: true };
 }
 
@@ -111,10 +116,7 @@ export async function connect() {
           reject(new Error('Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.'));
           return;
         }
-        token = { access: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 };
-        localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
-        localStorage.setItem(LINKED_KEY, '1');
-        setStatus({ state: 'ok', message: '' });
+        saveToken(r.access_token, r.expires_in);
         resolve(token);
       },
       error_callback: (e) => reject(new Error(e?.message || 'Anmeldung abgebrochen')),
@@ -158,6 +160,8 @@ async function api(url, opts = {}) {
   return ct.includes('json') ? res.json() : res.text();
 }
 
+const apiJson = (method, url, data) => api(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+
 // ---------- Drive-Sync ----------
 
 let fileId = null;
@@ -178,19 +182,13 @@ async function pull() {
 }
 
 async function push(data) {
-  const body = JSON.stringify(data);
   const id = await findFile();
-  if (id) {
-    await api(`https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, {
-      method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body,
-    });
-    return;
-  }
+  if (id) return apiJson('PATCH', `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, data);
   const boundary = 'rhythmus' + Math.random().toString(36).slice(2);
   const multipart =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
     JSON.stringify({ name: FILE_NAME, parents: ['appDataFolder'] }) +
-    `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${body}\r\n--${boundary}--`;
+    `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(data)}\r\n--${boundary}--`;
   const r = await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
     method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: multipart,
   });
@@ -209,7 +207,8 @@ export function syncNow() {
     try {
       const remote = await pull();
       if (remote) absorb(remote); else if (!getState().meta?.synced) setMeta({ synced: true });
-      await push(snapshot());
+      const mine = snapshot();
+      if (!remote || !sameData(mine, remote)) await push(mine); // nur hochladen, wenn es etwas Neues gibt
       setStatus({ state: 'ok', last: Date.now(), message: '' });
       return true;
     } catch (e) {
@@ -232,6 +231,7 @@ export function scheduleSync() {
 // ---------- Kalender ----------
 
 const CAL = 'https://www.googleapis.com/calendar/v3';
+const CAL_INFO = { summary: 'Rhythmicca', description: 'Wochenplan aus der Rhythmicca-App. Wird bei jedem Übernehmen neu geschrieben.' };
 
 async function ensureCalendar() {
   // Neues Gerät: erst die Daten aus Drive holen – darin steht der schon vorhandene Kalender.
@@ -245,29 +245,21 @@ async function ensureCalendar() {
     try {
       const c = await api(`${CAL}/calendars/${encodeURIComponent(id)}`);
       if (c.summary === 'Rhythmus' || c.summary === 'Rhythmika') { // App heißt jetzt Rhythmicca
-        await api(`${CAL}/calendars/${encodeURIComponent(id)}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ summary: 'Rhythmicca', description: 'Wochenplan aus der Rhythmicca-App. Wird bei jedem Übernehmen neu geschrieben.' }) }).catch(() => {});
+        await apiJson('PATCH', `${CAL}/calendars/${encodeURIComponent(id)}`, CAL_INFO).catch(() => {});
       }
       return id;
     }
     catch (e) { if (e.message === 'needsLogin') throw e; /* gelöscht? neu anlegen */ }
   }
-  const cal = await api(`${CAL}/calendars`, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      summary: 'Rhythmicca',
-      description: 'Wochenplan aus der Rhythmicca-App. Wird bei jedem Übernehmen neu geschrieben.',
-      timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone,
-    }),
-  });
+  const cal = await apiJson('POST', `${CAL}/calendars`, { ...CAL_INFO, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
   setSettings({ calendarId: cal.id });
   return cal.id;
 }
 
 /** Google-Farbe (colorId) für einen Block – aus den Einstellungen bzw. der Gewohnheit */
-export function colorFor(b) {
+function colorFor(b) {
   const st = getState();
-  const cc = { ...DEFAULT_SETTINGS.calColors, ...(st.settings.calColors || {}) };
+  const cc = st.settings.calColors;
   let id;
   if (b.kind === 'routine') {
     const r = st.routines[b.refId];
@@ -279,17 +271,12 @@ export function colorFor(b) {
 
 function blockToEvent(b, ws) {
   const kindLabel = { prep: 'Fertigmachen', commute: 'Weg', shift: 'Arbeit', routine: 'Gewohnheit', task: 'Aufgabe', winddown: 'Abschalten', shower: 'Duschen', event: 'Termin' };
-  const reminders = (b.kind === 'routine' || b.kind === 'task' || b.kind === 'winddown')
-    ? { useDefault: false, overrides: [{ method: 'popup', minutes: b.kind === 'winddown' ? 0 : 10 }] }
-    : { useDefault: false, overrides: [] };
-  // Termine: rechtzeitig vor der freigehaltenen Zeit erinnern
-  if (b.kind === 'event') reminders.overrides.push({ method: 'popup', minutes: (b.buffer || 0) + 15 });
   const ev = {
     summary: `${b.emoji ? b.emoji + ' ' : ''}${b.title}${b.mini ? ' (Mini)' : ''}`,
     description: [b.sub, b.note, kindLabel[b.kind] ? `Rhythmicca · ${kindLabel[b.kind]}` : 'Rhythmicca'].filter(Boolean).join('\n'),
     start: { dateTime: toRfc3339(b.date, b.start) },
     end: { dateTime: toRfc3339(b.date, b.end) },
-    reminders,
+    reminders: { useDefault: false, overrides: b.remind == null ? [] : [{ method: 'popup', minutes: b.remind }] },
     transparency: b.kind === 'winddown' ? 'transparent' : 'opaque',
   };
   const colorId = colorFor(b);
@@ -311,20 +298,7 @@ function hash(str) {
   return (h >>> 0).toString(36);
 }
 
-/** Welche Termine gehören zu diesem Plan? (gemäß Export-Einstellungen) */
-function planEvents(plan) {
-  const ex = { ...DEFAULT_SETTINGS.export, ...getState().settings.export };
-  const ws = plan.weekStart;
-  const events = [];
-  for (const b of plan.blocks) {
-    if (b.kind === 'sleep') {
-      if (ex.bedtime) events.push(blockToEvent({ ...b, id: b.id + '-bed', kind: 'bedtime', title: 'Schlafenszeit', end: b.start + 15, emoji: '🌙' }, ws));
-      continue;
-    }
-    if (ex[b.kind]) events.push(blockToEvent(b, ws));
-  }
-  return events;
-}
+const planEvents = (plan) => calendarBlocks(plan).map((b) => blockToEvent(b, plan.weekStart));
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -395,23 +369,22 @@ export async function exportWeek(plan, onProgress = () => {}) {
   const total = toDelete.length + toInsert.length + toUpdate.length;
   let done = 0;
   const tick = () => onProgress(++done, total);
-  const json = { 'Content-Type': 'application/json' };
   await pool(toDelete, 2, async (e) => {
     await api(`${base}/${e.id}`, { method: 'DELETE' }).catch((err) => { if (err.status !== 410 && err.status !== 404) throw err; });
     tick();
   });
   await pool(toUpdate, 2, async ({ id, ev }) => {
-    await api(`${base}/${id}`, { method: 'PUT', headers: json, body: JSON.stringify(ev) });
+    await apiJson('PUT', `${base}/${id}`, ev);
     tick();
   });
   await pool(toInsert, 2, async (ev) => {
     const id = eventId(ev.extendedProperties.private.blockId);
     try {
-      await api(base, { method: 'POST', headers: json, body: JSON.stringify({ ...ev, id }) });
+      await apiJson('POST', base, { ...ev, id });
     } catch (e) {
       // Gibt es schon (z. B. gerade eben eingetragen oder früher gelöscht): überschreiben
       if (e.status !== 409) throw e;
-      await api(`${base}/${id}`, { method: 'PUT', headers: json, body: JSON.stringify({ ...ev, status: 'confirmed' }) });
+      await apiJson('PUT', `${base}/${id}`, { ...ev, status: 'confirmed' });
     }
     tick();
   });
@@ -441,7 +414,7 @@ function markSynced(plan) {
 }
 
 /** Wochen (ab der aktuellen), deren Plan sich seit dem letzten Abgleich geändert hat */
-export function pendingCalendarWeeks(currentWeek) {
+function pendingCalendarWeeks(currentWeek) {
   const st = getState();
   if (!st.settings.autoCalendar) return [];
   const m = readSynced();
@@ -455,7 +428,7 @@ export function pendingCalendarWeeks(currentWeek) {
 let calTimer = null, calRunning = false, calAgain = false;
 /**
  * Nach Änderungen kurz warten und dann geänderte Wochen in den Kalender übertragen.
- * `onDone(weeks)` wird nach erfolgreichem Abgleich aufgerufen.
+ * `onDone(week)` wird nach jeder übertragenen Woche aufgerufen.
  */
 export function scheduleCalendarSync(currentWeek, onDone = () => {}, delay = 4000) {
   if (!isConfigured() || !hasToken() || !getState().settings.autoCalendar) return;
@@ -469,7 +442,7 @@ export function scheduleCalendarSync(currentWeek, onDone = () => {}, delay = 400
     try {
       for (const ws of weeks) {
         const plan = getState().plans[ws];
-        if (plan) { await exportWeek(plan); onDone([ws]); }
+        if (plan) { await exportWeek(plan); onDone(ws); }
       }
       setStatus({ state: 'ok', last: Date.now(), message: '' });
     } catch (e) {

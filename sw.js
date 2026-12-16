@@ -1,6 +1,7 @@
-// Service Worker: macht die App offline nutzbar.
-// Bei jeder neuen Version VERSION erhöhen, dann holen sich alle Geräte die neuen Dateien.
-const VERSION = 'rhythmus-v20';
+// Service Worker: Die App startet sofort und auch offline, weil alle Dateien auf dem Gerät liegen.
+// VERSION ist ein Fingerabdruck der Dateien unten. Nur wenn er sich ändert, holen sich die Geräte die neue
+// Fassung. Nach jeder Änderung: node tests/version.test.mjs --write
+const VERSION = 'rhythmus-0e3cace4';
 const SHARE_CACHE = 'rhythmus-share';
 const FILES = [
   './', './index.html', './manifest.webmanifest', './config.js', './css/app.css',
@@ -12,7 +13,18 @@ const FILES = [
 ];
 
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+  // Alte und neue Dateien dürfen sich nie mischen: ?VERSION umgeht Zwischenspeicher unterwegs, no-cache den des
+  // Browsers, und gespeichert wird erst, wenn alle Dateien da sind.
+  e.waitUntil((async () => {
+    const all = await Promise.all(FILES.map(async (f) => {
+      const res = await fetch(`${f}?${VERSION}`, { cache: 'reload' });
+      if (!res.ok) throw new Error(`${f}: ${res.status}`);
+      return new Response(await res.blob(), { headers: { 'Content-Type': res.headers.get('Content-Type'), 'Cache-Control': 'no-cache' } });
+    }));
+    const c = await caches.open(VERSION);
+    await Promise.all(all.map((res, i) => c.put(FILES[i], res)));
+    await self.skipWaiting();
+  })());
 });
 
 self.addEventListener('activate', (e) => {
@@ -20,8 +32,7 @@ self.addEventListener('activate', (e) => {
     .then(() => self.clients.claim()));
 });
 
-// Eigene Dateien: erst Netz (damit Updates sofort ankommen), offline aus dem Cache.
-// Google-Anfragen gehen immer direkt ans Netz.
+// Eigene Dateien kommen aus dem Speicher, alles andere (Google) geht direkt ans Netz.
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
   // Screenshot über "Teilen" (Android): Bild zwischenspeichern, App mit ?share=1 öffnen
@@ -40,12 +51,5 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  // cache: 'no-cache' = beim Server nachfragen (ETag), damit Updates sofort ankommen
-  e.respondWith(
-    fetch(e.request.url, { cache: 'no-cache', credentials: 'same-origin' }).then((res) => {
-      const copy = res.clone();
-      if (res.ok) caches.open(VERSION).then((c) => c.put(e.request, copy));
-      return res;
-    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then((r) => r || caches.match('./index.html')))
-  );
+  e.respondWith(caches.open(VERSION).then((c) => c.match(e.request, { ignoreSearch: true })).then((r) => r || fetch(e.request)));
 });

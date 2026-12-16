@@ -2,7 +2,7 @@
 // Der API-Schlüssel gehört dem Nutzer und bleibt nur auf diesem Gerät (localStorage),
 // er wird weder synchronisiert noch irgendwo anders gespeichert.
 
-import { esc, icon, openSheet, toast } from './ui.js';
+import { icon, openSheet, toast } from './ui.js';
 import { toMin, hhmm, iso } from './time.js';
 
 const KEY_STORE = 'rhythmus.geminiKey';
@@ -10,7 +10,7 @@ const MODEL_STORE = 'rhythmus.geminiModel';
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 
-export function getKey() { return localStorage.getItem(KEY_STORE) || ''; }
+function getKey() { return localStorage.getItem(KEY_STORE) || ''; }
 export function hasKey() { return !!getKey(); }
 export function setKey(k) {
   if (k) localStorage.setItem(KEY_STORE, k.trim());
@@ -52,12 +52,6 @@ async function pickModel(key) {
   ok.sort((a, b) => (/preview|exp/.test(a) - /preview|exp/.test(b)) || ver(b) - ver(a));
   if (!ok.length) throw new Error('Kein passendes Gemini-Modell gefunden.');
   return ok[0];
-}
-
-/** Schlüssel prüfen: Modelle abrufen klappt nur mit gültigem Schlüssel */
-export async function testKey(key) {
-  const model = await pickModel(key);
-  return model;
 }
 
 async function generate(body) {
@@ -148,7 +142,7 @@ function cleanTime(t) {
 }
 
 /** Antwort prüfen und in das Format der App bringen */
-export function normalize(days) {
+function normalize(days) {
   const out = new Map();
   for (const d of days) {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) continue;
@@ -191,7 +185,7 @@ export function keySheet(onSaved = () => {}) {
           const btn = form.querySelector('button.primary');
           btn.disabled = true; msg.textContent = 'Prüfe Schlüssel…'; msg.className = 'key-msg small muted';
           try {
-            const model = await testKey(key);
+            const model = await pickModel(key); // klappt nur mit gültigem Schlüssel
             localStorage.setItem(MODEL_STORE, model);
             setKey(key);
             close();

@@ -1,6 +1,6 @@
 import { esc, icon, toast, cols } from '../ui.js';
 import '../sky.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin } from '../time.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays } from '../time.js';
 import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, SHIFT_LABEL } from './common.js';
@@ -179,12 +179,10 @@ export function render() {
 
 export const handlers = {
   click: {
+    ...taskHandlers.click,
     check: (el, e) => { e.stopPropagation(); onCheck(getPlan(weekStart(el.dataset.date)), el.dataset.id); },
     block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     setShift: (el) => shiftSheet(el.dataset.date),
-    toggle: taskHandlers.click.toggle,
-    star: taskHandlers.click.star,
-    edit: taskHandlers.click.edit,
     mood: (el) => { setDay(today(), { mood: Number(el.dataset.val) }); },
     energy: (el) => { setDay(today(), { energy: Number(el.dataset.val) }); },
     sleep: (el) => {

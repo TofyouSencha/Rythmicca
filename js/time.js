@@ -84,6 +84,9 @@ export function weekdayIdx(isoStr) {
   return (parseIso(isoStr).getDay() + 6) % 7;
 }
 
+/** "Di 15." */
+export function fmtDay(isoStr) { return `${WEEKDAYS[weekdayIdx(isoStr)]} ${parseIso(isoStr).getDate()}.`; }
+
 /** Montag der Woche, in der das Datum liegt */
 export function weekStart(isoStr) {
   return addDays(isoStr, -weekdayIdx(isoStr));

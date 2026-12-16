@@ -1,6 +1,6 @@
 // Gemeinsame Bausteine für Heute- und Wochenansicht.
 
-import { esc, icon, openSheet, segmented, toast } from '../ui.js';
+import { esc, icon, openSheet, pick, segmented, toast } from '../ui.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, toMin, nowMin, today, fmtDateShort } from '../time.js';
 import { put, remove, get, recentShiftTimes } from '../store.js';
 import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent } from '../logic.js';
@@ -8,7 +8,7 @@ import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei' };
-const SHIFT_DEFAULTS = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
+export const SHIFT_DEFAULTS = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
 
 export function blockRow(b, { checkable = true, showNow = false } = {}) {
   const check = getCheck(b.date, b.id);
@@ -37,6 +37,14 @@ export function blockRow(b, { checkable = true, showNow = false } = {}) {
   </div>`;
 }
 
+/** Balken 😊/😐/😕. `n` = { good, ok, bad } */
+export function feelBar(n) {
+  const all = n.good + n.ok + n.bad;
+  if (!all) return '';
+  return `<div class="feelbar" role="img" aria-label="${n.good} gut, ${n.ok} okay, ${n.bad} nicht so">${Object.entries(FEELINGS).map(([k, f]) =>
+    (n[k] ? `<span class="fb ${k}" style="width:${(n[k] / all) * 100}%" title="${n[k]}× ${f.label.toLowerCase()}"></span>` : '')).join('')}</div>`;
+}
+
 function findBlock(plan, id) { return plan?.blocks.find((b) => b.id === id); }
 
 /** Erledigt? Aufgaben merken es sich selbst, Gewohnheiten im Check-in des Tages */
@@ -58,7 +66,7 @@ export function onCheck(plan, id) {
   feelingSheet(b);
 }
 
-export function feelingSheet(b) {
+function feelingSheet(b) {
   const c = getCheck(b.date, b.id) || {};
   let feeling = c.feeling || null;
   const body = () => `
@@ -83,10 +91,10 @@ export function feelingSheet(b) {
     draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; das Gefühl wird beim Antippen gespeichert
     handlers: {
       click: {
-        feel: (el, _, { dlg }) => {
+        feel: (el) => {
           feeling = el.dataset.val;
           setCheck(b, { done: true, skipped: false, feeling });
-          dlg.querySelectorAll('.feel').forEach((x) => x.classList.toggle('on', x === el));
+          pick(el);
         },
         save: (_, __, { close, dlg }) => {
           setCheck(b, { done: true, skipped: false, feeling, note: dlg.querySelector('[name=note]').value.trim() });
@@ -225,10 +233,7 @@ export function eventSheet(e = {}) {
     },
     handlers: {
       click: {
-        evEmoji: (el, _, { dlg }) => {
-          v.emoji = el.dataset.val;
-          dlg.querySelectorAll('.ev-emo').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', x === el); });
-        },
+        evEmoji: (el) => { v.emoji = el.dataset.val; pick(el); },
         delEvent: (_, __, { close }) => { removeEvent(v.id); close(); toast('Termin gelöscht'); },
       },
       change: {
@@ -293,7 +298,7 @@ export function shiftSheet(date) {
           <button class="btn primary">Übernehmen</button>
         </div>
       </form>`;
-  const { dlg } = openSheet({
+  openSheet({
     title: fmtDateLong(date),
     body: body(),
     draft: { key: `shift:${date}`, get: () => ({ type }), set: (d) => { type = d.type; }, html: body },
@@ -301,7 +306,7 @@ export function shiftSheet(date) {
       click: {
         type: (el, _, { dlg: d }) => {
           type = el.dataset.val;
-          d.querySelectorAll('.seg button').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
+          pick(el);
           d.querySelector('.shift-fields').innerHTML = renderFields();
         },
         quick: (el, _, { dlg: d }) => {
@@ -320,5 +325,4 @@ export function shiftSheet(date) {
       },
     },
   });
-  return dlg;
 }

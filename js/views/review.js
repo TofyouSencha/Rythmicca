@@ -1,6 +1,7 @@
 // Rückblick: Woche / Monat. Ohne Druck – Wochenziele statt Streaks, freundliche Sprache.
 import { esc, icon, segmented, cols } from '../ui.js';
-import { fmt, fmtAxis, fmtRange, isoWeek, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
+import { feelBar } from './common.js';
+import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, FEELINGS, MOODS } from '../logic.js';
 import { spread } from '../planner.js';
@@ -150,7 +151,7 @@ function lineChart(dates, days) {
 
 function heatmap(r, days) {
   const first = r.start;
-  const offset = (parseIso(first).getDay() + 6) % 7;
+  const offset = weekdayIdx(first);
   const n = diffDays(r.start, r.end) + 1;
   const cells = [];
   for (let i = 0; i < offset; i++) cells.push('<span class="hm-cell empty"></span>');
@@ -182,16 +183,6 @@ function sleepChart(rows, target) {
   });
   return `<svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Schlafenszeiten: geplant und tatsächlich">${g}</svg>
     <div class="legend"><span><i class="lg planned"></i>geplant</span><span><i class="lg actual"></i>tatsächlich</span><span><i class="lg target"></i>Ziel ${fmt(target)}</span></div>`;
-}
-
-function feelBar(fe, n) {
-  if (!n) return '';
-  const p = (k) => (fe[k] / n) * 100;
-  return `<div class="feelbar" role="img" aria-label="${fe.good} gut, ${fe.ok} okay, ${fe.bad} nicht so">
-    ${fe.good ? `<span class="fb good" style="width:${p('good')}%" title="${fe.good}× gut"></span>` : ''}
-    ${fe.ok ? `<span class="fb ok" style="width:${p('ok')}%" title="${fe.ok}× okay"></span>` : ''}
-    ${fe.bad ? `<span class="fb bad" style="width:${p('bad')}%" title="${fe.bad}× nicht so"></span>` : ''}
-  </div>`;
 }
 
 // ---------- Erkenntnisse ----------
@@ -238,7 +229,7 @@ function insights(S) {
   const imp = S.tasksDone.filter((t) => t.important).length;
   if (S.tasksDone.length) good.push(`${S.tasksDone.length} ${S.tasksDone.length === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt${imp ? `, davon ${imp} wichtige` : ''}.`);
   const best = S.upto.filter((d) => S.days[d].mood >= 4);
-  if (best.length && mode === 'week') good.push(`Gute Tage: ${best.map((d) => WEEKDAYS[(parseIso(d).getDay() + 6) % 7]).join(', ')}.`);
+  if (best.length && mode === 'week') good.push(`Gute Tage: ${best.map((d) => WEEKDAYS[weekdayIdx(d)]).join(', ')}.`);
   return { good, hard, patterns };
 }
 
@@ -284,9 +275,9 @@ export function render() {
       ${mode === 'month' ? heatmap(S.r, S.days) : ''}
       ${S.moods.length || S.energies.length ? lineChart(S.dates, S.days) + `
         <div class="legend"><span><i class="lg s-mood round"></i>Stimmung</span><span><i class="lg s-energy"></i>Energie</span></div>
-        <details class="table-view"><summary>Als Tabelle</summary>
+        <details class="table-view" data-keep="tabelle"><summary>Als Tabelle</summary>
           <table><thead><tr><th>Tag</th><th>Stimmung</th><th>Energie</th><th>Schlaf</th></tr></thead><tbody>
-          ${S.dates.filter((d) => S.days[d].mood || S.days[d].energy).map((d) => `<tr><td>${WEEKDAYS[(parseIso(d).getDay() + 6) % 7]} ${parseIso(d).getDate()}.</td><td>${S.days[d].mood || '–'}</td><td>${S.days[d].energy || '–'}</td><td>${S.days[d].sleep || '–'}</td></tr>`).join('')}
+          ${S.dates.filter((d) => S.days[d].mood || S.days[d].energy).map((d) => `<tr><td>${fmtDay(d)}</td><td>${S.days[d].mood || '–'}</td><td>${S.days[d].energy || '–'}</td><td>${S.days[d].sleep || '–'}</td></tr>`).join('')}
           </tbody></table></details>` : '<p class="muted small">Noch keine Einträge. Den Abend-Check-in findest du unter „Heute“.</p>'}
     </section>`, b: `
     <section class="card">
@@ -297,7 +288,7 @@ export function render() {
             <div class="r-name"><span>${esc(x.rt.emoji)}</span> ${esc(x.rt.name)}</div>
             <div class="r-count"><b>${x.done}×</b> ${x.planned ? `von ${x.planned}` : mode === 'week' ? `· Ziel ${x.rt.perWeek}×` : ''}</div>
             ${mode === 'week' ? `<div class="r-dots">${S.dates.map((d, i) => `<span class="rd ${x.doneDates.has(d) ? 'on c-' + x.rt.color : x.plannedDates.has(d) ? 'planned' : ''}" title="${WEEKDAYS[i]}${x.doneDates.has(d) ? ': erledigt' : x.plannedDates.has(d) ? ': geplant' : ''}">${WEEKDAYS[i][0]}</span>`).join('')}</div>` : ''}
-            <div class="r-feel">${feelBar(x.fe, x.feN) || '<span class="muted small">kein Feedback</span>'}</div>
+            <div class="r-feel">${feelBar(x.fe) || '<span class="muted small">kein Feedback</span>'}</div>
           </div>`).join('')}
       </div>
       <div class="legend"><span><i class="lg fb-good"></i>😊 gut</span><span><i class="lg fb-ok"></i>😐 okay</span><span><i class="lg fb-bad"></i>😕 nicht so</span></div>
@@ -311,22 +302,22 @@ export function render() {
     <section class="card">
       <div class="card-head"><h2>Deine Notizen</h2></div>
       <ul class="notes">
-        ${notes.map((x) => `<li><span class="muted small">${WEEKDAYS[(parseIso(x.d).getDay() + 6) % 7]} ${parseIso(x.d).getDate()}.</span> ${esc(x.n)}</li>`).join('')}
-        ${routineNotes.map((c) => `<li><span class="muted small">${WEEKDAYS[(parseIso(c.date).getDay() + 6) % 7]} ${parseIso(c.date).getDate()}. · ${esc(c.title || '')}</span> ${esc(c.note)}</li>`).join('')}
+        ${notes.map((x) => `<li><span class="muted small">${fmtDay(x.d)}</span> ${esc(x.n)}</li>`).join('')}
+        ${routineNotes.map((c) => `<li><span class="muted small">${fmtDay(c.date)} · ${esc(c.title || '')}</span> ${esc(c.note)}</li>`).join('')}
       </ul>
     </section>` : ''}` })}`;
+}
+
+/** Wochen- bzw. monatsweise blättern */
+function move(n) {
+  const d = parseIso(anchor);
+  anchor = mode === 'week' ? addDays(anchor, 7 * n) : iso(new Date(d.getFullYear(), d.getMonth() + n, 1));
 }
 
 export const handlers = {
   click: {
     mode: (el) => { mode = el.dataset.val; },
-    prev: () => {
-      if (mode === 'week') anchor = addDays(anchor, -7);
-      else { const d = parseIso(anchor); anchor = iso(new Date(d.getFullYear(), d.getMonth() - 1, 1)); }
-    },
-    next: () => {
-      if (mode === 'week') anchor = addDays(anchor, 7);
-      else { const d = parseIso(anchor); anchor = iso(new Date(d.getFullYear(), d.getMonth() + 1, 1)); }
-    },
+    prev: () => move(-1),
+    next: () => move(1),
   },
 };

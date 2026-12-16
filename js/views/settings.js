@@ -1,10 +1,12 @@
 import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts, cols } from '../ui.js';
-import { DEFAULT_SETTINGS, GCAL_COLORS } from '../settings-defaults.js';
+import { GCAL_COLORS } from '../settings-defaults.js';
 import * as gemini from '../gemini.js';
+import * as google from '../google.js';
+import { download } from '../ics.js';
 import { widgetHelp } from './widget.js';
 import { fmt, fmtClock, toMin } from '../time.js';
 import { timeInput } from '../timefield.js';
-import { getState, setSettings, snapshot, replaceAll, resetAll } from '../store.js';
+import { getState, setSettings, snapshot, importData, resetAll } from '../store.js';
 import { applyEmojis } from '../logic.js';
 import { PLACES, position } from '../astro.js';
 
@@ -12,7 +14,7 @@ const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep
 const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
 
 function emojiCard(s) {
-  const E = { ...DEFAULT_SETTINGS.emojis, ...(s.emojis || {}) };
+  const E = s.emojis;
   return `
     <section class="card">
       <div class="card-head"><h2>Symbole</h2></div>
@@ -28,11 +30,9 @@ function emojiCard(s) {
 function setEmoji(key, val) {
   const v = String(val || '').trim();
   if (!v) return;
-  setSettings({ emojis: { ...DEFAULT_SETTINGS.emojis, ...(getState().settings.emojis || {}), [key]: v } });
+  setSettings({ emojis: { ...getState().settings.emojis, [key]: v } });
   applyEmojis();
 }
-import * as google from '../google.js';
-import { download } from '../ics.js';
 
 function num(name, label, value, unit = 'Min', step = 5, min = 0, max = 600) {
   return `<label class="field set-row"><span>${label}</span>
@@ -55,8 +55,7 @@ const CAL_ROWS = [
 const COLOR_LABEL = Object.fromEntries(CAL_ROWS.filter((r) => r[1]).map((r) => [r[1], r[2]]));
 
 function calendarCard(s) {
-  const cc = { ...DEFAULT_SETTINGS.calColors, ...(s.calColors || {}) };
-  const ex = { ...DEFAULT_SETTINGS.export, ...s.export };
+  const cc = s.calColors, ex = s.export;
   const rows = CAL_ROWS.map(([exp, col, label]) => {
     const left = exp
       ? `<label class="switch"><input type="checkbox" data-act="exp" name="${exp}" ${ex[exp] ? 'checked' : ''}><span>${label}</span></label>`
@@ -180,7 +179,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca · v1.11</p>`;
+    <p class="muted small center">Rhythmicca · v1.12</p>`;
 }
 
 export const handlers = {
@@ -204,7 +203,7 @@ export const handlers = {
         const data = JSON.parse(await f.text());
         if (!data.settings || !data.routines) throw new Error('Keine Rhythmicca-Sicherung');
         if (await confirmSheet('Sicherung laden?', 'Die Sicherung wird mit deinen aktuellen Daten zusammengeführt (neuere Einträge gewinnen).', 'Laden')) {
-          replaceAll(data);
+          importData(data);
           toast('Sicherung geladen ✓');
         }
       } catch (e) { toast(`Konnte nicht laden: ${e.message}`); }
@@ -227,7 +226,7 @@ export const handlers = {
     emojiPick: (el) => setEmoji(el.dataset.key, el.dataset.val),
     pickColor: (el) => {
       const key = el.dataset.key;
-      const cur = { ...DEFAULT_SETTINGS.calColors, ...(getState().settings.calColors || {}) };
+      const cur = getState().settings.calColors;
       openSheet({
         title: `Farbe: ${COLOR_LABEL[key] || ''}`,
         body: `<p class="muted small">So erscheinen diese Einträge in Google Kalender. „Kalenderfarbe“ übernimmt die Farbe des Kalenders „Rhythmicca“.</p>
@@ -253,7 +252,7 @@ export const handlers = {
     syncNow: async () => { if (await google.syncNow()) toast('Synchronisiert ✓'); },
     exportJson: () => download(`rhythmus-sicherung-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(snapshot(), null, 1), 'application/json'),
     reset: async () => {
-      if (await confirmSheet('Alles zurücksetzen?', 'Löscht alle Schichten, Pläne, Aufgaben und Rückblick-Daten auf diesem Gerät. Lade vorher eine Sicherung herunter, wenn du unsicher bist. Das lässt sich nicht rückgängig machen.', 'Zurücksetzen', true)) {
+      if (await confirmSheet('Alles zurücksetzen?', 'Löscht alle Schichten, Pläne, Aufgaben und Rückblick-Daten auf diesem Gerät. Lade vorher eine Sicherung herunter, wenn du unsicher bist. Das lässt sich nicht rückgängig machen.' + (google.isLinked() ? ' Achtung: Solange Google verbunden ist, holt der nächste Abgleich deine Daten aus Drive zurück. Trenne Google vorher, wenn du neu anfangen willst.' : ''), 'Zurücksetzen', true)) {
         resetAll();
         clearDrafts();
         toast('Zurückgesetzt');

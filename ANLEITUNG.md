@@ -147,8 +147,9 @@ Daten überall gleich.
 
 ## Für später
 
-- **Updates einspielen:** Dateien bei GitHub ersetzen und in `sw.js` die `VERSION` erhöhen
-  (z. B. `rhythmus-v2`). Die Geräte laden die neue Version beim nächsten Öffnen.
+- **Updates einspielen:** Dateien bei GitHub ersetzen und vorher einmal
+  `node tests/version.test.mjs --write` aufrufen. Das setzt in `sw.js` die `VERSION`. Die Geräte laden die neue
+  Version beim nächsten Öffnen im Hintergrund, und die App startet danach einmal neu.
 - **Lokal testen:** im App-Ordner `python -m http.server 8765` starten und
   <http://localhost:8765> öffnen.
 - **Planer-Test:** `node tests/planner.test.mjs`

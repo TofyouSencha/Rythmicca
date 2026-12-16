@@ -1,6 +1,6 @@
 // Kalenderdatei (.ics) als Ausweichweg – lässt sich in jeden Kalender importieren.
 import { parseIso, pad } from './time.js';
-import { getState } from './store.js';
+import { calendarBlocks } from './logic.js';
 
 function stamp(dateIso, min) {
   const d = parseIso(dateIso);
@@ -11,25 +11,18 @@ function stamp(dateIso, min) {
 function escTxt(s) { return String(s || '').replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n'); }
 
 export function planToIcs(plan) {
-  const ex = getState().settings.export;
   const now = stamp(new Date().toISOString().slice(0, 10), 0);
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Rhythmicca//DE', 'CALSCALE:GREGORIAN', 'X-WR-CALNAME:Rhythmicca'];
-  for (const b of plan.blocks) {
-    let blk = b;
-    if (b.kind === 'sleep') {
-      if (!ex.bedtime) continue;
-      blk = { ...b, title: 'Schlafenszeit', emoji: '🌙', end: b.start + 15, kind: 'bedtime' };
-    } else if (!ex[b.kind]) continue;
+  for (const blk of calendarBlocks(plan)) {
     lines.push('BEGIN:VEVENT',
-      `UID:${blk.id}-${plan.weekStart}@rhythmus`,
+      `UID:${blk.id.replace(/-bed$/, '')}-${plan.weekStart}@rhythmus`,
       `DTSTAMP:${now}`,
       `DTSTART:${stamp(blk.date, blk.start)}`,
       `DTEND:${stamp(blk.date, blk.end)}`,
       `SUMMARY:${escTxt(`${blk.emoji ? blk.emoji + ' ' : ''}${blk.title}`)}`,
       blk.sub || blk.note ? `DESCRIPTION:${escTxt(blk.sub || blk.note)}` : 'DESCRIPTION:Rhythmicca');
-    if (blk.kind === 'routine' || blk.kind === 'task' || blk.kind === 'winddown' || blk.kind === 'event') {
-      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escTxt(blk.title)}`,
-        `TRIGGER:-PT${blk.kind === 'winddown' ? 0 : blk.kind === 'event' ? (blk.buffer || 0) + 15 : 10}M`, 'END:VALARM');
+    if (blk.remind != null) {
+      lines.push('BEGIN:VALARM', 'ACTION:DISPLAY', `DESCRIPTION:${escTxt(blk.title)}`, `TRIGGER:-PT${blk.remind}M`, 'END:VALARM');
     }
     lines.push('END:VEVENT');
   }

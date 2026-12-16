@@ -1,6 +1,6 @@
 import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
-import { fmt, fmtAxis, fmtClock, fmtDur, fmtRange, isoWeek, weekDates, weekStart, addDays, today, WEEKDAYS, parseIso, DAY } from '../time.js';
-import { get, put, getState, list } from '../store.js';
+import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso } from '../time.js';
+import { get, put, getState, setExported } from '../store.js';
 import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween } from '../logic.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, onCheck, isDone, SHIFT_LABEL } from './common.js';
 import * as google from '../google.js';
@@ -11,9 +11,10 @@ let ws = weekStart(today());
 
 export function setWeek(w) { ws = w; }
 
-// Handy: Liste oder Raster (am PC immer Raster)
+// Handy: Liste oder Raster, am PC immer Raster (Breite wie in app.css)
 const VIEW_KEY = 'rhythmus.weekView';
 const viewMode = () => (localStorage.getItem(VIEW_KEY) === 'grid' ? 'grid' : 'list');
+export const isWide = matchMedia('(min-width: 960px)');
 
 // ---------- Ziehen & Ablegen im Wochenraster ----------
 // Maus: einfach ziehen. Touch: kurz gedrückt halten, dann ziehen (sonst scrollt die Seite normal).
@@ -77,8 +78,7 @@ function dragEnd(commit) {
   updateBlock(ws, d.b.id, { date: t.date, start: t.start, end: t.end });
   const clash = (plan?.blocks || []).filter((o) => o.date === t.date && o.id !== d.b.id && o.parent !== d.b.id &&
     o.kind !== 'sleep' && o.start < t.end && o.end > t.start);
-  const day = WEEKDAYS[(parseIso(t.date).getDay() + 6) % 7];
-  toast(`${d.b.title}: ${day} ${fmt(t.start)} 🔒${clash.length ? ` – überschneidet sich mit ${clash[0].title}` : ''}`);
+  toast(`${d.b.title}: ${WEEKDAYS[weekdayIdx(t.date)]} ${fmt(t.start)} 🔒${clash.length ? ` – überschneidet sich mit ${clash[0].title}` : ''}`);
 }
 
 document.addEventListener('pointerdown', (e) => {
@@ -140,7 +140,7 @@ function eventsCard() {
       </div>
       ${evs.length ? `<div class="ev-list">${evs.map((e) => `
         <button class="ev-row" data-act="editEvent" data-id="${e.id}">
-          <span class="ev-day">${WEEKDAYS[(parseIso(e.date).getDay() + 6) % 7]} ${parseIso(e.date).getDate()}.</span>
+          <span class="ev-day">${fmtDay(e.date)}</span>
           <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}</span>
           <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>
         </button>`).join('')}</div>`
@@ -157,7 +157,7 @@ function weekGrid(plan) {
   const lates = plan.blocks.filter((b) => b.kind === 'event').map((b) => b.end);
   const hi = Math.ceil((Math.max(...beds, ...lates, 23 * 60) + 30) / 60) * 60;
   // px pro Minute: am PC so hoch, dass die ganze Woche auf den Bildschirm passt
-  const k = window.innerWidth >= 960 ? Math.round(100 * Math.min(1.2, Math.max(0.62, (window.innerHeight - 170) / (hi - lo)))) / 100 : 0.62;
+  const k = isWide.matches ? Math.round(100 * Math.min(1.2, Math.max(0.62, (window.innerHeight - 170) / (hi - lo)))) / 100 : 0.62;
   const H = (hi - lo) * k;
   const hours = [];
   for (let m = lo; m <= hi; m += 120) hours.push(`<div class="gh" style="top:${(m - lo) * k}px">${fmtAxis(m)}</div>`);
@@ -193,7 +193,7 @@ function dayCards(plan) {
     const n = plan.nights?.[d] || {};
     const bs = plan.blocks.filter((b) => b.date === d && b.kind !== 'sleep');
     const past = d < today();
-    return `<details class="card day-card ${d === today() ? 'today' : ''}" ${!past ? 'open' : ''}>
+    return `<details class="card day-card ${d === today() ? 'today' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
       <summary>
         <span class="dc-title">${WEEKDAYS[i]} ${parseIso(d).getDate()}.</span>
         <span class="dc-meta">${n.wake != null ? `☀ ${fmt(n.wake)}` : ''} ${n.bed != null ? `· 🌙 ${fmt(n.bed)}` : ''}</span>
@@ -263,16 +263,13 @@ export function render() {
       ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender wird automatisch aktuell gehalten${plan.exportedAt ? ` · zuletzt ${stamp(plan.exportedAt)}` : ''}</p>` :
         plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${stamp(plan.exportedAt)}</p>` : ''}
       ${stale ? `<p class="hint">${icon('alert', 14)} Schichten, Termine oder Einstellungen haben sich seit dem Vorschlag geändert.</p>` : ''}
-      ${warnings.map((w) => `<p class="hint warn">${icon('moon', 14)} ${WEEKDAYS[(parseIso(w.date).getDay() + 6) % 7]}: ${esc(w.text)}</p>`).join('')}
+      ${warnings.map((w) => `<p class="hint warn">${icon('moon', 14)} ${WEEKDAYS[weekdayIdx(w.date)]}: ${esc(w.text)}</p>`).join('')}
       ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
         `<p class="small muted">• ${esc(u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
     </section>
     </div>
     <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>
-    <div class="wk-views ${viewMode() === 'grid' ? 'grid-mode' : ''}">
-    ${weekGrid(plan)}
-    ${dayCards(plan)}
-    </div>`;
+    ${isWide.matches || viewMode() === 'grid' ? weekGrid(plan) : dayCards(plan)}`;
   return html;
 }
 
@@ -292,7 +289,7 @@ async function doExport(btn) {
     if (!google.hasToken()) await google.connect();
     btn.disabled = true;
     const r = await google.exportWeek(plan, (done, total) => { btn.textContent = `Übertrage… ${Math.round((done / total) * 100)} %`; });
-    put('plans', ws, { exportedAt: Date.now() });
+    setExported(plan.weekStart);
     toast(r.changed ? `${r.total} Termine im Kalender „Rhythmicca“ ✓` : 'Kalender ist schon aktuell ✓');
   } catch (e) {
     console.error(e);

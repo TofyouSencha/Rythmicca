@@ -196,13 +196,21 @@ export function toast(msg) {
   toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
 }
 
-/** Segmentierte Auswahl */
 /** Spalten am PC: col('a', …) – auf dem Handy stehen sie einfach untereinander. Leere Spalten fallen weg. */
 export const cols = (cls, parts) => {
   const used = Object.entries(parts).filter(([, html]) => html.trim());
   return `<div class="cols ${cls} has-${used.map(([k]) => k).join('')}">${used.map(([k, html]) => `<div class="col col-${k}">${html}</div>`).join('')}</div>`;
 };
 
+/** In einer Auswahl genau das angetippte Element markieren (alle mit demselben data-act) */
+export function pick(el) {
+  el.closest('.sheet-body').querySelectorAll(`[data-act="${el.dataset.act}"]`).forEach((x) => {
+    x.classList.toggle('on', x === el);
+    for (const a of ['aria-checked', 'aria-pressed']) if (x.hasAttribute(a)) x.setAttribute(a, x === el);
+  });
+}
+
+/** Segmentierte Auswahl */
 export function segmented(name, options, value, act = 'seg') {
   return `<div class="seg" role="radiogroup">${Object.entries(options).map(([k, label]) =>
     `<button type="button" role="radio" aria-checked="${k === String(value)}" class="${k === String(value) ? 'on' : ''}" data-act="${act}" data-name="${esc(name)}" data-val="${esc(k)}">${label}</button>`).join('')}</div>`;

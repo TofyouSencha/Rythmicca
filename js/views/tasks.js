@@ -1,13 +1,13 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateShort, uid, today, iso } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { taskSchedule } from '../logic.js';
+import { taskSchedule, unplan } from '../logic.js';
 
 let showDone = false;
 
 const dayName = (d) => (d === today() ? 'heute' : fmtDateShort(d));
 
-export function row(t) {
+function row(t) {
   const sch = !t.done ? taskSchedule(t.id) : null;
   const overdue = t.due && !t.done && t.due < today();
   return `
@@ -59,9 +59,8 @@ export function taskBoard() {
 
 export function render() {
   const all = list('tasks');
-  const open = all.filter((t) => !t.done);
-  const imp = open.filter((t) => t.important).sort((a, b) => (a.due || '9') .localeCompare(b.due || '9'));
-  const rest = open.filter((t) => !t.important).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+  const open = all.filter((t) => !t.done).sort((a, b) => (a.due || '9').localeCompare(b.due || '9'));
+  const imp = open.filter((t) => t.important), rest = open.filter((t) => !t.important);
   const done = all.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 30);
   return `
     <header class="page-head"><p class="eyebrow">Was ansteht</p><h1>Aufgaben</h1></header>
@@ -121,7 +120,7 @@ function editor(t) {
           close();
         },
       },
-      click: { del: (_, __, { close }) => { remove('tasks', t.id); close(); toast('Gelöscht'); } },
+      click: { del: (_, __, { close }) => { remove('tasks', t.id); unplan(t.id); close(); toast('Gelöscht'); } },
     },
   });
 }

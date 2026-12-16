@@ -34,14 +34,14 @@ const clock = (ts) => fmtClock(ts + 30_000); // auf die Minute gerundet
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
 /** Beleuchteter Teil der Mondscheibe (Radius r), zunehmend = rechts hell */
-export function moonPath(p, r) {
+function moonPath(p, r) {
   const wax = p <= 0.5 ? p : 1 - p;
   const k = Math.cos(2 * Math.PI * wax);
   return `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${(Math.abs(k) * r).toFixed(2)} ${r} 0 0 ${k > 0 ? 0 : 1} 0 ${-r}Z`;
 }
 
 /** Text unter dem Bild */
-export function skyText(s) {
+function skyText(s) {
   const dusk = s.sunAlt < -0.833 && s.sunAlt > -6;
   if (s.day) {
     const h = `Sonne ${Math.max(0, Math.round(s.alt))}° über dem Horizont`;
@@ -68,7 +68,7 @@ let lastSeen = -Infinity;
 let alive = 0;
 let seq = 0;
 
-export class SkyView extends HTMLElement {
+class SkyView extends HTMLElement {
   connectedCallback() {
     if (!this.svg) this.build();
     this.intro = !alive && performance.now() - lastSeen > 1500 && !still() && document.visibilityState === 'visible';
@@ -209,7 +209,8 @@ export class SkyView extends HTMLElement {
     this.el('linearGradient').setAttribute('y2', (yH / H).toFixed(3));
     this.el('.s-hill.back').setAttribute('fill', back);
     this.el('.s-hill.front').setAttribute('fill', front);
-    this.el('.s-stars').style.opacity = clamp((-sa - 4) / 8, 0, 1);
+    const dark = clamp((-sa - 4) / 8, 0, 1);
+    Object.assign(this.el('.s-stars').style, { opacity: dark, display: dark ? '' : 'none' }); // am Tag nicht unsichtbar weiterfunkeln
     this.el('.s-clouds').style.opacity = 0.08 + 0.5 * clamp((sa + 4) / 10, 0, 1);
 
     // Dämmerungsschein dort, wo die Sonne gerade unter- oder aufgeht

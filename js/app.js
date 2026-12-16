@@ -1,4 +1,4 @@
-import { subscribe, getState, put } from './store.js';
+import { subscribe, getState, setExported } from './store.js';
 import { weekStart, today as todayIso, setTimeFormat } from './time.js';
 import './timefield.js';
 import { importSheet } from './views/import.js';
@@ -62,15 +62,43 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#141716' : '#F6F4EF');
 }
 
-export function render() {
-  const y = window.scrollY;
+/** Woran ein Element nach dem Neuzeichnen wiedererkannt wird */
+const KEYS = ['name', 'data-act', 'data-id', 'data-date', 'data-val'];
+const keyOf = (el) => KEYS.map((a) => el.getAttribute(a)).join('|');
+
+/** Ansicht neu zeichnen. Fokus, Aufgeklapptes und Scrollstand bleiben dabei erhalten. */
+function render() {
+  queued = false;
   const same = route() === current;
+  const y = same ? window.scrollY : 0;
+  const x = same ? main.querySelector('.g-scroll')?.scrollLeft : 0;
+  const open = same ? new Map([...main.querySelectorAll('details[data-keep]')].map((d) => [d.dataset.keep, d.open])) : new Map();
+  const focus = same && main.contains(document.activeElement) && document.activeElement.closest('[name], [data-act]');
   current = route();
   applyTheme();
   renderChrome();
   main.innerHTML = ROUTES[current].view.render();
   main.dataset.view = current;
-  if (same) window.scrollTo(0, y); else window.scrollTo(0, 0);
+  for (const d of main.querySelectorAll('details[data-keep]')) if (open.has(d.dataset.keep)) d.open = open.get(d.dataset.keep);
+  if (x) { const g = main.querySelector('.g-scroll'); if (g) g.scrollLeft = x; }
+  if (focus) [...main.querySelectorAll(focus.localName)].find((el) => keyOf(el) === keyOf(focus))?.focus({ preventScroll: true });
+  window.scrollTo(0, y);
+}
+
+const typing = () => main.contains(document.activeElement) && document.activeElement.matches('textarea, select, input:not([type=checkbox])');
+
+// Mehrere Änderungen hintereinander ergeben ein einziges Neuzeichnen. Tippt gerade jemand in ein Feld
+// der Ansicht, wartet es, bis das Feld verlassen ist – sonst wäre der angefangene Text weg.
+let queued = false;
+function refresh() {
+  if (queued) return;
+  queued = true;
+  setTimeout(() => {
+    if (!queued) return;
+    queued = false;
+    if (document.body.classList.contains('is-dragging')) setTimeout(refresh, 400); // Block wird gerade gezogen
+    else if (typing()) main.addEventListener('focusout', () => setTimeout(refresh, 250), { once: true }); else render();
+  });
 }
 
 // ---------- Event-Delegation ----------
@@ -85,7 +113,7 @@ function dispatch(type) {
     if (!fn) return;
     if (type === 'submit') e.preventDefault();
     await fn(el, e);
-    if (type !== 'input') render();
+    render();
   };
 }
 
@@ -114,39 +142,36 @@ window.addEventListener('resize', () => {
   resizeT = setTimeout(() => { 
     const w = window.innerWidth, h = window.innerHeight;
     // Höhe zählt nur am PC – auf dem Handy ändert sie sich mit Adressleiste und Tastatur
-    if (Math.abs(w - lastW) > 40 || (w >= 960 && Math.abs(h - lastH) > 40 && !main.contains(document.activeElement))) { lastW = w; lastH = h; render(); }
+    if (Math.abs(w - lastW) > 40 || (w >= 960 && Math.abs(h - lastH) > 40)) { lastW = w; lastH = h; refresh(); }
   }, 200);
 });
+week.isWide.addEventListener('change', refresh);
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', applyTheme);
 
 // Geänderte Wochenpläne automatisch in den Google-Kalender übertragen
 function kickCalendar(delay) {
-  google.scheduleCalendarSync(weekStart(todayIso()), (weeks) => {
-    const now = Date.now();
-    for (const w of weeks) put('plans', w, { exportedAt: now });
-  }, delay);
+  google.scheduleCalendarSync(weekStart(todayIso()), setExported, delay);
 }
 
 subscribe((reason) => {
-  // Sheets offen? Hintergrund trotzdem aktualisieren – Fokus im Sheet bleibt erhalten.
-  render();
-  if (reason !== 'sync' && reason !== 'meta') google.scheduleSync();
-  if (reason === 'plans' || reason === 'settings' || reason === 'routines' || reason === 'sync' || reason === 'import') kickCalendar();
+  refresh(); // auch bei offenem Sheet: Der Hintergrund stimmt dann schon
+  if (!['sync', 'meta'].includes(reason)) google.scheduleSync();
+  if (['plans', 'settings', 'routines', 'sync', 'import'].includes(reason)) kickCalendar();
 });
-window.addEventListener('rhythmus:refresh', () => { render(); kickCalendar(1500); });
+window.addEventListener('rhythmus:refresh', () => { refresh(); kickCalendar(1500); });
+window.addEventListener('rhythmus:full', () => toast('Der Speicher dieses Geräts ist voll. Deine letzte Änderung ist nicht gesichert.'));
 google.onStatus(() => renderChrome());
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
-    render(); // Datum/Uhrzeit aktualisieren
+    refresh(); // Datum/Uhrzeit aktualisieren
+    updateApp();
     if (google.hasToken()) google.syncNow();
     kickCalendar(1500);
   }
 });
-// Jede Minute die "Jetzt"-Markierung aktualisieren (nicht, wenn gerade getippt wird)
-setInterval(() => {
-  if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !main.contains(document.activeElement)) render();
-}, 60_000);
+// Jede Minute die "Jetzt"-Markierung aktualisieren
+setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) refresh(); }, 60_000);
 
 render();
 if (oauth) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
@@ -170,12 +195,21 @@ async function sharedImage() {
 }
 sharedImage();
 
+// ---------- Offline & Updates ----------
+// Die App startet aus dem Speicher des Geräts (sw.js). Gibt es eine neue Version, lädt der Browser sie im
+// Hintergrund, und die App startet einmal neu – aber nie mitten in einer Eingabe, dann erst beim nächsten Öffnen.
+let registration = null;
+let waiting = false;
+function updateApp() {
+  if (waiting && !document.querySelector('dialog[open]') && !typing()) location.reload();
+  else registration?.update().catch(() => {});
+}
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  // Neue Version installiert? Einmal neu laden, damit sie sofort gilt.
-  const hadController = !!navigator.serviceWorker.controller;
-  let reloaded = false;
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (hadController && !reloaded && !document.querySelector('dialog[open]')) { reloaded = true; location.reload(); }
-  });
-  navigator.serviceWorker.register('./sw.js').catch((e) => console.warn('Service Worker', e));
+  if (location.hostname === 'localhost') { // beim Entwickeln immer die Dateien von der Platte
+    navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister()));
+  } else {
+    const hadController = !!navigator.serviceWorker.controller;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) { waiting = true; updateApp(); } });
+    navigator.serviceWorker.register('./sw.js').then((r) => { registration = r; }).catch((e) => console.warn('Service Worker', e));
+  }
 }

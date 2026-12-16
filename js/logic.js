@@ -40,7 +40,7 @@ export function dayType(date) {
   return s && s.type !== 'off' && s.start ? s.type : 'off';
 }
 
-export function shiftHash(ws) {
+function shiftHash(ws) {
   const st = getState();
   const ev = eventsHash(ws);
   return weekDates(addDays(ws, -1)).concat([addDays(ws, 7)]).map((d) => {
@@ -110,6 +110,8 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const kept = (old?.blocks || []).filter((b) => {
     if (b.kind !== 'routine' && b.kind !== 'task') return false;
     if (b.date < t || (b.date === t && b.end <= notBefore.min)) return true;
+    // Schon abgehakt (z. B. früher am Tag als geplant): bleibt stehen und zählt zum Wochenziel
+    if (b.kind === 'routine' && getCheck(b.date, b.id)?.done) return true;
     // Ein Termin geht vor: Was darunter liegt, bekommt einen neuen Platz – auch Gesperrtes
     if (evBlocks.some((e) => hitsEvent(e, b.date, b.start, showerEnd(b)))) return false;
     return b.locked || (replan && !replan.has(b.date));
@@ -186,14 +188,14 @@ export function eventsBetween(from, to) {
 }
 
 /** Symbol-Schlüssel eines festen Blocks (für einstellbare Emojis) */
-export function emojiKey(b) {
+function emojiKey(b) {
   if (b.kind === 'commute') return b.title === 'Heimweg' ? 'commuteHome' : 'commuteTo';
   return { prep: 'prep', shift: 'shift', winddown: 'winddown' }[b.kind] || null;
 }
 
 /** Geänderte Symbole in die Wochenpläne ab dieser Woche übernehmen (ohne neu zu planen) */
 export function applyEmojis() {
-  const E = getState().settings.emojis || {};
+  const E = getState().settings.emojis;
   const from = weekStart(today());
   for (const p of list('plans')) {
     if (!p.weekStart || p.weekStart < from) continue;
@@ -250,11 +252,26 @@ export function setShower(ws, blockId, on, dur = 20) {
   put('plans', ws, { blocks, exportedAt: null });
 }
 
-export function addBlock(ws, block) {
-  const p = getPlan(ws);
-  if (!p) return;
-  const blocks = [...p.blocks, { ...block, locked: true }].sort(byTime);
-  put('plans', ws, { blocks, exportedAt: null });
+/** Gelöschte Gewohnheit oder Aufgabe auch aus den Plänen nehmen: alles ab jetzt, was nicht erledigt ist */
+export function unplan(refId) {
+  const t = today(), n = nowMin();
+  for (const p of list('plans')) {
+    const gone = new Set(p.blocks.filter((b) => b.refId === refId && (b.date > t || (b.date === t && b.end > n)) && !getCheck(b.date, b.id)?.done).map((b) => b.id));
+    if (gone.size) put('plans', p.weekStart, { blocks: p.blocks.filter((b) => !gone.has(b.id) && !gone.has(b.parent)), exportedAt: null });
+  }
+}
+
+/**
+ * Was aus einem Plan in den Kalender gehört (Google und .ics), gemäß den Einstellungen.
+ * `remind` = Minuten vorher erinnern; bei Terminen rechtzeitig vor der freigehaltenen Zeit.
+ */
+export function calendarBlocks(plan) {
+  const ex = getState().settings.export;
+  const ahead = { routine: 10, task: 10, winddown: 0 };
+  return plan.blocks
+    .map((b) => (b.kind === 'sleep' ? { ...b, id: `${b.id}-bed`, kind: 'bedtime', title: 'Schlafenszeit', end: b.start + 15, emoji: '🌙' } : b))
+    .filter((b) => ex[b.kind])
+    .map((b) => ({ ...b, remind: b.kind === 'event' ? (b.buffer || 0) + 15 : ahead[b.kind] }));
 }
 
 /** Blöcke eines Tages. Der Schlafblock des Vortags liefert die Aufstehzeit. */
@@ -271,7 +288,7 @@ export function nightOf(date) {
 
 // ---------- Check-ins ----------
 
-export function checkKey(date, blockId) { return `${date}|${blockId}`; }
+const checkKey = (date, blockId) => `${date}|${blockId}`;
 
 export function getCheck(date, blockId) { return get('checks', checkKey(date, blockId)); }
 

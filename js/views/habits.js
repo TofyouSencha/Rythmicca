@@ -1,13 +1,14 @@
-import { esc, icon, openSheet, segmented, confirmSheet, toast, gcalSwatches } from '../ui.js';
+import { esc, icon, openSheet, pick, segmented, confirmSheet, toast, gcalSwatches } from '../ui.js';
 import { APP_TO_GCAL, DEFAULT_SHOWER, GCAL_COLORS } from '../settings-defaults.js';
+import { fmt, fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
+import { list, put, remove, get } from '../store.js';
+import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, generatePlan, unplan } from '../logic.js';
+import { fixedActive, fixedOn } from '../planner.js';
+import { timeInput } from '../timefield.js';
+import { feelBar } from './common.js';
 
 /** Farbe, mit der die Gewohnheit im Google Kalender steht */
 const calHex = (r) => GCAL_COLORS[r.gcalColor || APP_TO_GCAL[r.color] || '2']?.hex || '#33B679';
-import { fmt, fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
-import { list, put, remove, get } from '../store.js';
-import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, feelStats, generatePlan } from '../logic.js';
-import { fixedActive, fixedOn } from '../planner.js';
-import { timeInput } from '../timefield.js';
 
 const REPEAT = { 0: 'Nur ausgewählte Tage', ...EVERY };
 
@@ -44,15 +45,12 @@ function summary(r) {
   return `${freq} · ${dur} · ${PLACEMENTS[r.placement] || ''}${fb}`;
 }
 
-function feelBar(id) {
-  const all = list('checks').filter((c) => c.kind === 'routine' && c.refId === id && c.feeling);
-  if (!all.length) return '<span class="muted small">Noch kein Feedback</span>';
+function feedback(id) {
   const n = { good: 0, ok: 0, bad: 0 };
-  all.forEach((c) => n[c.feeling]++);
-  const pct = (k) => (n[k] / all.length) * 100;
-  return `<div class="feelbar" title="${n.good}× gut, ${n.ok}× okay, ${n.bad}× nicht so">
-      <span class="fb good" style="width:${pct('good')}%"></span><span class="fb ok" style="width:${pct('ok')}%"></span><span class="fb bad" style="width:${pct('bad')}%"></span>
-    </div><span class="small muted">${FEELINGS.good.emoji} ${Math.round(pct('good'))} %</span>`;
+  for (const c of list('checks')) if (c.kind === 'routine' && c.refId === id && c.feeling) n[c.feeling]++;
+  const all = n.good + n.ok + n.bad;
+  return all ? `${feelBar(n)}<span class="small muted">${FEELINGS.good.emoji} ${Math.round((n.good / all) * 100)} %</span>`
+    : '<span class="muted small">Noch kein Feedback</span>';
 }
 
 export function render() {
@@ -70,7 +68,7 @@ export function render() {
           <span class="h-main">
             <span class="h-name">${esc(r.name)} ${r.active ? '' : '<span class="tag">pausiert</span>'}</span>
             <span class="h-sum">${esc(summary(r))}</span>
-            <span class="h-feel">${feelBar(r.id)}</span>
+            <span class="h-feel">${feedback(r.id)}</span>
           </span>
           ${icon('right', 18)}
         </button>`).join('') || '<p class="muted">Noch keine Gewohnheiten.</p>'}
@@ -80,7 +78,7 @@ export function render() {
 function editor(r) {
   const isNew = !r;
   r = r || { id: uid(), name: '', emoji: '✨', color: 'sage', minDur: 30, maxDur: 30, perWeek: 3, placement: 'flex', days: [], mini: null, active: true, order: list('routines').length };
-  let st = { placement: r.placement, color: r.color, days: [...(r.days || [])], gcal: r.gcalColor || null, fallback: r.fallback || 'none',
+  const st = { placement: r.placement, color: r.color, days: [...(r.days || [])], gcal: r.gcalColor || null, fallback: r.fallback || 'none',
     every: r.placement === 'fixed' ? Number(r.every ?? 1) : 0, offset: r.placement === 'fixed' && Number(r.every ?? 1) >= 1 ? nextActive(r) : 0,
     dates: [...(r.dates || [])], skip: [...(r.skip || [])] };
   const wasFixed = r.placement === 'fixed';
@@ -88,10 +86,7 @@ function editor(r) {
   const isFixed = () => st.placement === 'fixed';
   const thisWeek = weekStart(today());
   const OFFSETS = ['Diese Woche', 'Nächste Woche', 'In 2 Wochen', 'In 3 Wochen'];
-  {
-    const nd = r.placement === 'fixed' ? nextDate(r) : null;
-    st.month = (nd || today()).slice(0, 8) + '01';
-  }
+  st.month = ((wasFixed && nextDate(r)) || today()).slice(0, 8) + '01';
   const anchorOf = () => (st.every > 1 ? addDays(thisWeek, 7 * Math.min(st.offset, st.every - 1)) : null);
   const pattern = () => ({ every: st.every, days: st.days, anchor: anchorOf(), dates: [], skip: [] });
   const current = () => ({ ...pattern(), dates: st.dates, skip: st.skip });
@@ -205,7 +200,7 @@ function editor(r) {
       click: {
         pl: (el, _, { dlg }) => {
           st.placement = el.dataset.val;
-          dlg.querySelectorAll('[data-act=pl]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
+          pick(el);
           dlg.querySelector('.fb-field').hidden = fbHidden(st.placement);
           dlg.querySelectorAll('.flex-only').forEach((x) => { x.hidden = isFixed(); });
           dlg.querySelectorAll('.fixed-only').forEach((x) => { x.hidden = !isFixed(); });
@@ -236,7 +231,7 @@ function editor(r) {
             st.dates = keep; st.skip = [];
           }
           st.every = next;
-          dlg.querySelectorAll('[data-act=ev]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
+          pick(el);
           st.offset = Math.max(0, Math.min(st.offset, st.every - 1));
           dlg.querySelector('.anchor-field').hidden = st.every < 2;
           if (st.every >= 2) {
@@ -248,14 +243,11 @@ function editor(r) {
         },
         off: (el, _, { dlg }) => {
           st.offset = Number(el.dataset.val);
-          dlg.querySelectorAll('[data-act=off]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
+          pick(el);
           dlg.querySelector('.anchor-hint').textContent = anchorHint();
           refreshCal(dlg);
         },
-        fb: (el, _, { dlg }) => {
-          st.fallback = el.dataset.val;
-          dlg.querySelectorAll('[data-act=fb]').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
-        },
+        fb: (el) => { st.fallback = el.dataset.val; pick(el); },
         day: (el, _, { dlg }) => {
           const i = Number(el.dataset.i);
           st.days = st.days.includes(i) ? st.days.filter((x) => x !== i) : [...st.days, i];
@@ -264,19 +256,17 @@ function editor(r) {
         },
         color: (el, _, { dlg }) => {
           st.color = el.dataset.c;
-          dlg.querySelectorAll('.sw').forEach((x) => x.classList.toggle('on', x === el));
+          pick(el);
           // Google-Farbe folgt der App-Farbe, solange keine eigene gewählt wurde
           if (!st.gcal) dlg.querySelector('.gcal-wrap').innerHTML = gcalSwatches('gcal', gcalVal(), { withDefault: false });
           refreshCal(dlg);
         },
-        gcal: (el, _, { dlg }) => {
-          st.gcal = el.dataset.val;
-          dlg.querySelectorAll('.gsw').forEach((x) => { x.classList.toggle('on', x === el); x.setAttribute('aria-checked', x === el); });
-        },
+        gcal: (el) => { st.gcal = el.dataset.val; pick(el); },
         del: async (_, __, { close }) => {
           close();
           if (await confirmSheet('Gewohnheit löschen?', `„${r.name}“ wird nicht mehr eingeplant. Dein bisheriges Feedback bleibt im Rückblick erhalten.`, 'Löschen', true)) {
             remove('routines', r.id);
+            unplan(r.id);
             toast('Gelöscht');
           }
         },

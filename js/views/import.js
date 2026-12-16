@@ -2,17 +2,15 @@
 // die Schichten -> Ergebnis prüfen und anpassen -> übernehmen (+ Plan aktualisieren).
 
 import { esc, icon, openSheet, toast } from '../ui.js';
-import { fmt, addDays, parseIso, weekStart, today, WEEKDAYS, fmtDateShort } from '../time.js';
+import { fmt, addDays, parseIso, weekdayIdx, weekStart, today, WEEKDAYS, fmtDateShort } from '../time.js';
 import { get, put, recentShiftTimes } from '../store.js';
 import { generatePlan } from '../logic.js';
 import * as gemini from '../gemini.js';
-import { SHIFT_LABEL } from './common.js';
+import { SHIFT_DEFAULTS, SHIFT_LABEL } from './common.js';
 import { timeInput } from '../timefield.js';
 
-const DEFAULT_TIMES = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
-
 /** Fehlende Tage zwischen dem ersten und letzten erkannten Tag als frei ergänzen */
-export function fillGaps(days) {
+function fillGaps(days) {
   if (!days.length) return days;
   const have = new Map(days.map((d) => [d.date, d]));
   const out = [];
@@ -21,8 +19,6 @@ export function fillGaps(days) {
   }
   return out;
 }
-
-function wd(date) { return WEEKDAYS[(parseIso(date).getDay() + 6) % 7]; }
 
 function describe(s) {
   if (!s) return 'noch leer';
@@ -35,7 +31,7 @@ function rowHtml(d, i) {
   return `
     <div class="imp-row ${d.type}" data-i="${i}">
       <label class="imp-on"><input type="checkbox" name="on${i}" ${same ? '' : 'checked'} aria-label="${fmtDateShort(d.date)} übernehmen"></label>
-      <div class="imp-date"><b>${wd(d.date)}</b> ${parseIso(d.date).getDate()}.${parseIso(d.date).getMonth() + 1}.</div>
+      <div class="imp-date"><b>${WEEKDAYS[weekdayIdx(d.date)]}</b> ${parseIso(d.date).getDate()}.${parseIso(d.date).getMonth() + 1}.</div>
       <select name="type${i}" data-act="impType" data-i="${i}">
         ${Object.entries(SHIFT_LABEL).map(([k, l]) => `<option value="${k}" ${k === d.type ? 'selected' : ''}>${l}</option>`).join('')}
       </select>
@@ -114,7 +110,7 @@ export function importSheet(initial = null, onDone = () => {}) {
           if (!off) {
             const s = row.querySelector('[name^=start]');
             const e = row.querySelector('[name^=end]');
-            if (!s.value) { s.value = el.value === 'early' ? '07:00' : '13:30'; e.value = el.value === 'early' ? '15:30' : '22:00'; }
+            if (!s.value) { s.value = SHIFT_DEFAULTS[el.value].start; e.value = SHIFT_DEFAULTS[el.value].end; }
           }
         },
       },
@@ -132,7 +128,7 @@ export function importSheet(initial = null, onDone = () => {}) {
             if (!r.days.length) throw new Error('Auf dem Bild wurden keine Schichten gefunden. Ist der Kalender gut sichtbar?');
             days = fillGaps(r.days).map((d) => {
               if (d.type === 'off' || d.start) return d;
-              const t = recentShiftTimes(d.type, 1)[0] || DEFAULT_TIMES[d.type];
+              const t = recentShiftTimes(d.type, 1)[0] || SHIFT_DEFAULTS[d.type];
               return { ...d, start: t.start, end: t.end };
             });
             note = r.note;
@@ -193,5 +189,4 @@ export function importSheet(initial = null, onDone = () => {}) {
     const file = [...(e.dataTransfer?.files || [])].find((x) => x.type.startsWith('image/'));
     if (file && !days.length) { e.preventDefault(); blob = file; draw(); }
   });
-  return { dlg, close };
 }
