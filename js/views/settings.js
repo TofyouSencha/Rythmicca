@@ -80,14 +80,16 @@ function placeCard(s) {
   const key = !p ? 'auto' : Object.keys(PLACES).find((k) => PLACES[k].name === p.name) || 'own';
   return `
     <section class="card">
-      <div class="card-head"><h2>${icon('pin', 18)} Ort für Sonne und Mond</h2></div>
-      <p class="muted small">Damit Auf- und Untergang in der Übersicht „Heute“ stimmen. Die App rechnet auf deinem Gerät und speichert den Ort nur auf etwa 10 km genau.</p>
+      <div class="card-head"><h2>${icon('pin', 18)} Ort für Himmel und Wetter</h2></div>
+      <p class="muted small">Damit Auf- und Untergang und das Wetter in der Übersicht „Heute“ stimmen. Die App speichert den Ort nur auf etwa 10 km genau.</p>
       <label class="field"><span>Ort</span><select data-act="place">
         <option value="auto" ${key === 'auto' ? 'selected' : ''}>Automatisch (${esc(position(null).name)})</option>
         ${key === 'own' ? '<option value="own" selected>Mein Standort</option>' : ''}
         ${Object.entries(PLACES).map(([k, c]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select></label>
       ${'geolocation' in navigator ? `<button class="btn ghost" data-act="locate">${icon('pin', 16)} Standort dieses Geräts verwenden</button>` : ''}
+      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="weather" ${s.weather !== false ? 'checked' : ''}><span>Wetter anzeigen <span class="muted">(braucht einen Ort)</span></span></label>
+      <p class="muted small">Das Wetter kommt vom freien Dienst <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Er erfährt dabei nur den ungefähren Ort, sonst nichts aus der App.</p>
     </section>`;
 }
 
@@ -183,7 +185,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca · v1.16</p>`;
+    <p class="muted small center">Rhythmicca · v1.17</p>`;
 }
 
 export const handlers = {

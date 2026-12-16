@@ -1,7 +1,8 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateShort, uid, today } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { taskSchedule, unplan } from '../logic.js';
+import { taskSchedule, toggleTask, unplan } from '../logic.js';
+import { taskPlant } from './common.js';
 
 let showDone = false;
 
@@ -144,8 +145,8 @@ export const handlers = {
     toggle: (el, e) => {
       e.stopPropagation();
       const t = get('tasks', el.dataset.id);
-      put('tasks', t.id, { done: !t.done, doneAt: !t.done ? Date.now() : null });
-      if (!t.done) toast('Erledigt ✓');
+      toggleTask(t.id, !t.done);
+      if (!t.done) taskPlant(t.id);
     },
     star: (el, e) => {
       e.stopPropagation();

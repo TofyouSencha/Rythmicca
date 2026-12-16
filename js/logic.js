@@ -3,6 +3,7 @@
 import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines } from './store.js';
 import { planWeek, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork } from './planner.js';
 import { strength } from './strength.js';
+import { DEFAULT_SHOWER } from './settings-defaults.js';
 import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS } from './time.js';
 
 export const PLACEMENTS = {
@@ -56,7 +57,7 @@ function shiftHash(ws) {
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
   return rest;
 }
 
@@ -381,12 +382,28 @@ export function updateBlock(ws, blockId, patch) {
     return b;
   });
   putBlocks(ws, blocks);
+  // Auf einen anderen Tag verschoben: Häkchen, Gefühl und Blume wandern mit
+  const c = next.date !== cur.date && getCheck(cur.date, blockId);
+  if (c) { put('checks', checkKey(next.date, blockId), { ...c, date: next.date }); remove('checks', checkKey(cur.date, blockId)); }
 }
 
 export function removeBlock(ws, blockId) {
   const p = getPlan(ws);
   if (!p) return;
+  const b = p.blocks.find((x) => x.id === blockId);
+  if (b?.kind === 'routine') remove('checks', checkKey(b.date, blockId));
   putBlocks(ws, p.blocks.filter((b) => b.id !== blockId && b.parent !== blockId));
+}
+
+/** Heute reicht die Mini-Version. `on` = false: doch wieder die volle Einheit */
+export function setMini(ws, blockId, on) {
+  const b = getPlan(ws)?.blocks.find((x) => x.id === blockId), r = b && get('routines', b.refId);
+  if (!r?.mini || !!b.mini === on) return;
+  const sh = { ...DEFAULT_SHOWER, ...r.shower };
+  updateBlock(ws, blockId, on
+    ? { mini: true, title: r.mini.name, end: b.start + r.mini.dur, full: { title: b.title, dur: b.end - b.start, shower: !!showerOf(getPlan(ws), blockId) } }
+    : { mini: false, title: b.full?.title || r.name, end: b.start + (b.full?.dur || r.minDur), full: null });
+  setShower(ws, blockId, on ? sh.mini : b.full ? b.full.shower : sh.full, sh.dur);
 }
 
 /** Gibt es nach diesem Block eine Duschzeit? */
@@ -463,8 +480,19 @@ export function setCheck(block, patch) {
   });
   if (block.kind === 'task' && block.refId && 'done' in patch) {
     const t = get('tasks', block.refId);
-    if (t) put('tasks', t.id, { done: !!patch.done, doneAt: patch.done ? Date.now() : null });
+    if (t) toggleTask(t.id, !!patch.done);
   }
+}
+
+/** Aufgabe abhaken oder wieder öffnen. Wieder offen: Was für sie gepflanzt war, verschwindet. */
+export function toggleTask(id, done) {
+  put('tasks', id, done ? { done: true, doneAt: Date.now() } : { done: false, doneAt: null, flower: null });
+}
+
+/** Ist jede geplante Gewohnheit dieser Woche abgehakt? */
+export function weekDone(ws) {
+  const b = (getPlan(ws)?.blocks || []).filter((x) => x.kind === 'routine');
+  return b.length > 0 && b.every((x) => getCheck(x.date, x.id)?.done);
 }
 
 export function getDay(date) { return get('days', date) || {}; }

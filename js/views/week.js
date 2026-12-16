@@ -224,7 +224,7 @@ const autoCal = () => getState().settings.autoCalendar && google.isConfigured() 
 function land() {
   const cur = weekStart(today());
   if (ws > cur) return '';
-  return ws === cur ? meadow(weekDates(ws), 'Deine Blumen diese Woche', 'Für jede Gewohnheit, die du abhakst, pflanzt du hier eine Blume.')
+  return ws === cur ? meadow(weekDates(ws), 'Deine Blumen diese Woche', 'Für jede Gewohnheit und Aufgabe, die du abhakst, pflanzt du hier eine Blume, für wichtige Aufgaben einen Baum.')
     : meadow(weekDates(ws), `Deine Blumen aus KW ${isoWeek(ws)}`, 'In dieser Woche wurde nichts gepflanzt.');
 }
 

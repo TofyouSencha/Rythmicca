@@ -2,7 +2,8 @@ import { esc, icon, toast, cols } from '../ui.js';
 import '../sky.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, DAY, DAY_START } from '../time.js';
 import { get, getState, list } from '../store.js';
-import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale } from '../logic.js';
+import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale, setMini, restOn } from '../logic.js';
+import { dayForm } from '../form.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, SHIFT_LABEL, isWork } from './common.js';
 import { timeable, timerFor } from './timer.js';
 import { timeInput } from '../timefield.js';
@@ -51,6 +52,33 @@ function nowNext(blocks, night, n) {
         <span class="nn-title"><span class="emo">${esc(next.emoji || '')}</span> ${esc(next.title)}</span>
         <span class="nn-meta">${fmt(next.start)}${next.kind !== 'sleep' ? `–${fmt(next.end)}` : ''}</span>
       </div>` : ''}
+    </section>`;
+}
+
+/** Hinweis zur Tagesform: nur ein Vorschlag, und nur wenn es etwas zu sagen gibt */
+function formCard(d, blocks) {
+  const day = getDay(d);
+  if (day.formOff || restOn(d)?.routine || get('shifts', d)?.type === 'sick') return '';
+  const { level, why } = dayForm(d);
+  if (!level) return '';
+  // Wofür es eine kleine Version gibt und was heute noch offen ist
+  const open = blocks.filter((b) => b.kind === 'routine' && !getCheck(b.date, b.id)?.done && get('routines', b.refId)?.mini);
+  if (level === 'good' && !open.some((b) => !b.mini)) return '';
+  // „Du hast nicht gut geschlafen und warst nur …“: ein zweites „du“ fällt weg
+  const parts = why.map((w, i) => (i && why[i - 1].startsWith('du ') ? w.replace(/^du /, '') : w));
+  const said = [parts.slice(0, -1).join(', '), parts.at(-1)].filter(Boolean).join(' und ');
+  const text = said && `${said[0].toUpperCase()}${said.slice(1)}.`;
+  const btn = (b, on) => `<button class="btn ${on ? 'primary' : 'ghost'} small" data-act="mini" data-id="${b.id}" data-val="${on ? 1 : 0}">${on
+    ? `${esc(get('routines', b.refId).mini.name)} statt ${esc(b.title)}` : `Doch ${esc(b.full?.title || get('routines', b.refId).name)}`}</button>`;
+  const full = open.filter((b) => !b.mini), small = open.filter((b) => b.mini && b.full);
+  const rest = full.length ? `Für ${full.map((b) => esc(b.title)).join(' und ')} reicht heute die kleine Version, wenn du magst.`
+    : small.length ? 'Die kleine Version ist eingeplant. Das zählt genauso.' : 'Nimm dir heute ruhig weniger vor und plane Pausen ein.';
+  return `
+    <section class="card form-hint ${level}">
+      <div class="card-head"><h2>${icon(level === 'low' ? 'moon' : 'sun', 18)} ${level === 'low' ? 'Heute lieber sanft' : 'Gute Voraussetzungen'}</h2>
+        <button class="icon-btn" data-act="formOff" aria-label="Hinweis für heute ausblenden" title="Für heute ausblenden">${icon('close', 16)}</button></div>
+      <p>${level === 'low' ? `${text} ${rest}` : `Du hast gut geschlafen. ${esc(full[0].title)} passt heute gut.`}</p>
+      ${level === 'low' && (full.length || small.length) ? `<div class="row gap wrap">${full.map((b) => btn(b, true)).join('')}${small.map((b) => btn(b, false)).join('')}</div>` : ''}
     </section>`;
 }
 
@@ -118,6 +146,8 @@ export function render() {
       </section>`;
   }
 
+  col.a += formCard(d, blocks);
+
   // Aufgabentafel: Wichtiges zuerst, samt Uhrzeit, wenn es heute eingeplant ist
   if (st.meta.onboarded || list('tasks').length) col.a += taskBoard();
 
@@ -145,7 +175,7 @@ export function render() {
         </div>` : ''}
         <sky-view></sky-view>
       </div>
-      <p class="sky-cap"></p>
+      <p class="sky-cap"></p><p class="sky-cap wx-cap" hidden></p>
       ${night?.shortBy > 0 ? `<p class="hint">${icon('moon', 14)} Heute wird die Nacht kürzer. Ein ruhiger Abend hilft.</p>` : ''}
     </section>`;
 
@@ -183,6 +213,8 @@ export const handlers = {
     block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     setShift: (el) => shiftSheet(el.dataset.date),
     flower: (el) => flowerSheet(el.dataset.id),
+    mini: (el) => { setMini(weekStart(today()), el.dataset.id, el.dataset.val === '1'); toast(el.dataset.val === '1' ? 'Kleine Version eingeplant' : 'Volle Einheit eingeplant'); },
+    formOff: () => setDay(today(), { formOff: true }),
     mood: (el) => { setDay(today(), { mood: Number(el.dataset.val) }); },
     energy: (el) => { setDay(today(), { energy: Number(el.dataset.val) }); },
     sleep: (el) => {

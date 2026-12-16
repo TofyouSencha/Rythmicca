@@ -9,6 +9,7 @@ const KEY = 'rhythmus.v1';
 const BY_FIELD = ['tasks', 'days']; // einzeln verglichene Felder
 
 import { DEFAULT_SETTINGS } from './settings-defaults.js';
+import { weekStart, today, DAY, DAY_START } from './time.js';
 import { COLLECTIONS, merge, sameData, tick, flat, stamps, patchFields, patchBlocks, newPlan } from './merge.js';
 export { DEFAULT_SETTINGS, merge, sameData };
 
@@ -74,7 +75,7 @@ function load() {
         if (r.fallback === undefined && sporty && r.placement === 'beforeWork') r.fallback = 'afterWork';
       }
       s.meta ||= {};
-      if (cleanupSeeds(s) + joinTwins(s)) localStorage.setItem(KEY, JSON.stringify(s));
+      if (cleanupSeeds(s) + joinTwins(s) + settleChecks(s)) localStorage.setItem(KEY, JSON.stringify(s));
       return s;
     }
   } catch (e) { console.warn('Konnte Daten nicht laden', e); }
@@ -259,6 +260,46 @@ function repoint(s) {
   return n;
 }
 
+/**
+ * Planen Handy und PC dieselbe Woche getrennt, gewinnt beim Abgleich der neuere Plan. Häkchen aus dem anderen
+ * zeigen dann auf Blöcke, die es nicht mehr gibt: In der Liste wären sie weg, gezählt würden sie weiter. Hier
+ * bekommen sie den Block derselben Gewohnheit am selben Tag. Ist der auch schon abgehakt, bleibt nur ein Häkchen.
+ * Liegt die Gewohnheit drüben an einem anderen Tag dieser Woche, rückt sie auf den Tag, an dem sie geschafft wurde.
+ */
+function settleChecks(s) {
+  let n = 0;
+  for (const [k, c] of Object.entries(s.checks)) {
+    if (c.deleted || c.kind !== 'routine' || !c.date || !(c.done || c.skipped)) continue;
+    const ws = weekStart(c.date);
+    let blocks = s.plans[ws]?.blocks;
+    if (!blocks || blocks.some((b) => b.id === c.blockId && b.date === c.date)) continue;
+    const checkOf = (b) => { const x = s.checks[`${b.date}|${b.id}`]; return x && !x.deleted ? x : null; };
+    const home = () => blocks.filter((b) => b.kind === 'routine' && b.refId === c.refId && b.date === c.date);
+    let homes = home();
+    if (!homes.length && c.done && ws >= weekStart(today())) {
+      const b = blocks.find((x) => x.kind === 'routine' && x.refId === c.refId && x.date > c.date && !x.locked && !checkOf(x));
+      if (b) {
+        const dur = b.end - b.start, at = c.doneAt && new Date(c.doneAt), m = at ? at.getHours() * 60 + at.getMinutes() : b.end;
+        const start = Math.max(0, Math.round(((m < DAY_START ? DAY : m) - dur) / 5) * 5); // endet, als sie abgehakt wurde
+        s.plans[ws] = patchBlocks(s.plans[ws], blocks.filter((x) => x.parent !== b.id).map((x) => (x === b ? { ...b, date: c.date, start, end: start + dur } : x)));
+        blocks = s.plans[ws].blocks;
+        homes = home();
+      }
+    }
+    if (!homes.length) continue;
+    const b = homes.find((h) => !checkOf(h)?.done) || homes[0];
+    const key = `${b.date}|${b.id}`, has = checkOf(b);
+    if (c.done || !has) {
+      const rest = { flower: has?.flower || c.flower || null, feeling: has?.feeling || c.feeling || null, note: has?.note || c.note || '' };
+      const next = has?.done ? { ...has, ...rest } : { ...c, ...rest, blockId: b.id, title: b.title, mini: !!b.mini };
+      if (!has || JSON.stringify(next) !== JSON.stringify(has)) s.checks[key] = { ...next, _u: tick(Math.max(c._u || 0, s.checks[key]?._u || 0)) };
+    }
+    s.checks[k] = { ...c, deleted: true, _u: tick(c._u) };
+    n++;
+  }
+  return n;
+}
+
 /** Zwei Gewohnheiten von Hand zusammenführen */
 export function joinRoutines(keepId, goneId) {
   const r = state.routines[goneId];
@@ -279,6 +320,7 @@ function take(data, { first = false } = {}) {
   state.settings = withDefaults(state.settings);
   cleanupSeeds(state);
   joinTwins(state);
+  settleChecks(state);
   return !sameData(before, state);
 }
 

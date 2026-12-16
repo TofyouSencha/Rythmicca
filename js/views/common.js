@@ -3,12 +3,12 @@
 import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, DAY, WEEKDAYS } from '../time.js';
 import { put, remove, get, getState, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, skipEvent, nextOf, repeatText, saveDays } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone } from '../logic.js';
 import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
 import { startTimer, timeable, timerFor } from './timer.js';
-import { FLOWERS, flowerOf, sprite, grow, blockOf } from '../garden.js';
+import { FLOWERS, TREES, plantOf, sprite, grow, blockOf } from '../garden.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei', vacation: 'Urlaub', sick: 'Krank' };
 export const ABSENT_EMOJI = { vacation: '🌴', sick: '🤒' };
@@ -105,7 +105,7 @@ export function onCheck(plan, id) {
   if (b.kind === 'task') {
     const wasDone = !!get('tasks', b.refId)?.done;
     setCheck(b, { done: !wasDone });
-    if (!wasDone) toast('Erledigt ✓');
+    if (!wasDone) taskPlant(b.refId);
     return;
   }
   if (c?.done) { setCheck(b, { done: false, feeling: null, skipped: false }); return; }
@@ -118,26 +118,73 @@ export function complete(plan, id) {
   const b = findBlock(plan, id);
   if (!b) return;
   if (!isDone(b)) setCheck(b, { done: true, skipped: false });
-  doneSheet(b);
+  if (b.kind === 'task') taskPlant(b.refId); else doneSheet(b);
 }
 
 /** Timer für einen Block starten */
 export function timerStart(plan, id) { const b = findBlock(plan, id); if (b) startTimer(b); }
 
-/** Blume in der Landschaft angetippt: zeigen, was dahintersteht, und ändern lassen */
-export function flowerSheet(key) { const b = blockOf(key); if (b) doneSheet(b, { later: true }); }
+/** Blume oder Baum in der Landschaft angetippt: zeigen, was dahintersteht, und ändern lassen */
+export function flowerSheet(key) {
+  const [kind, id] = key.split('|');
+  if (kind === 'task') { taskPlant(id, { later: true }); return; }
+  if (kind === 'week') { weekPlant(id); return; }
+  const b = blockOf(key);
+  if (b) doneSheet(b, { later: true });
+}
+
+const pickerHtml = (items, cur) => `
+    <div class="fl-pick ${items === TREES ? 'trees' : ''}" role="group" aria-label="${items === TREES ? 'Baum' : 'Blume'} aussuchen">
+      ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, 1.5)}</button>`).join('')}
+    </div>`;
+
+/** Nur aussuchen: Ein Tipp pflanzt und schließt das Fenster */
+function plantSheet({ title, line, tree, cur, save, key, where = '' }) {
+  let now = cur;
+  openSheet({
+    title,
+    body: `<p class="ok-line">${icon('check', 16)} <span>${line}</span></p>${pickerHtml(tree ? TREES : FLOWERS, cur)}
+      <p class="fl-name muted">${cur ? `Gepflanzt: ${plantOf(cur, tree).name}` : `Ohne Auswahl wächst hier ${tree ? 'ein Setzling' : 'eine Knospe'}.`}</p>`,
+    onClose: () => {
+      if (!now || now === cur) return;
+      grow(key);
+      toast(`${plantOf(now, tree).name} gepflanzt${where}`);
+    },
+    handlers: { click: { plant: (el, _, { close }) => { now = el.dataset.val; save(now); pick(el); close(); } } },
+  });
+}
+
+/** Aufgabe geschafft: Blume aussuchen, bei wichtigen einen Baum */
+export function taskPlant(id, { later = false } = {}) {
+  const t = getState().tasks[id];
+  if (!t?.done) return;
+  const tree = !!t.important;
+  plantSheet({
+    title: t.title, tree, cur: plantOf(t.flower, tree).id === t.flower ? t.flower : null, key: `task|${id}`,
+    line: later ? `${tree ? 'Wichtige Aufgabe, erledigt' : 'Erledigt'} am ${fmtDateLong(today(t.doneAt))}` : tree ? 'Wichtiges geschafft! Dafür darfst du einen Baum pflanzen.' : 'Erledigt! Such dir eine Blume aus.',
+    save: (flower) => put('tasks', id, { flower }),
+  });
+}
+
+/** Alle geplanten Gewohnheiten einer Woche geschafft: ein Baum für die Wochenwiese */
+function weekPlant(ws) {
+  const cur = getDay(ws).weekTree || null;
+  plantSheet({
+    title: 'Ganze Woche geschafft', tree: true, cur, key: `week|${ws}`, where: cur ? '' : '. Der Baum steht unten in „Woche“.',
+    line: 'Jede geplante Gewohnheit dieser Woche ist abgehakt. Dafür gibt es einen Baum.',
+    save: (weekTree) => setDay(ws, { weekTree }),
+  });
+}
 
 /** Nach dem Abhaken: Blume aussuchen, dann Gefühl und Notiz. Ein Tipp speichert sofort. `later` = aus der Landschaft geöffnet */
 function doneSheet(b, { later = false } = {}) {
   const c = getCheck(b.date, b.id) || {};
   let feeling = c.feeling || null, flower = c.flower || null;
   const before = flower;
-  const chosen = () => (flower ? flowerOf(flower).name : 'Noch keine ausgesucht');
+  const chosen = () => (flower ? plantOf(flower).name : 'Noch keine ausgesucht');
   const body = () => `
     <p class="ok-line">${icon('check', 16)} ${later ? `Geschafft am ${fmtDateLong(b.date)}` : 'Geschafft! Such dir eine Blume aus.'}</p>
-    <div class="fl-pick" role="group" aria-label="Blume aussuchen">
-      ${FLOWERS.map((f) => `<button type="button" class="${flower === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${flower === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, 1.5)}</button>`).join('')}
-    </div>
+    ${pickerHtml(FLOWERS, flower)}
     <p class="fl-name" role="status">${chosen()}</p>
     <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? (freiwillig)</p>
     <div class="feel-pick">
@@ -158,9 +205,12 @@ function doneSheet(b, { later = false } = {}) {
     body: body(),
     draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; Blume und Gefühl werden beim Antippen gespeichert
     onClose: () => {
-      if (!flower || flower === before) return;
-      grow(`${b.date}|${b.id}`);
-      toast(`${flowerOf(flower).name} gepflanzt`);
+      if (flower && flower !== before) {
+        grow(`${b.date}|${b.id}`);
+        toast(`${plantOf(flower).name} gepflanzt`);
+      }
+      const ws = weekStart(b.date);
+      if (!later && isDone(b) && weekDone(ws) && !getDay(ws).weekTree) weekPlant(ws);
     },
     handlers: {
       click: {

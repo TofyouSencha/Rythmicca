@@ -1,48 +1,103 @@
-// Blumen: Bilder passen zur Liste, jede erledigte Gewohnheit wird genau eine Blume. node tests/flowers.test.mjs
+// Blumen und Bäume: Bilder passen zur Liste, gepflanzt ist genau, was geschafft ist. node tests/flowers.test.mjs
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { FLOWERS, BUD } = await import('../flowers/flowers.js');
+const { FLOWERS, TREES, BUD, SAPLING } = await import('../flowers/flowers.js');
 const S = await import('../js/store.js');
 const L = await import('../js/logic.js');
+const T = await import('../js/time.js');
 const G = await import('../js/garden.js');
 
 // ---------- Bilder (gelten auch für ausgetauschte) ----------
-for (const f of [...FLOWERS, BUD]) {
-  const b = fs.readFileSync(new URL(`../flowers/${f.id}.png`, import.meta.url));
-  assert.equal(b.toString('latin1', 1, 4), 'PNG', `${f.id}: kein PNG`);
-  const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
-  assert.ok(w <= 32 && h <= 32, `${f.id}: ${w} x ${h} Pixel, höchstens 32 x 32`);
-  assert.equal(w, h, `${f.id}: muss quadratisch sein, sonst wird es verzerrt`);
+for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]]]) {
+  for (const f of all) {
+    const b = fs.readFileSync(new URL(`../flowers/${f.id}.png`, import.meta.url));
+    assert.equal(b.toString('latin1', 1, 4), 'PNG', `${f.id}: kein PNG`);
+    const w = b.readUInt32BE(16), h = b.readUInt32BE(20);
+    assert.ok(w <= max && h <= max, `${f.id}: ${w} x ${h} Pixel, höchstens ${max} x ${max}`);
+    assert.equal(w, h, `${f.id}: muss quadratisch sein, sonst wird es verzerrt`);
+  }
 }
-assert.equal(new Set(FLOWERS.map((f) => f.id)).size, FLOWERS.length, 'jede id nur einmal');
+const all = [...FLOWERS, ...TREES, BUD, SAPLING];
+assert.equal(new Set(all.map((f) => f.id)).size, all.length, 'jede id nur einmal');
 
-// ---------- Pflanzen ----------
-const b = (id, date, o = {}) => ({ id, date, kind: 'routine', refId: 'r', title: 'Sport', ...o });
-const mo = '2026-12-14', di = '2026-12-15';
-L.setCheck(b('1', di), { done: true });
-await new Promise((r) => setTimeout(r, 3));
-L.setCheck(b('2', mo), { done: true, flower: 'tulpe' });
-L.setCheck(b('3', mo, { kind: 'task' }), { done: true });
-L.setCheck(b('4', mo), { done: false, skipped: true });
-const ids = (d) => G.planted(d).map((c) => c.blockId);
-assert.deepEqual(ids([mo, di]), ['1', '2'], 'nur erledigte Gewohnheiten, in der Reihenfolge des Pflanzens');
-assert.deepEqual(ids([mo]), ['2']);
-// Gefühl und andere Blume ändern den Platz nicht
-const at = S.get('checks', `${di}|1`).doneAt;
-L.setCheck(b('1', di), { done: true, flower: 'kornblume', feeling: 'good' });
-assert.equal(S.get('checks', `${di}|1`).doneAt, at);
-assert.deepEqual(ids([mo, di]), ['1', '2']);
-// Häkchen weg: Blume weg, auch beim nächsten Abhaken
-L.setCheck(b('2', mo), { done: false });
-assert.deepEqual(ids([mo]), []);
-L.setCheck(b('2', mo), { done: true });
-assert.equal(S.get('checks', `${mo}|2`).flower, null);
-assert.equal(G.flowerOf(null).id, 'knospe');
-assert.equal(G.flowerOf('gibt-es-nicht-mehr').id, 'knospe');
-assert.equal(G.blockOf(`${di}|1`).title, 'Sport');
+// ---------- Gewohnheiten: genau, was die Liste als erledigt zeigt ----------
+const t = T.today(), ws = T.weekStart(t), week = T.weekDates(ws);
+const pause = () => new Promise((r) => setTimeout(r, 3));
+const block = (id, date, refId, o = {}) => ({ id, date, kind: 'routine', refId, title: refId, start: 600, end: 660, ...o });
+const plan = (blocks) => S.putPlan(ws, { weekStart: ws, blocks, nights: {} });
+const A = block('a', t, 'sport'), B = block('b', t, 'lesen'), C = block('c', week[6] === t ? week[0] : week[6], 'sport');
+plan([A, B, C]);
+const keys = (d = [t]) => G.planted(d).map((c) => c.key);
+L.setCheck(B, { done: true, flower: 'tulpe' }); await pause();
+L.setCheck(A, { done: true });
+assert.deepEqual(keys(), [`${t}|b`, `${t}|a`], 'in der Reihenfolge des Pflanzens');
+L.setCheck(A, { done: true, flower: 'kornblume', feeling: 'good' });
+assert.deepEqual(keys(), [`${t}|b`, `${t}|a`], 'Blume und Gefühl ändern den Platz nicht');
+L.setCheck(B, { done: false });
+assert.deepEqual(keys(), [`${t}|a`]);
+L.setCheck(B, { done: true });
+assert.equal(L.getCheck(t, 'b').flower, null, 'neu abgehakt, neu aussuchen');
+
+// Handy und PC haben getrennt geplant: Häkchen finden zum neuen Block, nichts zählt doppelt
+const pc = JSON.parse(JSON.stringify(S.snapshot()));
+pc.checks = {};
+pc.plans[ws] = { ...pc.plans[ws], generatedAt: Date.now() + 50, _u: Date.now() + 50, blocks: [block('A2', t, 'sport'), block('B2', t, 'lesen'), C] };
+S.absorb(pc);
+assert.deepEqual(keys().sort(), [`${t}|A2`, `${t}|B2`]);
+assert.equal(L.getCheck(t, 'A2').flower, 'kornblume');
+assert.equal(L.getCheck(t, 'A2').feeling, 'good');
+// Und der Bestand mit überzähligen Häkchen (Stand v1.16) räumt sich auf
+const old = JSON.parse(JSON.stringify(S.snapshot()));
+old.checks = { [`${t}|alt1`]: { date: t, blockId: 'alt1', kind: 'routine', refId: 'sport', title: 'sport', done: true, _u: Date.now() }, [`${t}|alt2`]: { date: t, blockId: 'alt2', kind: 'routine', refId: 'weg', title: 'weg', done: true, _u: Date.now() } };
+S.absorb(old);
+assert.deepEqual(keys().sort(), [`${t}|A2`, `${t}|B2`], 'zwei erledigt, zwei gepflanzt');
+const before = JSON.stringify(S.snapshot());
+S.absorb(JSON.parse(before));
+assert.equal(JSON.stringify(S.snapshot()), before, 'nochmal abgleichen ändert nichts');
+
+// Verschoben wandert das Häkchen mit, aus dem Plan entfernt ist es weg
+const other = week.find((d) => d !== t && d !== C.date);
+L.updateBlock(ws, 'B2', { date: other });
+assert.deepEqual([keys(), keys([other])], [[`${t}|A2`], [`${other}|B2`]]);
+L.removeBlock(ws, 'B2');
+assert.deepEqual(keys([other]), []);
+
+// ---------- Aufgaben: Blume, wichtige ein Baum ----------
+S.put('tasks', 'k', { id: 'k', title: 'Klein', dur: 30, important: false, done: false });
+S.put('tasks', 'w', { id: 'w', title: 'Wichtig', dur: 30, important: true, done: false });
+assert.equal(keys().length, 1, 'offene Aufgaben pflanzen nichts');
+L.toggleTask('k', true); await pause(); L.toggleTask('w', true);
+let got = G.planted([t]).filter((c) => c.kind === 'task');
+assert.deepEqual(got.map((c) => [c.key, c.tree, G.plantOf(c.flower, c.tree).id]), [['task|k', false, 'knospe'], ['task|w', true, 'setzling']]);
+S.put('tasks', 'w', { flower: 'eiche' });
+S.remove('tasks', 'w'); S.remove('tasks', 'k');
+got = G.planted([t]).filter((c) => c.kind === 'task');
+assert.deepEqual(got.map((c) => c.flower), ['eiche'], 'aufgeräumt: Ausgesuchtes bleibt stehen');
+S.put('tasks', 'n', { id: 'n', title: 'Neu', done: false }); L.toggleTask('n', true); S.put('tasks', 'n', { flower: 'tulpe' }); L.toggleTask('n', false);
+assert.equal(S.get('tasks', 'n').flower, null);
+// Über den Wochenplan abgehakt zählt sie nur einmal
+L.setCheck({ id: 'tb', date: t, kind: 'task', refId: 'n', title: 'Neu' }, { done: true });
+assert.equal(G.planted([t]).filter((c) => c.key === 'task|n').length, 1);
+
+// ---------- Ganze Woche geschafft: ein Baum ----------
+assert.equal(L.weekDone(ws), false);
+assert.ok(!keys(week).includes(`week|${ws}`));
+L.setCheck(C, { done: true });
+assert.equal(L.weekDone(ws), true);
+assert.ok(G.planted(week).some((c) => c.kind === 'week' && c.tree));
+assert.ok(!keys().some((k) => k.startsWith('week')), 'steht nur in der Wochenwiese');
+L.setDay(ws, { weekTree: 'birke' });
+assert.equal(G.planted(week).find((c) => c.kind === 'week').flower, 'birke');
+L.setCheck(C, { done: false, skipped: true });
+assert.ok(!keys(week).includes(`week|${ws}`));
+plan([]);
+assert.equal(L.weekDone(ws), false, 'ohne geplante Gewohnheiten kein Baum');
+
+assert.equal(G.plantOf('gibt-es-nicht-mehr').id, 'knospe');
+assert.equal(G.plantOf('tulpe', true).id, 'setzling');
 
 // Plätze: immer im Bild und nie genau übereinander
 const spots = Array.from({ length: 60 }, (_, i) => G.spot(i));
@@ -51,4 +106,4 @@ for (const [i, [x, y]] of spots.entries()) {
   for (const [u, v] of spots.slice(0, i)) assert.ok(Math.hypot(x - u, y - v) > 0.05);
 }
 
-console.log('✓ Blumen: alle Prüfungen bestanden');
+console.log('✓ Blumen und Bäume: alle Prüfungen bestanden');

@@ -141,10 +141,18 @@ Daten überall gleich.
   Verschobene Einträge sind gesperrt 🔒 und bleiben bei „Neu vorschlagen“ stehen.
 - **Danebengetippt?** Schließt sich ein Fenster, bevor du gespeichert hast, merkt sich die App deine
   Eingaben. Öffne es noch einmal und tippe oben auf **Wiederherstellen**. (Pro Gerät, 7 Tage lang.)
-- **Blumen pflanzen:** Hakst du eine Gewohnheit ab, suchst du dir eine von zehn Blumen aus. Sie wächst auf
+- **Blumen pflanzen:** Hakst du eine Gewohnheit oder Aufgabe ab, suchst du dir eine von zehn Blumen aus. Sie wächst auf
   „Heute“ in der Landschaft unter Sonne und Mond. Ganz unten in **Woche** stehen alle Blumen der Woche zusammen,
   beim Zurückblättern auch die früherer Wochen. Ohne Auswahl steht dort eine kleine Knospe. Tippe eine Blume an,
   um zu sehen, wofür sie steht, oder um sie zu ändern. Nimmst du das Häkchen zurück, verschwindet die Blume.
+- **Bäume:** Für eine **wichtige** Aufgabe pflanzt du einen Baum: Eiche, Birke oder Fichte. Noch einen gibt es, wenn
+  in einer Woche jede geplante Gewohnheit abgehakt ist. Er steht in der Wochenwiese.
+- **Wetter:** Der Himmel auf „Heute“ zeigt Wolken, Regen, Schnee oder Gewitter an deinem Ort. Dafür muss unter
+  Einstellungen → Ort für Himmel und Wetter ein Ort stehen. Die Daten kommen von Open-Meteo, das dabei nur den
+  auf etwa 10 km gerundeten Ort erfährt. Dort lässt sich das Wetter auch ausschalten.
+- **Tagesform:** Hast du schlecht oder kurz geschlafen, schlägt „Heute“ nach der Schlaf-Frage vor, es ruhiger
+  anzugehen, und bietet die kleine Version einer Gewohnheit an. Verglichen wird mit deinem eigenen Durchschnitt.
+  Das ist nur ein Vorschlag, mit dem X blendest du ihn für den Tag aus.
 - **Gewohnheit abhaken:** Ein Tipp auf den Kreis genügt, sie wird durchgestrichen. Das Gefühl und eine Notiz
   sind freiwillig. Noch ein Tipp auf den Kreis nimmt das Häkchen zurück.
 - **Nach Mitternacht:** Der Tag wechselt erst um 4 Uhr. Kommst du spät von der Schicht, zeigt „Heute“ noch
@@ -175,9 +183,9 @@ Daten überall gleich.
   `node tests/version.test.mjs --write` aufrufen. Das setzt in `sw.js` die `VERSION` und in
   `index.html` die Prüfsumme der Schutzregel. Die Geräte laden die neue
   Version beim nächsten Öffnen im Hintergrund, und die App startet danach einmal neu.
-- **Blumen austauschen:** Im Ordner `flowers` liegt je Blume ein Bild, z. B. `tulpe.png`. Ersetze es unter demselben
+- **Blumen und Bäume austauschen:** Im Ordner `flowers` liegt je Pflanze ein Bild, z. B. `tulpe.png`. Ersetze es unter demselben
   Namen, dann sehen auch die schon gepflanzten Blumen neu aus. Das Bild muss ein quadratisches PNG mit höchstens
-  32 x 32 Pixeln und durchsichtigem Hintergrund sein, der Stiel steht unten in der Mitte. Für eine neue Blume kommt
+  32 x 32 Pixeln (Bäume 48 x 48) und durchsichtigem Hintergrund sein, der Stiel steht unten in der Mitte. Für eine neue Blume kommt
   in `flowers/flowers.js` eine Zeile dazu und in `sw.js` das Bild in die Liste `FILES`. Danach einmal
   `node tests/version.test.mjs --write` wie bei jedem Update.
 - **Lokal testen:** im App-Ordner `python -m http.server 8765` starten und

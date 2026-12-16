@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   calendarId: null,
   theme: 'auto',
   place: null,             // Ort für Sonnenauf-/-untergang { lat, lon, name }, null = aus der Zeitzone geschätzt
+  weather: true,           // Wetter im Himmel auf „Heute“ zeigen (nur mit eingetragenem Ort)
   timeFormat: 'h24',       // Uhrzeiten als 17:30 ('h24') oder 5:30 PM ('h12')
 };
 

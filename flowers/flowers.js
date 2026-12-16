@@ -1,9 +1,10 @@
-// Die Blumen zum Pflanzen. Jede ist ein Bild in diesem Ordner: <id>.png, höchstens 32 x 32 Pixel,
-// durchsichtiger Hintergrund, der Stiel steht unten in der Mitte.
+// Blumen und Bäume zum Pflanzen. Jede Art ist ein quadratisches Bild in diesem Ordner: <id>.png mit
+// durchsichtigem Hintergrund, der Stiel oder Stamm steht unten in der Mitte.
+// Blumen haben höchstens 32 x 32 Pixel, Bäume höchstens 48 x 48.
 //
 // Austauschen: das Bild unter demselben Namen ersetzen. Neu oder weg: hier eine Zeile ergänzen oder löschen.
 // Danach: node tests/version.test.mjs --write
-// Eine `id` bitte nicht umbenennen: Schon gepflanzte Blumen merken sie sich.
+// Eine `id` bitte nicht umbenennen: Schon Gepflanztes merkt sie sich.
 export const FLOWERS = [
   { id: 'gaensebluemchen', name: 'Gänseblümchen' },
   { id: 'sonnenblume', name: 'Sonnenblume' },
@@ -17,5 +18,13 @@ export const FLOWERS = [
   { id: 'vergissmeinnicht', name: 'Vergissmeinnicht' },
 ];
 
-/** Geschafft, aber noch keine Blume ausgesucht */
+/** Für wichtige Aufgaben und für Wochen, in denen jede geplante Gewohnheit geschafft ist */
+export const TREES = [
+  { id: 'eiche', name: 'Eiche' },
+  { id: 'birke', name: 'Birke' },
+  { id: 'fichte', name: 'Fichte' },
+];
+
+/** Geschafft, aber noch nichts ausgesucht */
 export const BUD = { id: 'knospe', name: 'Knospe' };
+export const SAPLING = { id: 'setzling', name: 'Setzling' };

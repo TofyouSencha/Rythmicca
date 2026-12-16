@@ -135,7 +135,7 @@ assert.equal(on('Essen', next).filter((d) => d === mine.date).length + on('essen
 const late = S.snapshot();
 late.checks = { ...late.checks, y: { date: day(12), blockId: 'y', kind: 'routine', refId: 'a', done: true, _u: now } };
 S.absorb(JSON.parse(JSON.stringify(late)));
-assert.equal(S.get('checks', 'y').refId, 'b');
+assert.equal(S.list('checks').find((c) => c.date === day(12) && c.done)?.refId, 'b');
 // Andere Uhrzeit: könnte Absicht sein, also nicht von allein zusammenführen
 S.put('routines', 'c', twin({ id: 'c', time: '12:00' }));
 S.absorb(JSON.parse(JSON.stringify(S.snapshot())));

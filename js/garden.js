@@ -1,30 +1,52 @@
-// Gepflanzte Blumen: Jede erledigte Gewohnheit ist eine Blume in der Landschaft (Heute und Woche).
-// Die Bilder und ihre Liste liegen im Ordner flowers/ und lassen sich dort austauschen.
+// Landschaft (Heute und Woche): Jede erledigte Gewohnheit und Aufgabe ist eine Blume, jede wichtige Aufgabe und
+// jede vollständig geschaffte Woche ein Baum. Die Bilder und ihre Listen liegen in flowers/ und lassen sich dort austauschen.
 
-import { FLOWERS, BUD } from '../flowers/flowers.js';
-import { list, get } from './store.js';
-import { fmtDateShort } from './time.js';
+import { FLOWERS, TREES, BUD, SAPLING } from '../flowers/flowers.js';
+import { list, get, getState } from './store.js';
+import { getPlan, getCheck, getDay, weekDone } from './logic.js';
+import { fmtDateShort, today, weekStart } from './time.js';
 import { esc } from './ui.js';
 
-export { FLOWERS };
+export { FLOWERS, TREES };
 
-/** Blume zu einer Kennung. Keine gewählt oder nicht mehr vorhanden: Knospe */
-export const flowerOf = (id) => FLOWERS.find((f) => f.id === id) || BUD;
+/** Pflanze zu einer Kennung. Nichts gewählt oder nicht mehr vorhanden: Knospe bzw. Setzling */
+export const plantOf = (id, tree = false) => (tree ? TREES : FLOWERS).find((f) => f.id === id) || (tree ? SAPLING : BUD);
 const src = (f) => `flowers/${f.id}.png`;
+const sizeOf = (f) => (f === SAPLING || TREES.includes(f) ? 48 : 32);
 
-/** Kantenlänge eines 32er-Bildes, sodass jeder Bildpunkt auf ganze Gerätepixel fällt: Nur so bleibt es scharf */
-export function spriteSize(scale) {
+/** Kantenlänge eines Bildes, sodass jeder Bildpunkt auf ganze Gerätepixel fällt: Nur so bleibt es scharf */
+export function spriteSize(scale, px = 32) {
   const dpr = globalThis.devicePixelRatio || 1;
-  return (32 * Math.max(1, Math.round(scale * dpr))) / dpr;
+  return (px * Math.max(1, Math.round(scale * dpr))) / dpr;
 }
 
-export const sprite = (f, scale) => `<img class="px" src="${src(f)}" alt="" style="--s:${spriteSize(scale)}px" draggable="false">`;
+export const sprite = (f, scale) => `<img class="px" src="${src(f)}" alt="" style="--s:${spriteSize(scale, sizeOf(f))}px" draggable="false">`;
 
-/** Alles Geschaffte an diesen Tagen, in der Reihenfolge, in der es gepflanzt wurde */
+/**
+ * Alles Geschaffte an diesen Tagen, in der Reihenfolge, in der es gepflanzt wurde:
+ * { key, kind: 'routine' | 'task' | 'week', tree, flower, title, date, at }
+ * Bei Gewohnheiten zählt genau das, was auch in der Tagesliste abgehakt ist.
+ */
 export function planted(dates) {
-  const on = new Set(dates);
-  return list('checks').filter((c) => c.kind === 'routine' && c.done && on.has(c.date))
-    .sort((a, b) => (a.doneAt || 0) - (b.doneAt || 0) || a.date.localeCompare(b.date) || String(a.blockId).localeCompare(String(b.blockId)));
+  const on = new Set(dates), out = [], seen = new Set();
+  const add = (c, b) => { seen.add(`${c.date}|${c.refId}`); out.push({ key: `${c.date}|${c.blockId}`, kind: 'routine', tree: false, flower: c.flower, title: b.title, date: c.date, at: c.doneAt || 0 }); };
+  for (const d of on) for (const b of getPlan(weekStart(d))?.blocks || []) {
+    const c = b.date === d && b.kind === 'routine' && getCheck(d, b.id);
+    if (c?.done) add(c, b);
+  }
+  // Geschafft und ausgesucht, aber inzwischen nicht mehr im Plan: Die Blume bleibt
+  for (const c of list('checks')) if (c.kind === 'routine' && c.done && c.flower && on.has(c.date) && !seen.has(`${c.date}|${c.refId}`)) add(c, c);
+  for (const t of Object.values(getState().tasks)) {
+    const date = t.done && t.doneAt && today(t.doneAt);
+    if (!date || !on.has(date) || (t.deleted && !t.flower)) continue; // aufgeräumte Aufgaben behalten ihre Blume
+    out.push({ key: `task|${t.id}`, kind: 'task', tree: !!t.important, flower: t.flower, title: t.title, date, at: t.doneAt });
+  }
+  const ws = [...on].sort()[0];
+  if (on.size === 7 && weekDone(ws)) {
+    const at = Math.max(0, ...out.filter((x) => x.kind === 'routine').map((x) => x.at));
+    out.push({ key: `week|${ws}`, kind: 'week', tree: true, flower: getDay(ws).weekTree, title: 'Alle Gewohnheiten der Woche geschafft', date: null, at: at + 0.5 });
+  }
+  return out.sort((a, b) => a.at - b.at || String(a.date).localeCompare(String(b.date)) || a.key.localeCompare(b.key));
 }
 
 const frac = (v) => v - Math.floor(v);
@@ -32,11 +54,11 @@ const frac = (v) => v - Math.floor(v);
 export const spot = (n) => [frac(0.5 + n * 0.618034), frac(0.35 + n * 0.754878)];
 
 /** Blumenbeet als HTML. Wohin es gehört, bestimmt die Umgebung über --lo und --hi (Abstand vom unteren Rand). */
-export function bed(checks, scale) {
-  return `<div class="bed" style="--s:${spriteSize(scale)}px">${checks.map((c, i) => {
-    const [x, y] = spot(i), f = flowerOf(c.flower);
-    const label = `${f.name}: ${c.title}, ${fmtDateShort(c.date)}`;
-    return `<button type="button" class="fl" data-act="flower" data-id="${esc(`${c.date}|${c.blockId}`)}" style="--x:${x.toFixed(3)};--y:${y.toFixed(3)};z-index:${100 - Math.round(y * 99)}" aria-label="${esc(label)}" title="${esc(label)}">${sprite(f, scale)}</button>`;
+export function bed(items, scale) {
+  return `<div class="bed">${items.map((c, i) => {
+    const f = plantOf(c.flower, c.tree), [x, y0] = spot(i), y = c.tree ? 0.5 + y0 / 2 : y0; // Bäume stehen weiter hinten
+    const label = `${f.name}: ${c.title}${c.date ? `, ${fmtDateShort(c.date)}` : ''}`;
+    return `<button type="button" class="fl" data-act="flower" data-id="${esc(c.key)}" style="--s:${spriteSize(scale, sizeOf(f))}px;--x:${x.toFixed(3)};--y:${y.toFixed(3)};z-index:${100 - Math.round(y * 99)}" aria-label="${esc(label)}" title="${esc(label)}">${sprite(f, scale)}</button>`;
   }).join('')}</div>`;
 }
 
@@ -46,12 +68,15 @@ const TUFTS = Array.from({ length: 26 }, (_, i) => [frac(0.13 + i * 0.618034), f
 /** Wiese am Ende der Wochenansicht */
 export function meadow(dates, title, empty) {
   const all = planted(dates);
-  const n = all.length, days = new Set(all.map((c) => c.date)).size;
+  const n = all.length, days = new Set(all.map((c) => c.date).filter(Boolean)).size;
+  const count = (kind, one, many) => { const k = all.filter((c) => c.kind === kind).length; return k ? [k === 1 ? `eine ${one}` : `${k} ${many}`] : []; };
+  const what = [...count('routine', 'Gewohnheit', 'Gewohnheiten'), ...count('task', 'Aufgabe', 'Aufgaben')].join(' und ');
+  const sum = `${what[0]?.toUpperCase()}${what.slice(1)} an ${days === 1 ? 'einem Tag' : `${days} Tagen`} geschafft${all.some((c) => c.kind === 'week') ? '. Alle geplanten Gewohnheiten sind dabei: Dafür steht ein Baum.' : ''}`;
   return `
     <section class="meadow" aria-label="${esc(title)}">
       <div class="mw-head">
         <h2>${esc(title)}</h2>
-        <p class="muted small">${n ? `${n === 1 ? 'Eine Gewohnheit' : `${n} Gewohnheiten`} an ${days === 1 ? 'einem Tag' : `${days} Tagen`} geschafft` : esc(empty)}</p>
+        <p class="muted small">${n ? sum : esc(empty)}</p>
       </div>
       <div class="mw-land">
         <svg viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">
@@ -65,12 +90,12 @@ export function meadow(dates, title, empty) {
     </section>`;
 }
 
-/** Frisch gepflanzt: Die Blume wächst einmal aus dem Boden */
+/** Frisch gepflanzt: Blume oder Baum wächst einmal aus dem Boden */
 export function grow(key) {
   for (const el of document.querySelectorAll('[data-act="flower"]')) if (el.dataset.id === key) el.classList.add('grow');
 }
 
-/** Eintrag zu einer Blume, als Block für das Fenster „Wie war es?“ */
+/** Häkchen zu einer Blume, als Block für das Fenster „Wie war es?“ */
 export function blockOf(key) {
   const c = get('checks', key);
   return c && { id: c.blockId, date: c.date, kind: c.kind, refId: c.refId, title: c.title, mini: c.mini, emoji: get('routines', c.refId)?.emoji };

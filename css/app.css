@@ -383,8 +383,14 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 .s-mlit { fill: #F3F1E2; }
 .s-ghost { opacity: .42; }
 .s-cloud path { fill: #fff; }
-.s-cloud { transform: translate(calc(var(--w, 300px) * .62), var(--y, 30px)); }
-.s-cloud.b { transform: translate(calc(var(--w, 300px) * .16), var(--y, 30px)); }
+.s-cloud { transform: translate(calc(var(--w, 300px) * var(--x, .5) - 24px), var(--y, 30px)); }
+[data-wx="rain"] .s-cloud path, [data-wx="snow"] .s-cloud path, [data-wx="fog"] .s-cloud path { fill: #D5DCE6; }
+[data-wx="storm"] .s-cloud path { fill: #98A2B5; }
+.s-fall { pointer-events: none; }
+.s-drops { fill: none; stroke-linecap: round; }
+.s-drops.rain { stroke: #CFE4FA; stroke-width: 1.5; stroke-opacity: .7; } .s-drops.rain.k1 { stroke-width: 1; stroke-opacity: .5; }
+.s-drops.snow { stroke: #fff; stroke-width: 3.6; stroke-opacity: .95; } .s-drops.snow.k1 { stroke-width: 2.2; stroke-opacity: .75; }
+.s-flash { fill: #E9EEFF; opacity: 0; } .s-bolt { fill: #FFE9A0; opacity: .9; }
 .s-lbl { position: absolute; bottom: 7px; font-size: 12.5px; font-weight: 600; color: #fff; font-variant-numeric: tabular-nums; }
 .s-lbl.from { left: 12px; } .s-lbl.to { right: 12px; }
 .s-pause { position: absolute; top: 6px; right: 6px; width: 30px; height: 30px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgb(10 15 38 / .38); color: #fff; opacity: .75; }
@@ -394,15 +400,23 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
   .s-rays { animation: sky-turn 60s linear infinite var(--ph, 0s); }
   .s-sunglow, .s-halo { animation: sky-breathe 6s ease-in-out infinite var(--ph, 0s); }
   .s-stars circle { animation: sky-twinkle 5s ease-in-out infinite calc(var(--ph, 0s) - var(--d, 0s)); }
-  .s-cloud { animation: sky-drift 110s linear infinite calc(var(--ph, 0s) - 70s); }
-  .s-cloud.b { animation-duration: 160s; animation-delay: calc(var(--ph, 0s) - 40s); }
+  .s-cloud { animation: sky-drift var(--t, 110s) linear infinite calc(var(--ph, 0s) - var(--t, 110s) * var(--x, .5)); }
+  .s-drops { animation: sky-fall var(--t) linear infinite var(--ph, 0s); }
+  .s-sway:has(.snow) { animation: sky-sway 7s ease-in-out infinite alternate var(--ph, 0s); }
+  .s-flash { animation: sky-flash 11s linear infinite var(--ph, 0s); } .s-bolt { animation: sky-bolt 11s linear infinite var(--ph, 0s); }
+  sky-view:not([data-wx="storm"]) .s-flash, sky-view.paused .s-flash { animation: none; }
   sky-view.paused * { animation-play-state: paused; }
 }
 @media (prefers-reduced-motion: reduce) { .s-pause { display: none; } }
 @keyframes sky-turn { to { transform: rotate(360deg); } }
 @keyframes sky-breathe { 50% { transform: scale(1.14); opacity: .8; } }
 @keyframes sky-twinkle { 50% { opacity: .3; } }
-@keyframes sky-drift { from { transform: translate(-70px, var(--y)); } to { transform: translate(calc(var(--w) + 70px), var(--y)); } }
+@keyframes sky-fall { to { transform: translate(var(--dx), var(--h)); } }
+@keyframes sky-sway { from { transform: translateX(-7px); } to { transform: translateX(7px); } }
+/* Sanft und selten: ein Aufleuchten alle 11 Sekunden, kein Flackern */
+@keyframes sky-flash { 0%, 90% { opacity: 0; } 91.5% { opacity: .32; } 96%, 100% { opacity: 0; } }
+@keyframes sky-bolt { 0%, 90% { opacity: 0; } 91% { opacity: .95; } 95%, 100% { opacity: 0; } }
+@keyframes sky-drift { from { transform: translate(-110px, var(--y)); } to { transform: translate(calc(var(--w) + 60px), var(--y)); } }
 
 /* ---------- Blumen (js/garden.js, Bilder in flowers/) ---------- */
 .px { display: block; width: var(--s); height: var(--s); image-rendering: pixelated; user-select: none; }
@@ -427,6 +441,8 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
   display: grid; place-items: center; padding: 8px 0 6px; border: 2px solid transparent; border-radius: 20px;
   background: linear-gradient(var(--mw-sky) 55%, var(--mw-2) 55%) border-box; transition: border-color .15s;
 }
+.fl-pick.trees { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.fl-pick + .fl-name.muted { font-weight: 450; margin: 0 0 8px; }
 .fl-pick button:hover { border-color: var(--field); }
 .fl-pick button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .fl-name { margin-top: -6px; text-align: center; font-weight: 550; font-size: 14.5px; color: var(--ink-2); }
@@ -458,6 +474,14 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
   .mw-land i:nth-of-type(n + 13) { display: block; }
   .tuft { width: 16px; height: 16px; }
 }
+/* Hinweis zur Tagesform */
+.form-hint .card-head { margin-bottom: 4px; }
+.form-hint .card-head h2 { display: flex; align-items: center; gap: 8px; }
+.form-hint .row { margin-top: 12px; }
+.form-hint.low { background: var(--accent-soft); }
+.form-hint.low .btn.ghost { background: var(--surface); }
+.sky-cap a { color: inherit; }
+.wx-cap { margin-top: 2px; }
 .checkin h2 { margin-bottom: 12px; }
 .checkin.quiet { opacity: .8; }
 .scale { display: flex; gap: 6px; }
