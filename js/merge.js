@@ -79,6 +79,12 @@ function planInfo(p) {
 const byTime = (a, b) => a.date.localeCompare(b.date) || a.start - b.start;
 const bare = ({ _u, ...b }) => b;
 
+/**
+ * Spontan Geschafftes: Uhrzeit und Aussehen stehen auch im Häkchen. Daraus lässt sich der Block wieder bauen,
+ * wenn es noch keinen Wochenplan gibt oder ein anderes Gerät die Woche inzwischen neu geplant hat.
+ */
+export const spontanBlock = (c) => ({ id: c.blockId, date: c.date, kind: 'routine', refId: c.refId, title: c.title, ...c.spontan, spontan: true, locked: true });
+
 /** Frisch geplante Woche: Alle Blöcke haben denselben Stand */
 export function newPlan(prev, data) {
   const now = tick(prev?._u);

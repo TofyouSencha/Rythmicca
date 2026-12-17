@@ -1,9 +1,9 @@
 // Gemeinsame Bausteine für Heute- und Wochenansicht.
 
 import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, DAY, WEEKDAYS } from '../time.js';
-import { put, remove, get, getState, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone } from '../logic.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, uid, DAY, DAY_START, WEEKDAYS } from '../time.js';
+import { put, remove, get, getState, list, recentShiftTimes } from '../store.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, spareFor, usualDur, getPlan } from '../logic.js';
 import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
@@ -29,8 +29,10 @@ export function blockRow(b, { checkable = true, showNow = false, timer = false }
   if (b.kind === 'routine' || b.kind === 'task') {
     const mini = done && check ? !!check.mini : !!b.mini; // gemacht zählt mehr als geplant
     const r = get('routines', b.refId), real = mini === !!b.mini ? dur : mini ? r?.mini?.dur : b.full?.dur || r?.minDur;
+    if (b.spontan) { sub = [fmtDur(dur), done && mini && 'Mini-Version', 'spontan'].filter(Boolean).join(' · '); } else {
     if (b.mini && !mini) title = b.full?.title || r?.name || title;
     sub = [real && fmtDur(real), mini && 'Mini-Version', b.alt && 'Ausweichzeit', b.fixed && 'feste Zeit', b.locked && icon('lock', 12)].filter(Boolean).join(' · ');
+    }
   }
   if (b.kind === 'sleep') sub = `bis ${fmt(b.end)} · ${fmtDur(dur).replace(' Std', ' Std')}`;
   if (b.kind === 'shift') sub = `bis ${fmt(b.end)}`;
@@ -97,7 +99,7 @@ export function strengthRow(s, { name = '' } = {}) {
   </span>`;
 }
 
-function findBlock(plan, id) { return plan?.blocks.find((b) => b.id === id); }
+function findBlock(plan, id) { return plan?.blocks.find((b) => b.id === id) || findSpontan(id); }
 
 /** Erledigt? Aufgaben merken es sich selbst, Gewohnheiten im Check-in des Tages */
 export const isDone = (b) => !!(b.kind === 'task' ? get('tasks', b.refId)?.done : getCheck(b.date, b.id)?.done);
@@ -113,6 +115,7 @@ export function onCheck(plan, id) {
     if (!wasDone) taskPlant(b.refId);
     return;
   }
+  if (c?.done && b.spontan) { removeSpontan(b); toast(`„${b.title}“ wieder entfernt`); return; }
   if (c?.done) { setCheck(b, { done: false, feeling: null, skipped: false }); return; }
   setCheck(b, { done: true, skipped: false });
   doneSheet(b);
@@ -186,9 +189,12 @@ function doneSheet(b, { later = false } = {}) {
   const c = getCheck(b.date, b.id) || {};
   let feeling = c.feeling || null, flower = c.flower || null, mini = !!(c.done ? c : b).mini;
   const before = flower, wasMini = mini;
+  let spare = b.spontan && !later ? spareFor(b) : null;
   const picks = { [mini]: flower }; // je Version gemerkt: Umschalten und zurück verliert die Auswahl nicht
-  const line = () => (later ? `Geschafft am ${fmtDateLong(b.date)}` : mini ? 'Auch klein zählt! Such dir etwas aus.' : 'Geschafft! Such dir eine Blume aus.');
+  const line = () => (later ? `Geschafft am ${fmtDateLong(b.date)}` : mini ? 'Auch klein zählt! Such dir etwas aus.' : b.spontan ? 'Spontan geschafft, wie schön! Such dir eine Blume aus.' : 'Geschafft! Such dir eine Blume aus.');
   const chosen = () => (flower ? plantOf(flower).name : 'Noch keine ausgesucht');
+  const when = () => `${fmt(b.start)} bis ${fmt(b.end)}`;
+  const retime = (el, patch) => { b = changeSpontan(b, patch); el.closest('dialog').querySelector('.sp-when summary span').textContent = when(); };
   const body = () => `
     <p class="ok-line">${icon('check', 16)} <span>${line()}</span></p>
     <div class="how">${segmented('how', { full: 'Volle Einheit', mini: 'Mini-Version' }, mini ? 'mini' : 'full', 'how')}</div>
@@ -204,8 +210,14 @@ function doneSheet(b, { later = false } = {}) {
     <label class="field"><span>Notiz (optional)</span>
       <textarea rows="2" name="note" placeholder="z. B. „Draußen laufen war super“">${esc(c.note || '')}</textarea>
     </label>
+    ${b.spontan ? `<details class="sp-when"><summary>${icon('timer', 16)} <span>${when()}</span> <u>ändern</u></summary><div class="sp-time">
+      <label class="field"><span>Beginn</span>${timeInput('', hhmm(b.start), 'data-act="spStart"')}</label>
+      <label class="field"><span>Dauer (Min)</span><input type="number" min="5" step="5" inputmode="numeric" value="${b.end - b.start}" data-act="spDur"></label>
+    </div></details>` : ''}
+    ${spare ? `<div class="sp-spare"><span><b>${esc(b.title)}</b> ist diese Woche jetzt einmal öfter dabei als gewünscht.</span>
+      <button type="button" class="btn small" data-act="spare">${WEEKDAYS[weekdayIdx(spare.date)]}, ${fmt(spare.start)} weglassen</button></div>` : ''}
     <div class="row between gap wrap">
-      ${later ? '<span></span>' : '<button class="btn ghost" data-act="skip">Heute nicht – auch okay</button>'}
+      ${b.spontan ? `<button class="btn ghost danger-text" data-act="unSpontan">${icon('trash', 16)} Entfernen</button>` : later ? '<span></span>' : '<button class="btn ghost" data-act="skip">Heute nicht – auch okay</button>'}
       <button class="btn primary" data-act="save">Fertig</button>
     </div>`;
   openSheet({
@@ -225,6 +237,11 @@ function doneSheet(b, { later = false } = {}) {
         how: (el, _, { dlg }) => {
           mini = el.dataset.val === 'mini';
           flower = picks[mini] || null;
+          if (b.spontan) { // übliche Dauer der gewählten Version, das Ende bleibt
+            retime(el, { start: Math.max(DAY_START, b.end - usualDur(b.refId, mini)) });
+            dlg.querySelector('[data-act=spStart]').value = hhmm(b.start);
+            dlg.querySelector('[data-act=spDur]').value = b.end - b.start;
+          }
           setCheck(b, { done: true, skipped: false, mini, flower });
           pick(el);
           dlg.querySelector('.fl-swap').classList.toggle('is-mini', mini);
@@ -237,6 +254,12 @@ function doneSheet(b, { later = false } = {}) {
           for (const x of el.parentNode.children) { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', x === el); }
           dlg.querySelector('.fl-name').textContent = chosen();
         },
+        spare: (el) => {
+          removeBlock(weekStart(spare.date), spare.id);
+          el.parentNode.innerHTML = `${icon('check', 16)} <span>${WEEKDAYS[weekdayIdx(spare.date)]}, ${fmt(spare.start)} ist wieder frei.</span>`;
+          spare = null;
+        },
+        unSpontan: (_, __, { close }) => { flower = null; removeSpontan(b); close(); toast('Entfernt'); },
         feel: (el) => {
           feeling = el.dataset.val;
           setCheck(b, { done: true, skipped: false, feeling });
@@ -254,6 +277,63 @@ function doneSheet(b, { later = false } = {}) {
           toast('Notiert – morgen ist ein neuer Tag.');
         },
       },
+      change: {
+        spStart: (el) => {
+          if (!el.value) return;
+          let start = toMin(el.value);
+          if (start < DAY_START) start += DAY; // nach Mitternacht gehört noch zum Tag davor
+          retime(el, { start, end: start + b.end - b.start });
+        },
+        spDur: (el) => { retime(el, { end: b.start + Math.max(5, Number(el.value) || 30) }); },
+      },
+    },
+  });
+}
+
+/** „Spontan geschafft“: aussuchen, was es war. Danach kommen Version, Pflanze, Gefühl und Uhrzeit. */
+export function spontanSheet() {
+  const t = today(), week = getPlan(weekStart(t))?.blocks || [];
+  const note = (r) => {
+    const open = openToday(r.id);
+    if (open) return `heute um ${fmt(open.start)} geplant`;
+    if (list('checks').some((c) => c.refId === r.id && c.date === t && c.done)) return 'heute schon geschafft';
+    const next = week.find((b) => b.kind === 'routine' && b.refId === r.id && b.date > t);
+    return next ? `geplant: ${WEEKDAYS[weekdayIdx(next.date)]}, ${fmt(next.start)}` : r.active ? '' : 'pausiert';
+  };
+  const all = list('routines').sort((a, b) => !!b.active - !!a.active);
+  let then = null;
+  openSheet({
+    title: 'Spontan geschafft',
+    body: `
+      <p class="muted">Was hast du heute außer der Reihe geschafft? Ob ganz oder als Mini-Version, wählst du gleich danach.</p>
+      <div class="sp-list">${all.map((r) => { const n = note(r); return `
+        <button type="button" class="sp-row c-${r.color}" data-act="did" data-id="${r.id}">
+          <span class="emo">${esc(r.emoji || '')}</span><span class="sp-name">${esc(r.name)}${n ? `<small>${n}</small>` : ''}</span>${icon('right', 18)}
+        </button>`; }).join('')}</div>
+      <form class="sp-other" data-act="other">
+        <label class="field grow"><span>Etwas anderes</span><input name="title" placeholder="z. B. Keller aufgeräumt" autocomplete="off" required></label>
+        <button class="btn">Eintragen</button>
+      </form>`,
+    onClose: () => then?.(),
+    handlers: {
+      click: {
+        did: (el, _, { close }) => {
+          let b = openToday(el.dataset.id);
+          if (b) setCheck(b, { done: true, skipped: false }); else b = addSpontan(el.dataset.id);
+          if (b) then = () => doneSheet(b);
+          close();
+        },
+      },
+      submit: {
+        other: (form, _, { close }) => {
+          const title = form.elements.title.value.trim(), id = uid(), now = Date.now();
+          if (!title) return;
+          // Kein eigener Ort nötig: eine Aufgabe, die schon erledigt ist
+          put('tasks', id, { id, title, dur: 30, due: null, important: false, done: true, createdAt: now, doneAt: now });
+          then = () => taskPlant(id);
+          close();
+        },
+      },
     },
   });
 }
@@ -268,6 +348,7 @@ export function blockSheet(plan, id) {
   }
   const b = findBlock(plan, id);
   if (!b) return;
+  if (b.spontan && isDone(b)) { doneSheet(b, { later: true }); return; }
   const editable = b.kind === 'routine' || b.kind === 'task';
   if (b.kind === 'shower') {
     const parent = plan.blocks.find((x) => x.id === b.parent);

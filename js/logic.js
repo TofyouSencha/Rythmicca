@@ -1,7 +1,8 @@
 // Abgeleitete Daten und Aktionen, die mehrere Ansichten brauchen.
 
 import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines } from './store.js';
-import { planWeek, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork } from './planner.js';
+import { spontanBlock } from './merge.js';
+import { planWeek, goalOf, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork } from './planner.js';
 import { strength } from './strength.js';
 import { DEFAULT_SHOWER } from './settings-defaults.js';
 import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS } from './time.js';
@@ -57,7 +58,7 @@ function shiftHash(ws) {
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, tiles1: _1, tiles2: _2, tiles3: _3, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
   return rest;
 }
 
@@ -146,6 +147,8 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
     }
     return b.locked || (replan && !replan.has(b.date));
   });
+  // Spontan geschafft, als es noch keinen Plan gab
+  for (const b of spontanOn(weekDates(ws))) if (!kept.some((k) => k.id === b.id)) kept.push(b);
   const keptIds = new Set(kept.map((b) => b.id));
   // Duschen gehört zu seiner Gewohnheit und bleibt mit ihr zusammen
   const keepBlocks = [...kept, ...(old?.blocks || []).filter((b) => b.kind === 'shower' && keptIds.has(b.parent))];
@@ -450,8 +453,8 @@ export function calendarBlocks(plan) {
 export function blocksOn(date) {
   const of = (d) => {
     const p = getPlan(weekStart(d));
-    // Woche noch nicht geplant: wenigstens die eingetragenen Termine zeigen
-    return p ? p.blocks.filter((b) => b.date === d) : eventsBetween(d, d).map(eventBlock);
+    // Woche noch nicht geplant: wenigstens die eingetragenen Termine und spontan Geschafftes zeigen
+    return p ? p.blocks.filter((b) => b.date === d) : [...eventsBetween(d, d).map(eventBlock), ...spontanOn([d])].sort((a, b) => a.start - b.start);
   };
   // Der Tag geht bis 4 Uhr: Termine kurz nach Mitternacht zählen noch zum Abend davor
   const night = (b) => b.kind === 'event' && b.start < DAY_START;
@@ -479,6 +482,7 @@ export function setCheck(block, patch) {
   put('checks', key, {
     date: block.date, blockId: block.id, kind: block.kind, refId: block.refId,
     title: block.title, mini, ...extra, ...patch,
+    ...(block.spontan ? { spontan: { start: block.start, end: block.end, emoji: block.emoji, color: block.color } } : {}),
   });
   if (block.kind === 'task' && block.refId && 'done' in patch) {
     const t = get('tasks', block.refId);
@@ -494,7 +498,62 @@ export function toggleTask(id, done) {
 /** Ist jede geplante Gewohnheit dieser Woche abgehakt? */
 export function weekDone(ws) {
   const b = (getPlan(ws)?.blocks || []).filter((x) => x.kind === 'routine');
-  return b.length > 0 && b.every((x) => getCheck(x.date, x.id)?.done);
+  return b.some((x) => !x.spontan) && b.every((x) => getCheck(x.date, x.id)?.done);
+}
+
+// ---------- Spontan Geschafftes ----------
+
+/** Spontane Einträge an diesen Tagen, gebaut aus ihren Häkchen */
+export function spontanOn(dates) {
+  return list('checks').filter((c) => c.spontan && c.done && dates.includes(c.date)).map(spontanBlock);
+}
+
+export const findSpontan = (id) => { const c = list('checks').find((x) => x.spontan && x.blockId === id); return c ? spontanBlock(c) : null; };
+
+/** Übliche Dauer einer Gewohnheit. Ohne eigene Mini-Version sind es 15 Minuten. */
+export const usualDur = (refId, mini) => { const r = get('routines', refId); return mini ? r?.mini?.dur || 15 : r?.minDur || 30; };
+
+/** Heute eingeplant und noch nicht abgehakt: Dann wird dieser Block abgehakt, statt einen zweiten anzulegen */
+export const openToday = (refId) => blocksOn(today()).find((b) => b.kind === 'routine' && b.refId === refId && !getCheck(b.date, b.id)?.done) || null;
+
+/** Nicht geplant und trotzdem geschafft: ein fester, schon abgehakter Block, der jetzt endet */
+export function addSpontan(refId) {
+  const r = get('routines', refId), date = today(), ws = weekStart(date);
+  if (!r) return null;
+  const end = Math.max(DAY_START + 5, Math.round(nowMin() / 5) * 5), start = Math.max(DAY_START, end - usualDur(refId, false));
+  const b = { id: uid(), date, kind: 'routine', refId, title: r.name, emoji: r.emoji, color: r.color, start, end, spontan: true, locked: true };
+  const p = getPlan(ws);
+  if (p) putBlocks(ws, [...p.blocks, b]);
+  setCheck(b, { done: true, skipped: false, mini: false });
+  return b;
+}
+
+/** Uhrzeit oder Dauer eines spontanen Eintrags ändern. Gibt den neuen Block zurück. */
+export function changeSpontan(b, patch) {
+  const next = { ...b, ...patch }, ws = weekStart(b.date), p = getPlan(ws);
+  if (p) putBlocks(ws, p.blocks.map((x) => (x.id === b.id ? { ...x, ...patch } : x)));
+  setCheck(next, {});
+  return next;
+}
+
+export function removeSpontan(b) {
+  const ws = weekStart(b.date), p = getPlan(ws);
+  remove('checks', checkKey(b.date, b.id));
+  if (p) putBlocks(ws, p.blocks.filter((x) => x.id !== b.id && x.parent !== b.id));
+}
+
+/**
+ * Durch den spontanen Eintrag steht die Gewohnheit diese Woche öfter im Plan als gewünscht:
+ * das nächste noch offene Mal, das dafür entfallen kann. Sonst null.
+ */
+export function spareFor(b) {
+  const ws = weekStart(b.date), r = get('routines', b.refId), t = today(), n = nowMin();
+  if (!r?.active || r.placement === 'fixed') return null;
+  const all = (getPlan(ws)?.blocks || []).filter((x) => x.kind === 'routine' && x.refId === b.refId);
+  const done = all.filter((x) => getCheck(x.date, x.id)?.done).length;
+  const open = all.filter((x) => !getCheck(x.date, x.id)?.done && (x.date > t || (x.date === t && x.end > n)));
+  const rest = weekDates(ws).filter((d) => restOn(d)?.routine).length;
+  return open.length && done + open.length > goalOf(r, rest) ? open[0] : null;
 }
 
 export function getDay(date) { return get('days', date) || {}; }

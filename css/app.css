@@ -153,14 +153,14 @@ code { font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-r
 }
 
 /* ---------- Spalten am PC (Breiten auch in chartW(), review.js) ----------
-   Auf dem Handy stehen a, b, c untereinander; die Reihenfolge im Dokument bleibt immer gleich. */
+   Auf dem Handy stehen a, b, c untereinander; die Reihenfolge im Dokument bleibt immer gleich.
+   „Heute“ hat keine festen Bereiche: Dort bestimmt die Anordnung der Kacheln (arrange.js) die Spalten. */
 @media (min-width: 1100px) {
   #view, #view[data-view="woche"] { max-width: 2360px; }
   .cols { display: grid; gap: 0 18px; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
   .cols > .col { min-width: 0; }
-  .cols.today { grid-template-areas: "a b" "a t" "c t"; grid-template-rows: auto auto 1fr; }
-  .cols.today.has-bc, .cols.today.has-abc { grid-template-areas: "b a" "b c"; grid-template-rows: auto 1fr; }
-  .cols.today.has-btc { grid-template-areas: "b t" "c t"; grid-template-rows: auto 1fr; }
+  .cols.today { grid-template-rows: auto; }
+  .cols.today.n1 { grid-template-columns: minmax(0, 1fr); }
   .cols.settings { grid-template-areas: "a b" "c b"; }
   .cols.review { grid-template-areas: "a b" "a c"; }
   .col-a { grid-area: a; } .col-b { grid-area: b; } .col-c { grid-area: c; } .col-t { grid-area: t; }
@@ -172,7 +172,7 @@ code { font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-r
 }
 @media (min-width: 1560px) {
   .cols.settings, .cols.review { grid-template-areas: "a b c"; grid-template-rows: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .cols.today.has-abtc { grid-template-areas: "a b t" "a c t"; grid-template-rows: auto 1fr; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
+  .cols.today.n3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
   .today sky-view { min-height: 300px; }
   .week-top:not(.no-plan) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.1fr); }
   .week-top:not(.no-plan) > .actions-card { grid-column: auto; }
@@ -453,6 +453,61 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 .fl-pick button:hover { border-color: var(--field); }
 .fl-pick button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .fl-name { margin-top: -6px; text-align: center; font-weight: 550; font-size: 14.5px; color: var(--ink-2); }
+
+/* ---------- Spontan geschafft ---------- */
+.sp-add { margin-top: 12px; width: 100%; }
+.sp-list { display: grid; gap: 6px; }
+.sp-row {
+  display: grid; grid-template-columns: 26px minmax(0, 1fr) auto; gap: 12px; align-items: center; min-height: 52px; padding: 8px 14px;
+  border: 0; border-radius: var(--radius-s); background: var(--kb, var(--surface-2)); color: var(--ink); text-align: left; cursor: pointer;
+}
+.sp-row:hover { filter: brightness(.97); }
+.sp-row .ic { color: var(--muted); }
+.sp-name { font-weight: 550; overflow-wrap: anywhere; }
+.sp-name small { display: block; font-size: 13px; font-weight: 450; color: var(--ink-2); }
+.sp-other { display: flex; align-items: flex-end; gap: 10px; padding-top: 14px; border-top: 1px solid var(--line); }
+.sp-when summary { min-height: 36px; display: flex; align-items: center; gap: 8px; list-style: none; cursor: pointer; font-size: 14.5px; color: var(--ink-2); }
+.sp-when summary::-webkit-details-marker { display: none; }
+.sp-when summary u { color: var(--accent); text-underline-offset: 3px; }
+.sp-when[open] summary u { display: none; }
+.sp-time { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.sp-time .field { min-width: 0; }
+.sp-spare { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 16px; border-radius: var(--radius-m); background: var(--accent-soft); font-size: 14px; line-height: 1.4; }
+.sp-spare span { flex: 1; }
+.sp-spare .btn { flex: none; background: var(--surface); border-color: transparent; }
+
+/* ---------- Kacheln anordnen ---------- */
+.page-head > .icon-btn { align-self: flex-start; flex: none; }
+dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
+.tl-board { --drop-color: var(--accent); display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 14px; }
+.tl-col { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; min-height: 72px; list-style: none; border-radius: var(--radius-s); }
+.tl-board.multi > .tl-col { padding: 10px; border-radius: var(--radius-m); background: var(--surface-2); transition: background .15s; }
+.tl-board.multi > .tl-col.over { background: var(--accent-soft); }
+.tl {
+  display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; align-items: center; min-height: 54px; padding: 4px 6px 4px 0; scroll-margin: 70px 0;
+  border: 1px solid var(--line); border-radius: var(--radius-s); background: var(--surface);
+}
+.tl-board.multi .tl { grid-template-columns: 40px minmax(0, 1fr); }
+.tl-board.multi .tl-moves { grid-column: 2; }
+.tl-name { font-weight: 550; line-height: 1.3; overflow-wrap: anywhere; }
+.tl-name small { display: block; font-size: 13px; font-weight: 450; color: var(--muted); }
+.tl-grip {
+  display: grid; place-items: center; align-self: stretch; min-height: 44px; border: 0; border-radius: var(--radius-s); background: none; color: var(--muted);
+  cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none;
+}
+.tl-grip:is(:hover, :focus-visible) { color: var(--accent); background: var(--accent-soft); outline: none; }
+.tl:has(.tl-grip:focus-visible) { outline: 2px solid var(--accent); outline-offset: 1px; }
+.tl-moves { display: flex; }
+.tl-moves .icon-btn { width: 40px; height: 40px; }
+.tl-board.multi .tl-moves .icon-btn { width: 32px; height: 32px; margin-left: 0; }
+.tl-moves .icon-btn:disabled { opacity: .3; }
+.tl.lifted { position: relative; z-index: 2; scale: 1.02; box-shadow: 0 12px 30px rgb(30 46 42 / .2); }
+.tl-dragging, .tl-dragging * { cursor: grabbing !important; }
+.tl-board[data-drop]::after {
+  content: ''; position: fixed; z-index: 3; pointer-events: none; height: 4px; border-radius: 4px; background: var(--drop-color);
+  left: calc(var(--drop-x) + 8px); top: calc(var(--drop-y) - 2px); width: calc(var(--drop-w) - 16px);
+}
+@media (forced-colors: active) { .tl-board { --drop-color: Highlight; } }
 
 /* Niedrige Handys: Auswahl, Gefühl und Knöpfe ohne Scrollen */
 @media (max-height: 800px) { .fl-swap ~ .feel-pick .feel { padding: 10px 6px; } .fl-swap ~ .feel-pick .big { font-size: 26px; } }

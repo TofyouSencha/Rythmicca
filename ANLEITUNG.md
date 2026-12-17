@@ -153,6 +153,13 @@ Daten überall gleich.
 - **Wetter:** Der Himmel auf „Heute“ zeigt Wolken, Regen, Schnee oder Gewitter an deinem Ort. Dafür muss unter
   Einstellungen → Ort für Himmel und Wetter ein Ort stehen. Die Daten kommen von Open-Meteo, das dabei nur den
   auf etwa 10 km gerundeten Ort erfährt. Dort lässt sich das Wetter auch ausschalten.
+- **Spontan geschafft:** Etwas war nicht eingeplant, und du hast es trotzdem gemacht? Unter „Gewohnheiten heute“ auf
+  **Spontan geschafft** tippen und aussuchen, was es war. Danach wählst du wie beim Abhaken volle Einheit oder
+  Mini-Version, Pflanze und Gefühl; die Uhrzeit lässt sich ändern. Steht die Gewohnheit heute noch im Plan, wird
+  dieser Eintrag abgehakt. Ist sie dadurch einmal öfter dabei als gewünscht, kannst du das nächste Mal streichen.
+  Unter „Etwas anderes“ trägst du ein, was keine Gewohnheit ist. Haken weg entfernt den Eintrag wieder.
+- **Kacheln anordnen:** Auf „Heute“ oben rechts auf das Kachel-Symbol tippen und die Kacheln am Griff ziehen oder mit
+  den Pfeilen verschieben. Handy, schmales und breites PC-Fenster merken sich je eine eigene Anordnung.
 - **Tagesform:** Hast du schlecht oder kurz geschlafen, schlägt „Heute“ nach der Schlaf-Frage vor, es ruhiger
   anzugehen, und bietet die kleine Version einer Gewohnheit an. Verglichen wird mit deinem eigenen Durchschnitt.
   Das ist nur ein Vorschlag, mit dem X blendest du ihn für den Tag aus.

@@ -4,6 +4,7 @@
 import { FLOWERS, TREES, MINIS, BUD, SAPLING } from '../flowers/flowers.js';
 import { list, get, getState } from './store.js';
 import { getPlan, getCheck, getDay, weekDone } from './logic.js';
+import { spontanBlock } from './merge.js';
 import { fmtDateShort, today, weekStart } from './time.js';
 import { esc } from './ui.js';
 
@@ -35,7 +36,7 @@ export function planted(dates) {
     if (c?.done) add(c, b);
   }
   // Geschafft und ausgesucht, aber inzwischen nicht mehr im Plan: Die Blume bleibt
-  for (const c of list('checks')) if (c.kind === 'routine' && c.done && c.flower && on.has(c.date) && !seen.has(`${c.date}|${c.refId}`)) add(c, c);
+  for (const c of list('checks')) if (c.kind === 'routine' && c.done && (c.flower || c.spontan) && on.has(c.date) && !seen.has(`${c.date}|${c.refId}`)) add(c, c);
   for (const t of Object.values(getState().tasks)) {
     const date = t.done && t.doneAt && today(t.doneAt);
     if (!date || !on.has(date) || (t.deleted && !t.flower)) continue; // aufgeräumte Aufgaben behalten ihre Blume
@@ -98,5 +99,6 @@ export function grow(key) {
 /** Häkchen zu einer Blume, als Block für das Fenster „Wie war es?“ */
 export function blockOf(key) {
   const c = get('checks', key);
+  if (c?.spontan) return spontanBlock(c);
   return c && { id: c.blockId, date: c.date, kind: c.kind, refId: c.refId, title: c.title, mini: c.mini, emoji: get('routines', c.refId)?.emoji };
 }

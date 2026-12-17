@@ -10,7 +10,7 @@ const BY_FIELD = ['tasks', 'days']; // einzeln verglichene Felder
 
 import { DEFAULT_SETTINGS } from './settings-defaults.js';
 import { weekStart, today, DAY, DAY_START } from './time.js';
-import { COLLECTIONS, merge, sameData, tick, flat, stamps, patchFields, patchBlocks, newPlan } from './merge.js';
+import { COLLECTIONS, merge, sameData, tick, flat, stamps, patchFields, patchBlocks, newPlan, spontanBlock } from './merge.js';
 export { DEFAULT_SETTINGS, merge, sameData };
 
 function withDefaults(set = {}) {
@@ -285,6 +285,10 @@ function settleChecks(s) {
         blocks = s.plans[ws].blocks;
         homes = home();
       }
+    }
+    if (!homes.length && c.done && c.spontan) { // war nie geplant: Der Eintrag kommt so zurück, wie er war
+      s.plans[ws] = patchBlocks(s.plans[ws], [...blocks, spontanBlock(c)]);
+      n++;
     }
     if (!homes.length) continue;
     const b = homes.find((h) => !checkOf(h)?.done) || homes[0];

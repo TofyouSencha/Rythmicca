@@ -165,8 +165,9 @@ function weekGrid(plan) {
   const nights = plan.nights || {};
   const wakes = dates.map((d) => nights[d]?.wake).filter((x) => x != null);
   const beds = dates.map((d) => nights[d]?.bed).filter((x) => x != null);
-  const lo = Math.floor((Math.min(...wakes, 7 * 60) - 30) / 60) * 60;
-  const lates = plan.blocks.filter((b) => b.kind === 'event').map((b) => b.end);
+  const sp = plan.blocks.filter((b) => b.spontan); // darf auch vor dem Aufstehen oder nach der Schlafenszeit liegen
+  const lo = Math.floor(Math.min(Math.min(...wakes, 7 * 60) - 30, ...sp.map((b) => b.start)) / 60) * 60;
+  const lates = plan.blocks.filter((b) => b.kind === 'event' || b.spontan).map((b) => b.end);
   const hi = Math.ceil((Math.max(...beds, ...lates, 23 * 60) + 30) / 60) * 60;
   // px pro Minute: am PC so hoch, dass die ganze Woche auf den Bildschirm passt
   const k = isWide.matches ? Math.round(100 * Math.min(1.2, Math.max(0.62, (window.innerHeight - 170) / (hi - lo)))) / 100 : 0.62;
@@ -183,7 +184,7 @@ function weekGrid(plan) {
       ${shade.join('')}
       ${bs.map((b) => {
         const h = Math.max(6, (b.end - b.start) * k - 2);
-        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) ? 'drag' : ''} ${isDone(b) ? 'done' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
+        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) && !b.spontan ? 'drag' : ''} ${isDone(b) ? 'done' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
           style="top:${(b.start - lo) * k + 1}px;height:${h}px" title="${fmt(b.start)}–${fmt(b.end)} ${esc(b.title)}">
           ${h > 16 ? `<span class="gt">${esc(b.emoji || '')} ${esc(b.title)}</span>` : ''}
           ${h > 32 ? `<span class="gs">${fmt(b.start)}</span>` : ''}

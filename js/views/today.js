@@ -1,12 +1,14 @@
-import { esc, icon, toast, cols } from '../ui.js';
+import { esc, icon, toast } from '../ui.js';
 import '../sky.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, DAY, DAY_START } from '../time.js';
 import { get, getState, list } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale, setMini, restOn } from '../logic.js';
 import { dayForm } from '../form.js';
-import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, SHIFT_LABEL, isWork } from './common.js';
+import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, spontanSheet, SHIFT_LABEL, isWork } from './common.js';
 import { timeable, timerFor } from './timer.js';
 import { timeInput } from '../timefield.js';
+import { shownColumns } from '../tiles.js';
+import { arrangeSheet, currentTiles } from './arrange.js';
 import { taskBoard, handlers as taskHandlers } from './tasks.js';
 
 function greeting(n) {
@@ -98,10 +100,13 @@ export function render() {
     : { off: 'Heute frei', vacation: 'Urlaub 🌴 Genieß den Tag', sick: 'Krank 🤒 Ruh dich aus und werde gesund' }[shift.type];
 
   let html = `
-    <header class="page-head">
+    <header class="page-head row between">
+      <div>
       <p class="eyebrow">${fmtDateLong(d)}${n >= DAY ? ` · noch bis ${fmt(DAY_START)}` : ''}</p>
       <h1>${greeting(n)}</h1>
       ${shiftTxt ? `<p class="lede"><button class="day-pill" data-act="setShift" data-date="${d}" title="Schicht, Urlaub oder Krankheit ändern">${esc(shiftTxt)} ${icon('edit', 14)}</button></p>` : `<p class="lede"><button class="link" data-act="setShift" data-date="${d}">Schicht für heute eintragen</button></p>`}
+      </div>
+      <button class="icon-btn" data-act="arrange" aria-label="Kacheln anordnen" title="Kacheln anordnen">${icon('widget')}</button>
     </header>`;
 
   // Willkommen / kein Plan
@@ -127,16 +132,16 @@ export function render() {
     html += `<section class="card notice">${icon('alert', 18)} <span>Schichten, Termine oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
   }
 
-  // Bereiche: a = jetzt, Aufgaben & Gewohnheiten, b = Nacht/Himmel, t = Tagesablauf, c = Abend-Check-in
-  const col = { a: '', b: '', t: '', c: '' };
+  // Inhalt je Kachel. Reihenfolge und Spalten bestimmt die Anordnung (tiles.js, arrange.js).
+  const tile = { now: '', morning: '', tasks: '', habits: '', sky: '', timeline: '', evening: '' };
 
   // Jetzt & gleich
-  col.a += nowNext(blocks, night, n);
+  tile.now = nowNext(blocks, night, n);
 
   // Morgen-Check-in: Schlaf
   if (n < 14 * 60 && !dayLog.sleep) {
     const planned = yesterdayNight?.bed != null ? hhmm(yesterdayNight.bed) : st.settings.bedtime;
-    col.a += `
+    tile.morning = `
       <section class="card checkin">
         <h2>Wie hast du geschlafen?</h2>
         ${scale('Schlaf', dayLog.sleep, ['😴', '🥱', '😐', '🙂', '✨'], 'sleep')}
@@ -146,26 +151,27 @@ export function render() {
       </section>`;
   }
 
-  col.a += formCard(d, blocks);
+  tile.morning += formCard(d, blocks);
 
   // Aufgabentafel: Wichtiges zuerst, samt Uhrzeit, wenn es heute eingeplant ist
-  if (st.meta.onboarded || list('tasks').length) col.a += taskBoard();
+  if (st.meta.onboarded || list('tasks').length) tile.tasks = taskBoard();
 
   // Gewohnheiten von heute
   const focus = blocks.filter((b) => b.kind === 'routine');
-  if (focus.length) {
+  if (focus.length || (st.meta.onboarded && list('routines').length)) {
     const doneN = focus.filter((b) => getCheck(b.date, b.id)?.done).length;
-    col.a += `
+    tile.habits = `
       <section class="card">
-        <div class="card-head"><h2>Gewohnheiten heute</h2><span class="count">${doneN}/${focus.length}</span></div>
-        <div class="blk-list">${focus.map((b) => blockRow(b, { timer: true })).join('')}</div>
+        <div class="card-head"><h2>Gewohnheiten heute</h2>${focus.length ? `<span class="count">${doneN}/${focus.length}</span>` : ''}</div>
+        ${focus.length ? `<div class="blk-list">${focus.map((b) => blockRow(b, { timer: true })).join('')}</div>` : '<p class="muted small">Für heute ist nichts eingeplant.</p>'}
+        <button class="btn ghost small sp-add" data-act="spontan">${icon('plus', 16)} Spontan geschafft</button>
       </section>`;
   }
 
   // Heute Abend: Schlafen & Wecker, daneben Sonnen- bzw. Mondstand
   const wakeTomorrow = nightOf(addDays(d, 1))?.wake;
   const wd = blocks.find((b) => b.kind === 'winddown');
-  col.b += `
+  tile.sky = `
     <section class="card night">
       <div class="night-row">
         ${night?.bed != null ? `<div class="night-vals">
@@ -183,7 +189,7 @@ export function render() {
   const timeline = blocks.filter((b) => b.kind !== 'sleep');
   if (timeline.length) {
     const wake = night?.wake;
-    col.t += `
+    tile.timeline = `
       <section class="card">
         <div class="card-head"><h2>Tagesablauf</h2>${wake != null ? `<span class="muted small">Aufstehen ${fmt(wake)}</span>` : ''}</div>
         <div class="blk-list timeline">${timeline.map((b) => blockRow(b, { showNow: true })).join('')}</div>
@@ -192,7 +198,7 @@ export function render() {
 
   // Abend-Check-in
   const showEvening = n >= 16 * 60 || dayLog.mood;
-  col.c += `
+  tile.evening = `
     <section class="card checkin ${showEvening ? '' : 'quiet'}">
       <h2>Wie war dein Tag?</h2>
       <div class="scale-row"><span class="lbl">Stimmung</span>${scale('Stimmung', dayLog.mood, MOODS, 'mood')}</div>
@@ -202,7 +208,8 @@ export function render() {
       </label>
     </section>`;
 
-  return html + cols('today', col);
+  const columns = shownColumns(currentTiles(), tile);
+  return `${html}<div class="cols today n${columns.length}">${columns.map((c) => `<div class="col">${c.map((id) => tile[id]).join('')}</div>`).join('')}</div>`;
 }
 
 export const handlers = {
@@ -212,6 +219,8 @@ export const handlers = {
     timer: (el) => timerStart(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     setShift: (el) => shiftSheet(el.dataset.date),
+    spontan: () => spontanSheet(),
+    arrange: () => arrangeSheet(),
     flower: (el) => flowerSheet(el.dataset.id),
     mini: (el) => { setMini(weekStart(today()), el.dataset.id, el.dataset.val === '1'); toast(el.dataset.val === '1' ? 'Kleine Version eingeplant' : 'Volle Einheit eingeplant'); },
     formOff: () => setDay(today(), { formOff: true }),
