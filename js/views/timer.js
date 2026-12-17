@@ -169,6 +169,9 @@ export function startTimer(b) {
   openTimer();
 }
 
+/** Läuft gerade ein Timer, der noch klingen soll? */
+export const timerRunning = () => !!t && !t.paused && left() > 0;
+
 /** Kann für diesen Block ein Timer laufen? Nur für heutige, noch offene Gewohnheiten */
 export const timeable = (b, done) => b.kind === 'routine' && !done && b.date === today();
 

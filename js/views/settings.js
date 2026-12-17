@@ -107,6 +107,9 @@ function geminiCard() {
     </section>`;
 }
 
+const autoLoginSwitch = () => `
+      <label class="switch gap-top"><input type="checkbox" data-act="autoLogin" ${google.autoLogin() ? 'checked' : ''}><span>Automatisch angemeldet bleiben<br><span class="muted small">Ist die Anmeldung abgelaufen, springt die App beim Öffnen kurz zu Google und sofort zurück. Gilt nur für dieses Gerät.</span></span></label>`;
+
 export function render() {
   const s = getState().settings;
   const gs = google.getStatus();
@@ -120,11 +123,13 @@ export function render() {
     googleCard = `<p class="ok-line">${icon('check', 16)} Verbunden${gs.last ? ` · zuletzt synchronisiert ${fmtClock(gs.last)}` : ''}</p>
       ${gs.state === 'error' ? `<p class="hint warn">${esc(gs.message)}</p>` : ''}
       <div class="row gap wrap"><button class="btn ghost" data-act="syncNow">${icon('sync', 16)} Jetzt synchronisieren</button>
-      <button class="btn ghost danger-text" data-act="disconnect">Trennen</button></div>`;
+      <button class="btn ghost danger-text" data-act="disconnect">Trennen</button></div>${autoLoginSwitch()}`;
   } else {
     googleCard = `<p class="muted">Verbinde dein Google-Konto: Deine Daten werden dann über einen versteckten App-Ordner in deinem Google Drive zwischen Handy und PC abgeglichen, und dein Plan landet im eigenen Kalender „Rhythmicca“.</p>
-      ${google.isLinked() ? '<p class="hint">Die Anmeldung gilt aus Sicherheitsgründen eine Stunde. Ein Tipp genügt, um weiterzumachen.</p>' : ''}
-      <button class="btn primary" data-act="connect">${icon('cloud', 16)} ${google.isLinked() ? 'Wieder verbinden' : 'Mit Google verbinden'}</button>`;
+      ${google.isLinked() ? `<p class="hint">${google.autoLogin() && google.silentFailed()
+        ? 'Das automatische Anmelden hat gerade nicht geklappt. Tippe einmal auf „Wieder verbinden“. Kommt das jede Woche vor, steht dein Google-Projekt noch auf „Test“. Wie du es umstellst, steht in der Anleitung.'
+        : 'Die Anmeldung gilt aus Sicherheitsgründen eine Stunde. Ein Tipp genügt, um weiterzumachen.'}</p>` : ''}
+      <button class="btn primary" data-act="connect">${icon('cloud', 16)} ${google.isLinked() ? 'Wieder verbinden' : 'Mit Google verbinden'}</button>${google.isLinked() ? autoLoginSwitch() : ''}`;
   }
 
   return `
@@ -172,6 +177,7 @@ export function render() {
       ${segmented('theme', { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }, s.theme, 'theme')}
       <p class="small strong cal-title">Uhrzeiten</p>
       ${segmented('timeFormat', { h24: '24 Stunden (17:30)', h12: '12 Stunden (5:30 PM)' }, s.timeFormat, 'timeFormat')}
+      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen<br><span class="muted small">Schwebt unten rechts auf jeder Seite: Aufgabe, Termin oder „Spontan geschafft“.</span></span></label>
     </section>
 
     ${placeCard(s)}
@@ -185,7 +191,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca · v1.19</p>`;
+    <p class="muted small center">Rhythmicca · v1.20</p>`;
 }
 
 export const handlers = {
@@ -196,6 +202,7 @@ export const handlers = {
     },
     text: (el) => { if (el.value) setSettings({ [el.name]: el.value }); },
     bool: (el) => setSettings({ [el.name]: el.checked }),
+    autoLogin: (el) => google.setAutoLogin(el.checked),
     place: (el) => {
       if (el.value === 'auto') setSettings({ place: null });
       else if (PLACES[el.value]) setSettings({ place: { ...PLACES[el.value] } });

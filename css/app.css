@@ -848,6 +848,22 @@ dialog.sheet.closing { animation: down .16s ease forwards; }
 .nn { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 14px 16px 16px; border-radius: 22px; background: var(--accent-soft); }
 .nn.free, .nn + .nn { background: var(--surface-2); }
 .nn-timer { align-self: flex-start; margin-top: 10px; background: var(--surface); }
+.rest-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; padding: 4px 8px; }
+.rest-bar.missed { justify-content: space-between; padding: 8px 8px 8px 16px; border-radius: 22px; background: var(--surface-2); font-size: 14.5px; }
+.rest-bar.missed .btn { background: var(--surface); }
+.rs-head { margin: 4px 0 -6px; font-size: 14px; color: var(--muted); }
+.rs-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.rs-row { --kc: var(--k-task); display: grid; grid-template-columns: auto 6px 1fr auto; align-items: center; gap: 12px; padding: 8px 10px 8px 12px; border-radius: var(--radius-m); background: var(--surface-2); }
+.rs-row.imp { --kc: var(--k-imp); }
+.rs-row.c-sage { --kc: var(--c-sage); } .rs-row.c-sand { --kc: var(--c-sand); } .rs-row.c-dusk { --kc: var(--c-dusk); }
+.rs-row.c-rose { --kc: var(--c-rose); } .rs-row.c-sky { --kc: var(--c-sky); } .rs-row.c-clay { --kc: var(--c-clay); }
+.rs-time { min-width: 3em; font-size: 14px; font-variant-numeric: tabular-nums; color: var(--muted); }
+.rs-time:empty { display: none; }
+.rs-row:has(.rs-time:empty) { grid-template-columns: 6px 1fr auto; }
+.rs-row.moved .rs-time { color: var(--accent); font-weight: 650; }
+.rs-main { min-width: 0; display: grid; }
+.rs-main b { font-weight: 550; overflow-wrap: anywhere; }
+.rs-main small { font-size: 13px; color: var(--muted); }
 .nn .lbl { font-size: 13px; font-weight: 600; color: var(--muted); }
 .nn-title { font-size: 17px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .nn-meta { font-size: 13.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
@@ -992,7 +1008,46 @@ body:has(#timer-pill) #toast { bottom: calc(150px + env(safe-area-inset-bottom))
   body:has(#timer-pill) #view { padding-bottom: 96px; }
   body:has(#timer-pill) #toast { bottom: 32px; }
 }
+
+/* ---------- Plus-Knopf zum schnellen Eintragen ---------- */
+.fab {
+  position: fixed; z-index: 11; right: 16px; bottom: calc(92px + env(safe-area-inset-bottom)); width: 56px; height: 56px;
+  display: grid; place-items: center; border: 0; border-radius: 50%; background: var(--accent); color: var(--accent-ink);
+  box-shadow: 0 8px 28px rgb(30 46 42 / .24); transition: scale .15s ease;
+}
+.fab .ic { transition: rotate .15s ease; }
+.fab:active { scale: .94; }
+.fab[aria-expanded=true] .ic { rotate: 45deg; }
+#fab-menu {
+  position: fixed; inset: auto 16px calc(158px + env(safe-area-inset-bottom)) auto; margin: 0; padding: 8px; border: 1px solid var(--line);
+  border-radius: 26px; background: var(--surface); color: var(--ink); box-shadow: 0 12px 40px rgb(20 34 31 / .22);
+}
+#fab-menu > div { display: grid; gap: 2px; min-width: 220px; }
+#fab-menu button { display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 8px 20px 8px 16px; border: 0; border-radius: 19px; background: none; text-align: start; font-size: 16px; font-weight: 550; }
+#fab-menu button .ic { color: var(--accent); }
+#fab-menu button:hover, #fab-menu button:focus { background: var(--accent-soft); outline: none; }
+#fab-menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+@media (prefers-reduced-motion: no-preference) {
+  #fab-menu { opacity: 0; translate: 0 .5rem; transition: opacity, translate, display, overlay; transition-duration: .14s; transition-behavior: allow-discrete; }
+  #fab-menu:popover-open { opacity: 1; translate: 0 0; transition-duration: .1s; }
+  @starting-style { #fab-menu:popover-open { opacity: 0; translate: 0 .5rem; } }
+}
+/* Platz, damit der Knopf unten nichts verdeckt */
+.has-fab #view { padding-bottom: calc(176px + env(safe-area-inset-bottom)); }
+.has-fab #timer-pill { left: 16px; transform: none; max-width: calc(100% - 100px); }
+/* Wiese: Blumen nicht hinter den Knopf pflanzen */
+.has-fab .mw-land .bed { right: 72px; }
+.has-fab #toast { bottom: calc(160px + env(safe-area-inset-bottom)); }
+@media (min-width: 960px) {
+  .fab { right: 28px; bottom: 28px; }
+  #fab-menu { inset: auto 28px 96px auto; }
+  .has-fab #view { padding-bottom: 110px; }
+  .has-fab #timer-pill { left: auto; right: 100px; max-width: 420px; }
+  .has-fab .mw-land .bed { right: 92px; }
+  .has-fab #toast { bottom: 32px; }
+}
 @media (forced-colors: active) {
+  .fab, #fab-menu { border: 1px solid ButtonText; }
   .tm-fill, .st-line { stroke: CanvasText; }
   .tm-track { stroke: GrayText; }
   .tp-ring { forced-color-adjust: none; --rc: CanvasText; }

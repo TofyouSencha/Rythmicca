@@ -11,6 +11,7 @@ import { meadow } from '../garden.js';
 let ws = weekStart(today());
 
 export function setWeek(w) { ws = w; }
+export const shownWeek = () => ws;
 
 // Handy: Liste oder Raster, am PC immer Raster (Breite wie in app.css)
 const VIEW_KEY = 'rhythmus.weekView';
@@ -272,7 +273,8 @@ export function render() {
     return html + land();
   }
 
-  const unplaced = plan.unplaced || [];
+  // Aufgaben, die inzwischen einen Platz haben oder erledigt sind, stehen nicht mehr hier
+  const unplaced = (plan.unplaced || []).filter((u) => u.kind !== 'task' || (get('tasks', u.refId) && !get('tasks', u.refId).done && !plan.blocks.some((b) => b.refId === u.refId)));
   const warnings = plan.warnings || [];
   const resting = dates.filter((d) => restOn(d)?.routine);
   html += `

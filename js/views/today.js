@@ -9,6 +9,7 @@ import { timeable, timerFor } from './timer.js';
 import { timeInput } from '../timefield.js';
 import { shownColumns } from '../tiles.js';
 import { arrangeSheet, currentTiles } from './arrange.js';
+import { restBar, restSheet } from './rest.js';
 import { taskBoard, handlers as taskHandlers } from './tasks.js';
 
 function greeting(n) {
@@ -31,12 +32,12 @@ function until(mins) {
 
 /** Karte "Jetzt / Als Nächstes" – der laufende und der nächste Block */
 function nowNext(blocks, night, n) {
-  const list = blocks.filter((b) => b.kind !== 'sleep');
+  const list = blocks.filter((b) => b.kind !== 'sleep'), rest = restBar();
   if (!list.length) return '';
   const cur = list.filter((b) => b.start <= n && b.end > n).sort((a, b) => b.start - a.start)[0];
   let next = list.filter((b) => b.start > n).sort((a, b) => a.start - b.start)[0];
   if (!next && night?.bed != null && night.bed > n) next = { title: 'Schlafen', emoji: '🌙', start: night.bed, end: night.bed, kind: 'sleep' };
-  if (!cur && !next) return '';
+  if (!cur && !next) return rest ? `<section class="card now-next">${rest}</section>` : '';
   const pct = cur ? Math.round(((n - cur.start) / (cur.end - cur.start)) * 100) : 0;
   return `
     <section class="card now-next">
@@ -54,6 +55,7 @@ function nowNext(blocks, night, n) {
         <span class="nn-title"><span class="emo">${esc(next.emoji || '')}</span> ${esc(next.title)}</span>
         <span class="nn-meta">${fmt(next.start)}${next.kind !== 'sleep' ? `–${fmt(next.end)}` : ''}</span>
       </div>` : ''}
+      ${rest}
     </section>`;
 }
 
@@ -220,6 +222,7 @@ export const handlers = {
     block: (el) => blockSheet(getPlan(weekStart(el.dataset.date)), el.dataset.id),
     setShift: (el) => shiftSheet(el.dataset.date),
     spontan: () => spontanSheet(),
+    rest: () => restSheet(),
     arrange: () => arrangeSheet(),
     flower: (el) => flowerSheet(el.dataset.id),
     mini: (el) => { setMini(weekStart(today()), el.dataset.id, el.dataset.val === '1'); toast(el.dataset.val === '1' ? 'Kleine Version eingeplant' : 'Volle Einheit eingeplant'); },

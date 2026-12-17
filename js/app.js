@@ -10,8 +10,9 @@ import * as habits from './views/habits.js';
 import * as tasks from './views/tasks.js';
 import * as review from './views/review.js';
 import * as settings from './views/settings.js';
-import { initTimer, openTimer } from './views/timer.js';
+import { initTimer, openTimer, timerRunning } from './views/timer.js';
 import { complete } from './views/common.js';
+import { renderQuickAdd, quickAddOpen } from './views/quickadd.js';
 import { getPlan } from './logic.js';
 
 const ROUTES = {
@@ -80,6 +81,7 @@ function render() {
   current = route();
   applyTheme();
   renderChrome();
+  renderQuickAdd();
   main.innerHTML = ROUTES[current].view.render();
   main.dataset.view = current;
   for (const d of main.querySelectorAll('details[data-keep]')) if (open.has(d.dataset.keep)) d.open = open.get(d.dataset.keep);
@@ -166,21 +168,46 @@ window.addEventListener('rhythmus:refresh', () => { refresh(); kickCalendar(1500
 window.addEventListener('rhythmus:full', () => toast('Der Speicher dieses Geräts ist voll. Deine letzte Änderung ist nicht gesichert.'));
 google.onStatus(() => renderChrome());
 
+// ---------- Abgleich ohne Zutun ----------
+// Beim Öffnen und Zurückkehren: Anmeldung erneuern, falls abgelaufen, sonst gleich abgleichen. Die Seite
+// wird dafür kurz verlassen, deshalb nie, während jemand tippt, ein Fenster offen ist oder ein Timer läuft.
+
+let touched = Date.now(); // letzte Berührung oder Taste
+for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(type, () => { touched = Date.now(); }, { capture: true, passive: true });
+let owed = false; // Erneuern stand an, ging aber gerade nicht
+
+const free = () => document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !quickAddOpen() && !typing()
+  && !document.body.classList.contains('is-dragging') && !timerRunning() && !location.search;
+
+async function autoSync(idle = 0) {
+  const seen = touched;
+  const calm = () => free() && (idle ? Date.now() - touched >= idle : touched === seen);
+  if (await google.renewSilently(calm, () => ({ y: Math.round(scrollY), week: week.shownWeek() }))) return; // die App ist gleich wieder da
+  owed = google.renewDue();
+  if (google.hasToken() && !idle) google.syncNow();
+}
+
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     refresh(); // Datum/Uhrzeit aktualisieren
     updateApp();
-    if (google.hasToken()) google.syncNow();
+    autoSync();
     kickCalendar(1500);
   }
 });
-// Jede Minute die "Jetzt"-Markierung aktualisieren
-setInterval(() => { if (document.visibilityState === 'visible' && !document.querySelector('dialog[open]')) refresh(); }, 60_000);
+// Jede Minute die "Jetzt"-Markierung aktualisieren. Warten Änderungen auf die Anmeldung, wird sie in einer ruhigen Minute erneuert.
+setInterval(() => {
+  if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
+  refresh();
+  if (owed || google.syncPending()) autoSync(60_000);
+}, 60_000);
 
+if (oauth?.silent && oauth.context?.week) week.setWeek(oauth.context.week);
 render();
+if (oauth?.silent) window.scrollTo(0, oauth.context?.y || 0);
 initTimer((t) => complete(getPlan(weekStart(t.date)), t.id));
-if (oauth) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
-if (google.hasToken()) google.syncNow();
+if (oauth && !oauth.silent) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
+autoSync();
 kickCalendar(3000);
 
 // Bild über "Teilen" an die installierte App geschickt (Android): Import öffnen

@@ -49,7 +49,10 @@ Google verlangt, dass jede App, die auf Kalender oder Drive zugreift, eine eigen
    teils auch „Google Auth Platform“):
    - Nutzertyp **Extern**, App-Name `Rhythmicca`, deine E-Mail als Support- und Entwickler-Kontakt
    - Unter **Zielgruppe / Testnutzer** deine eigene Google-Adresse hinzufügen
-   - Die App bleibt im Status **„Test“**. Das ist für die private Nutzung genau richtig.
+   - Danach unter **Zielgruppe** auf **App veröffentlichen** tippen, damit der Status
+     **„In Produktion“** ist. Im Status „Test“ verlangt Google jede Woche eine neue Zustimmung,
+     dann klappt das automatische Anmelden nur sechs Tage lang. Bei weniger als 100 Nutzern
+     prüft Google nichts, die App bleibt trotzdem nur für dich da.
 5. **Client-ID erstellen:** *APIs & Dienste → Anmeldedaten → Anmeldedaten erstellen →
    OAuth-Client-ID*
    - Anwendungstyp: **Webanwendung**
@@ -71,8 +74,12 @@ nur Kalender, die sie selbst anlegt (den Kalender „Rhythmicca“). Deine ander
 Dateien kann sie weder sehen noch ändern.
 
 **Gut zu wissen:** Aus Sicherheitsgründen gilt eine Google-Anmeldung im Browser eine Stunde.
-Danach zeigt die Wolke oben ein orangefarbenes Symbol. Ein Tipp darauf, und es geht
-weiter. Deine Daten sind auch ohne Anmeldung immer lokal da.
+Ist sie abgelaufen, springt die App beim Öffnen kurz zu Google und sofort zurück, ohne dass du
+etwas tun musst; danach gleicht sie gleich ab. Das passiert nie, während du tippst oder ein Fenster
+offen ist. Die Adresse deines Google-Kontos bleibt dafür auf dem Gerät gespeichert, damit Google
+weiß, wer sich anmeldet. Abschalten kannst du das unter Einstellungen → Google → „Automatisch
+angemeldet bleiben“ (pro Gerät). Klappt es einmal nicht, zeigt die Wolke oben ein orangefarbenes
+Symbol; ein Tipp darauf, und es geht weiter. Deine Daten sind auch ohne Anmeldung immer lokal da.
 
 ## 3. Installieren
 
@@ -158,6 +165,16 @@ Daten überall gleich.
   Mini-Version, Pflanze und Gefühl; die Uhrzeit lässt sich ändern. Steht die Gewohnheit heute noch im Plan, wird
   dieser Eintrag abgehakt. Ist sie dadurch einmal öfter dabei als gewünscht, kannst du das nächste Mal streichen.
   Unter „Etwas anderes“ trägst du ein, was keine Gewohnheit ist. Haken weg entfernt den Eintrag wieder.
+- **Rest des Tages neu ordnen:** Hast du etwas verpasst oder bist spät dran, zeigt „Heute“ unter
+  „Jetzt“ den Knopf **Rest des Tages neu ordnen**. Die App schlägt vor, was heute noch passt und
+  was nicht mehr. Schicht, Termine, feste Uhrzeiten und Schlaf bleiben dabei, wie sie sind. Passt
+  etwas nicht, kommt erst die Mini-Version, dann fällt es weg. Mit **Nicht heute** und **Doch heute**
+  änderst du den Vorschlag, mit **So übernehmen** gilt er. Bist du gerade mitten in etwas, sag es mit
+  dem Schalter oben, dann rückt es nicht nach hinten.
+- **Schnell eintragen:** Der runde Plus-Knopf unten rechts öffnet ein kleines Menü: neue Aufgabe,
+  neuer Termin oder Spontan geschafft. Eine neue Aufgabe kommt auf Wunsch gleich in die nächste
+  freie Lücke. Gefällt dir der Knopf nicht, schalte ihn unter Einstellungen → Darstellung →
+  „Plus-Knopf zum schnellen Eintragen“ aus.
 - **Kacheln anordnen:** Auf „Heute“ oben rechts auf das Kachel-Symbol tippen und die Kacheln am Griff ziehen oder mit
   den Pfeilen verschieben. Handy, schmales und breites PC-Fenster merken sich je eine eigene Anordnung.
 - **Tagesform:** Hast du schlecht oder kurz geschlafen, schlägt „Heute“ nach der Schlaf-Frage vor, es ruhiger

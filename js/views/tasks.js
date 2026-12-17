@@ -1,7 +1,7 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
-import { fmt, fmtDur, fmtDateShort, uid, today } from '../time.js';
+import { fmt, fmtDur, fmtDateShort, uid, today, weekStart } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { taskSchedule, toggleTask, unplan } from '../logic.js';
+import { taskSchedule, toggleTask, unplan, planTask, getPlan } from '../logic.js';
 import { taskPlant } from './common.js';
 
 let showDone = false;
@@ -69,7 +69,7 @@ export function render() {
       <input name="title" placeholder="Neue Aufgabe…" required autocomplete="off">
       <div class="row gap wrap">
         <select name="dur" aria-label="Dauer">
-          ${[15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${fmtDur(m)}</option>`).join('')}
+          ${durOptions()}
         </select>
         <input type="date" name="due" aria-label="Deadline (optional)">
         <label class="switch small"><input type="checkbox" name="important"><span>wichtig</span></label>
@@ -86,10 +86,48 @@ export function render() {
       <div class="task-list">${rest.map(row).join('') || '<p class="muted small">Leer.</p>'}</div>
     </section>
     </div>
-    <p class="hint">Neue Aufgaben landen beim nächsten „Neu vorschlagen“ in deiner Woche. Wichtige zuerst, vor ihrer Deadline.</p>
+    <p class="hint">Neue Aufgaben landen beim nächsten „Neu vorschlagen“ in deiner Woche. Wichtige zuerst, vor ihrer Deadline. Über den Plus-Knopf kommt eine Aufgabe auch gleich in die nächste freie Lücke.</p>
     ${done.length ? `
       <button class="btn ghost small gap-top" data-act="showDone">${showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>
       ${showDone ? `<section class="card"><div class="task-list">${done.map(row).join('')}</div></section>` : ''}` : ''}`;
+}
+
+const durOptions = () => [15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${fmtDur(m)}</option>`).join('');
+
+function addTask(f) {
+  const id = uid();
+  put('tasks', id, {
+    id, title: String(f.get('title')).trim(), dur: Number(f.get('dur')) || 30, due: f.get('due') || null,
+    important: f.get('important') === 'on', done: false, createdAt: Date.now(),
+  });
+  return id;
+}
+
+/** Neue Aufgabe über den Plus-Knopf, auf Wunsch gleich in die nächste freie Lücke gelegt */
+export function taskSheet() {
+  const planned = !!getPlan(weekStart(today()));
+  openSheet({
+    title: 'Neue Aufgabe',
+    draft: { key: 'task:new' },
+    body: `
+      <form data-act="save" class="stack">
+        <label class="field"><span>Was?</span><input name="title" required autofocus autocomplete="off"></label>
+        <div class="row gap">
+          <label class="field grow"><span>Dauer</span><select name="dur">${durOptions()}</select></label>
+          <label class="field grow"><span>Deadline (optional)</span><input type="date" name="due"></label>
+        </div>
+        <label class="switch"><input type="checkbox" name="important"><span>Wichtig</span></label>
+        ${planned ? '<label class="switch"><input type="checkbox" name="plan" checked><span>Gleich einplanen<br><span class="muted small">Sie kommt in die nächste freie Lücke, sonst verschiebt sich nichts.</span></span></label>' : ''}
+        <div class="row end"><button class="btn primary">${icon('plus', 16)} Hinzufügen</button></div>
+      </form>`,
+    handlers: { submit: { save: (form, _, { close }) => {
+      const f = new FormData(form);
+      if (!String(f.get('title')).trim()) return;
+      const id = addTask(f), b = f.get('plan') === 'on' ? planTask(id) : null;
+      close();
+      toast(b ? `Eingeplant: ${dayName(b.date)}, ${fmt(b.start)}` : f.get('plan') === 'on' ? 'Hinzugefügt. Im Plan ist gerade keine passende Lücke frei.' : 'Hinzugefügt');
+    } } },
+  });
 }
 
 function editor(t) {
@@ -130,13 +168,8 @@ export const handlers = {
   submit: {
     add: (form) => {
       const f = new FormData(form);
-      const title = String(f.get('title') || '').trim();
-      if (!title) return;
-      const id = uid();
-      put('tasks', id, {
-        id, title, dur: Number(f.get('dur')) || 30, due: f.get('due') || null,
-        important: f.get('important') === 'on', done: false, createdAt: Date.now(),
-      });
+      if (!String(f.get('title') || '').trim()) return;
+      addTask(f);
       toast('Hinzugefügt');
       requestAnimationFrame(() => document.querySelector('.quick-add [name=title]')?.focus());
     },

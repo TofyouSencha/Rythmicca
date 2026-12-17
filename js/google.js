@@ -12,7 +12,10 @@ const LINKED_KEY = 'rhythmus.googleLinked';
 const FILE_NAME = 'rhythmus-data.json';
 
 let token = null;
-try { token = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch { token = null; }
+const readToken = () => { try { token = JSON.parse(localStorage.getItem(TOKEN_KEY) || 'null'); } catch { token = null; } };
+readToken();
+// In einem zweiten Fenster angemeldet oder abgemeldet
+globalThis.addEventListener?.('storage', (e) => { if (e.key === TOKEN_KEY) { readToken(); setStatus({ message: '' }); } });
 
 const status = { state: 'off', last: null, message: '' };
 const listeners = new Set();
@@ -28,6 +31,7 @@ function saveToken(access, seconds) {
   token = { access, exp: Date.now() + (Number(seconds) || 3600) * 1000 };
   localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
   localStorage.setItem(LINKED_KEY, '1');
+  localStorage.removeItem(TRIED_KEY);
   setStatus({ state: 'ok', message: '' });
 }
 
@@ -59,10 +63,10 @@ function redirectUri() {
   return location.origin + location.pathname.replace(/index\.html$/, '');
 }
 
-function startRedirect() {
-  const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
-  const back = location.hash && !location.hash.startsWith('#access_token') ? location.hash : '#/einstellungen';
-  localStorage.setItem(STATE_KEY, JSON.stringify({ state, back, t: Date.now() }));
+function startRedirect({ silent = false, context = null } = {}) {
+  const state = crypto.randomUUID();
+  const back = location.hash && !location.hash.startsWith('#access_token') ? location.hash : silent ? '#/heute' : '#/einstellungen';
+  localStorage.setItem(STATE_KEY, JSON.stringify({ state, back, silent, context, t: Date.now() }));
   const q = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: redirectUri(),
@@ -71,9 +75,66 @@ function startRedirect() {
     include_granted_scopes: 'true',
     state,
   });
-  if (!isLinked()) q.set('prompt', 'consent');
+  if (silent) q.set('prompt', 'none'); else if (!isLinked()) q.set('prompt', 'consent');
+  if (isLinked() && account()) q.set('login_hint', account());
+  const url = `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
+  if (silent) { location.replace(url); return; }
   // kurz warten, damit gerade Geändertes sicher gespeichert ist
-  setTimeout(() => location.assign(`https://accounts.google.com/o/oauth2/v2/auth?${q}`), 120);
+  setTimeout(() => location.assign(url), 120);
+}
+
+// ---------- Anmeldung still erneuern ----------
+// Google gibt Webseiten nur Schlüssel für eine Stunde. Ist er abgelaufen, springt die App von selbst kurz
+// zu Google und zurück (prompt=none: Google zeigt dabei nie eine Seite, sondern antwortet sofort mit
+// Schlüssel oder Absage). Klappt es nicht, bleibt es 12 Stunden beim Knopf, damit nichts im Kreis läuft.
+
+const TRIED_KEY = 'rhythmus.silentTry';   // Zeitpunkt des letzten Versuchs, der noch nicht geklappt hat
+const AUTO_KEY = 'rhythmus.autoLogin';    // '0' = ausgeschaltet, nur auf diesem Gerät
+const ACCOUNT_KEY = 'rhythmus.googleAccount'; // welches Konto, falls im Browser mehrere angemeldet sind
+const RETRY = 12 * 3600_000;
+const EARLY = 10 * 60_000;                // so kurz vor dem Ablauf lohnt sich schon ein neuer
+
+const account = () => localStorage.getItem(ACCOUNT_KEY);
+export const autoLogin = () => localStorage.getItem(AUTO_KEY) !== '0';
+export function setAutoLogin(on) { if (on) localStorage.removeItem(AUTO_KEY); else localStorage.setItem(AUTO_KEY, '0'); }
+/** Hat das stille Erneuern zuletzt nicht geklappt? */
+export const silentFailed = () => Date.now() - Number(localStorage.getItem(TRIED_KEY) || 0) < RETRY;
+
+export function renewDue() {
+  return isConfigured() && isLinked() && autoLogin() && navigator.onLine && !syncing && !silentFailed() && !(token?.exp > Date.now() + EARLY);
+}
+
+/** Ist Google wirklich erreichbar? Sonst landete man statt in der App auf einer Fehlerseite des Browsers. */
+async function reachable() {
+  try {
+    await fetch('https://accounts.google.com/gsi/client', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    return true;
+  } catch { return false; }
+}
+
+let renewing = false;
+/**
+ * Anmeldung ohne Zutun erneuern, falls nötig. `calm()` sagt, ob die Seite gerade verlassen werden darf,
+ * `context()` liefert, was nach der Rückkehr wiederhergestellt werden soll. Gibt true zurück, wenn es losgeht.
+ */
+export async function renewSilently(calm, context = () => null) {
+  if (renewing || !renewDue() || !calm()) return false;
+  renewing = true;
+  try {
+    if (!(await reachable()) || !renewDue() || !calm()) return false;
+    localStorage.setItem(TRIED_KEY, String(Date.now()));
+    startRedirect({ silent: true, context: context() });
+    return true;
+  } finally { renewing = false; }
+}
+
+/** Merkt sich das verbundene Konto, damit Google beim stillen Erneuern nicht nachfragen muss */
+async function rememberAccount() {
+  if (account()) return;
+  try {
+    const r = await api('https://www.googleapis.com/drive/v3/about?fields=user(emailAddress)');
+    if (r?.user?.emailAddress && isLinked()) localStorage.setItem(ACCOUNT_KEY, r.user.emailAddress);
+  } catch { /* geht auch ohne */ }
 }
 
 /**
@@ -89,13 +150,15 @@ export function handleRedirect() {
   localStorage.removeItem(STATE_KEY);
   history.replaceState(null, '', location.pathname + location.search + (saved?.back || '#/einstellungen'));
   if (!saved || saved.state !== p.get('state')) return { ok: false, error: 'Anmeldung konnte nicht zugeordnet werden – bitte nochmal versuchen.' };
-  if (p.get('error')) return { ok: false, error: p.get('error') === 'access_denied' ? 'Anmeldung abgebrochen.' : `Google meldet: ${p.get('error')}` };
+  const extra = saved.silent ? { silent: true, context: saved.context } : {};
+  if (p.get('error')) return { ok: false, ...extra, error: p.get('error') === 'access_denied' ? 'Anmeldung abgebrochen.' : `Google meldet: ${p.get('error')}` };
   const granted = (p.get('scope') || '').split(' ');
   if (!GOOGLE_SCOPES.split(' ').every((sc) => granted.includes(sc))) {
-    return { ok: false, error: 'Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.' };
+    return { ok: false, ...extra, error: 'Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.' };
   }
+  if (!saved.silent) localStorage.removeItem(ACCOUNT_KEY); // vielleicht ein anderes Konto
   saveToken(p.get('access_token'), p.get('expires_in'));
-  return { ok: true };
+  return { ok: true, ...extra };
 }
 
 /** Anmelden bzw. Zugriff erneuern. Muss durch einen Klick ausgelöst werden. */
@@ -110,12 +173,14 @@ export async function connect() {
     const client = window.google.accounts.oauth2.initTokenClient({
       client_id: GOOGLE_CLIENT_ID,
       scope: GOOGLE_SCOPES,
+      ...(isLinked() && account() ? { login_hint: account() } : {}),
       callback: (r) => {
         if (r.error) { reject(new Error(r.error_description || r.error)); return; }
         if (!window.google.accounts.oauth2.hasGrantedAllScopes(r, ...GOOGLE_SCOPES.split(' '))) {
           reject(new Error('Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.'));
           return;
         }
+        localStorage.removeItem(ACCOUNT_KEY);
         saveToken(r.access_token, r.expires_in);
         resolve(token);
       },
@@ -129,7 +194,7 @@ export function disconnect() {
   if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.access, () => {});
   token = null;
   localStorage.removeItem(TOKEN_KEY);
-  localStorage.removeItem(LINKED_KEY);
+  for (const k of [LINKED_KEY, ACCOUNT_KEY, TRIED_KEY]) localStorage.removeItem(k);
   setStatus({ state: 'off', message: '' });
 }
 
@@ -209,7 +274,9 @@ export function syncNow() {
       if (remote) absorb(remote); else if (!getState().meta?.synced) setMeta({ synced: true });
       const mine = snapshot();
       if (!remote || !sameData(mine, remote)) await push(mine); // nur hochladen, wenn es etwas Neues gibt
+      pending = false;
       setStatus({ state: 'ok', last: Date.now(), message: '' });
+      rememberAccount();
       return true;
     } catch (e) {
       if (e.message !== 'needsLogin') setStatus({ state: 'error', message: e.message });
@@ -222,8 +289,10 @@ export function syncNow() {
 }
 
 let debounce = null;
+let pending = false; // Änderungen, die wegen abgelaufener Anmeldung noch nicht übertragen sind
+export const syncPending = () => pending;
 export function scheduleSync() {
-  if (!hasToken()) return;
+  if (!hasToken()) { pending = isLinked(); return; }
   clearTimeout(debounce);
   debounce = setTimeout(syncNow, 2500);
 }

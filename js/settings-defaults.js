@@ -22,6 +22,7 @@ export const DEFAULT_SETTINGS = {
   calendarId: null,
   theme: 'auto',
   place: null,             // Ort für Sonnenauf-/-untergang { lat, lon, name }, null = aus der Zeitzone geschätzt
+  quickAdd: true,          // schwebender Plus-Knopf zum schnellen Eintragen
   weather: true,           // Wetter im Himmel auf „Heute“ zeigen (nur mit eingetragenem Ort)
   tiles1: null, tiles2: null, tiles3: null, // Anordnung der Kacheln auf „Heute“ bei 1, 2 und 3 Spalten (null = Standard, siehe tiles.js)
   timeFormat: 'h24',       // Uhrzeiten als 17:30 ('h24') oder 5:30 PM ('h12')

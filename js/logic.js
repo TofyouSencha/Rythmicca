@@ -2,10 +2,11 @@
 
 import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines } from './store.js';
 import { spontanBlock } from './merge.js';
-import { planWeek, goalOf, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork } from './planner.js';
+import { planWeek, goalOf, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork, showerFor, fallbackOf } from './planner.js';
+import { freeWindows, workOf, findStart, reorder } from './reorder.js';
 import { strength } from './strength.js';
 import { DEFAULT_SHOWER } from './settings-defaults.js';
-import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS } from './time.js';
+import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS, weekdayIdx } from './time.js';
 
 export const PLACEMENTS = {
   beforeWork: 'Vor der Arbeit',
@@ -58,7 +59,7 @@ function shiftHash(ws) {
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, tiles1: _1, tiles2: _2, tiles3: _3, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, tiles1: _1, tiles2: _2, tiles3: _3, quickAdd: _q, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
   return rest;
 }
 
@@ -387,7 +388,7 @@ export function updateBlock(ws, blockId, patch) {
   putBlocks(ws, blocks);
   // Auf einen anderen Tag verschoben: Häkchen, Gefühl und Blume wandern mit
   const c = next.date !== cur.date && getCheck(cur.date, blockId);
-  if (c) { put('checks', checkKey(next.date, blockId), { ...c, date: next.date }); remove('checks', checkKey(cur.date, blockId)); }
+  if (c) { put('checks', checkKey(next.date, blockId), { ...c, date: next.date, deleted: false }); remove('checks', checkKey(cur.date, blockId)); }
 }
 
 export function removeBlock(ws, blockId) {
@@ -479,8 +480,10 @@ export function setCheck(block, patch) {
   const mini = !!(cur?.done && patch.done !== false ? cur : block).mini;
   // Nicht mehr erledigt: Die Blume verschwindet. Neu erledigt: Der Zeitpunkt bestimmt ihren Platz.
   const extra = 'done' in patch && !patch.done ? { flower: null, doneAt: null } : patch.done && !cur?.done ? { doneAt: Date.now() } : {};
+  // Der Block war schon einmal an diesem Tag und ist zurück: ohne den alten, gelöschten Stand neu anfangen
+  const fresh = !cur && getState().checks[key] ? { deleted: false, done: false, skipped: false, feeling: null, note: '', flower: null } : {};
   put('checks', key, {
-    date: block.date, blockId: block.id, kind: block.kind, refId: block.refId,
+    ...fresh, date: block.date, blockId: block.id, kind: block.kind, refId: block.refId,
     title: block.title, mini, ...extra, ...patch,
     ...(block.spontan ? { spontan: { start: block.start, end: block.end, emoji: block.emoji, color: block.color } } : {}),
   });
@@ -554,6 +557,127 @@ export function spareFor(b) {
   const open = all.filter((x) => !getCheck(x.date, x.id)?.done && (x.date > t || (x.date === t && x.end > n)));
   const rest = weekDates(ws).filter((d) => restOn(d)?.routine).length;
   return open.length && done + open.length > goalOf(r, rest) ? open[0] : null;
+}
+
+// ---------- Rest des Tages neu ordnen ----------
+
+const isOpen = (b) => {
+  const c = getCheck(b.date, b.id);
+  return b.kind === 'routine' ? !c?.done && !c?.skipped && !!get('routines', b.refId) : b.kind === 'task' && !!get('tasks', b.refId) && !get('tasks', b.refId).done;
+};
+
+/**
+ * Was heute noch offen ist und sich verschieben lässt, dazu `state`: 'missed' = Zeit vorbei, 'now' = läuft laut
+ * Plan gerade, 'next' = kommt noch. Feste Uhrzeiten und was von Hand gelegt wurde (und noch kommt), bleibt stehen.
+ */
+export function openRest() {
+  const t = today(), n = nowMin(), rest = restOn(t);
+  if (!getPlan(weekStart(t))) return [];
+  return blocksOn(t).filter((b) => isOpen(b) && !b.spontan && !b.fixed && !rest?.[b.kind])
+    .map((b) => ({ b, state: b.end <= n ? 'missed' : b.start <= n ? 'now' : 'next' }))
+    .filter(({ b, state }) => state !== 'next' || (!b.locked && get('routines', b.refId)?.placement !== 'bedtime'));
+}
+
+/** Freie Zeit an einem Tag nach heute, nach Plan */
+function windowsOn(d, except = new Set()) {
+  const s = getState().settings, t = today(), blocks = blocksOn(d).filter((b) => !except.has(b.id) && !except.has(b.parent));
+  return { work: workOf(blocks), blocks, free: freeWindows(blocks, nightOf(d), s, d === t ? Math.ceil((nowMin() + 5) / 5) * 5 : null) };
+}
+
+/** Platz für eine Aufgabe ab `from`: der erste Tag mit Lücke, vor der Deadline. `busy` = { [Tag]: [[von, bis]] } */
+function spotForTask(task, dur, from, busy = {}) {
+  const s = getState().settings, last = addDays(weekStart(today()), 13);
+  for (let d = from; d <= last && !(task.due && d > task.due); d = addDays(d, 1)) {
+    if (!getPlan(weekStart(d)) || restOn(d)?.task) continue;
+    const { blocks, work, free } = windowsOn(d);
+    const used = blocks.filter((b) => b.kind === 'task' && b.refId !== task.id).reduce((a, b) => a + b.end - b.start, 0)
+      + (busy[d] || []).reduce((a, [x, y, kind]) => a + (kind === 'task' ? y - x : 0), 0);
+    if ((work ? s.taskMinShiftDay : s.taskMinFreeDay) - used < dur) continue;
+    const start = findStart(without(free, busy[d], s.gap), dur, 'flex', { work, today: d === today() });
+    if (start != null) return { date: d, start };
+  }
+  return null;
+}
+
+const without = (free, busy = [], gap) => busy.reduce((w, [a, b]) => w.flatMap(([x, y]) => [[x, Math.min(y, a - gap)], [Math.max(x, b + gap), y]]).filter(([x, y]) => y - x >= 5), free);
+
+/** Platz für eine Gewohnheit an einem anderen Tag dieser Woche, am liebsten nicht direkt neben einem anderen Mal */
+function spotForRoutine(b, len, busy) {
+  const t = today(), ws = weekStart(t), r = get('routines', b.refId), s = getState().settings;
+  const taken = (getPlan(ws)?.blocks || []).filter((x) => x.refId === b.refId && x.id !== b.id).map((x) => x.date);
+  const near = (d) => taken.some((x) => x === addDays(d, 1) || x === addDays(d, -1));
+  const spots = weekDates(ws).filter((d) => d > t && !taken.includes(d) && !restOn(d)?.routine).flatMap((d) => {
+    const { work, free } = windowsOn(d), w = without(free, busy[d], s.gap);
+    const start = findStart(w, len, r.placement, { work }) ?? (fallbackOf(r) ? findStart(w, len, fallbackOf(r), { work }) : null);
+    return start == null ? [] : [{ date: d, start, score: (r.days?.includes(weekdayIdx(d)) ? 2 : 0) - (near(d) ? 1 : 0) }];
+  });
+  return spots.sort((x, y) => y.score - x.score || x.date.localeCompare(y.date))[0] || null;
+}
+
+/**
+ * Vorschlag für den Rest des Tages, ohne etwas zu ändern. `off` = diese Blöcke heute nicht mehr,
+ * `begun` = der gerade laufende Block ist wirklich im Gange und bleibt.
+ * Gibt je Block { b, state, to: { date, start, end, mini } | null, moved, full } zurück; to null = kein Platz mehr.
+ */
+export function proposeRest({ off = new Set(), begun = true } = {}) {
+  const t = today(), s = getState().settings, plan = getPlan(weekStart(t));
+  const open = openRest().filter((x) => x.state !== 'now' || !begun);
+  if (!open.length) return [];
+  const size = new Map(open.map(({ b }) => [b.id, (showerOf(plan, b.id) ? showerOf(plan, b.id).end - showerOf(plan, b.id).start : 0)]));
+  const { work, free } = windowsOn(t, new Set(open.map((x) => x.b.id)));
+  const items = open.filter((x) => !off.has(x.b.id)).map(({ b, state }) => {
+    const r = b.kind === 'routine' ? get('routines', b.refId) : null, task = r ? null : get('tasks', b.refId);
+    return {
+      id: b.id, start: b.start, dur: b.end - b.start, shower: size.get(b.id), state,
+      placement: r ? (r.placement === 'fixed' ? 'flex' : r.placement) : 'flex',
+      prio: (task?.important ? 4 : 0) + (task?.due && task.due <= t ? 3 : 0) + (state === 'missed' ? 0 : 1),
+      mini: r?.mini && !b.mini && r.mini.dur < b.end - b.start ? { dur: r.mini.dur, shower: showerFor(r, true) } : null,
+    };
+  });
+  const { placed } = reorder(items, free, s.gap, { work });
+  const busy = {}; // was dieser Vorschlag an anderen Tagen schon belegt
+  return open.map(({ b, state }) => {
+    const p = placed.get(b.id);
+    if (p) return { b, state, to: { date: t, start: p.start, end: p.start + p.dur, mini: p.mini || !!b.mini }, moved: p.start !== b.start || p.mini };
+    const dur = b.end - b.start, len = dur + size.get(b.id);
+    const spot = b.kind === 'task' ? spotForTask(get('tasks', b.refId), dur, addDays(t, 1), busy) : spotForRoutine(b, len, busy);
+    if (spot) (busy[spot.date] ||= []).push([spot.start, spot.start + len, b.kind]);
+    return { b, state, to: spot ? { date: spot.date, start: spot.start, end: spot.start + dur, mini: !!b.mini } : null, moved: true };
+  });
+}
+
+/**
+ * Vorschlag übernehmen. Was keinen neuen Platz findet, fällt aus: Eine verpasste Gewohnheit bleibt als
+ * „heute nicht“ stehen, eine Aufgabe bleibt in der Liste.
+ */
+export function applyRest(rows) {
+  const home = weekStart(today()), next = new Map([[home, [...getPlan(home).blocks]]]);
+  for (const { b, state, to, moved } of rows) {
+    if (!moved) continue;
+    if (!to && state !== 'next' && b.kind === 'routine') { setCheck(b, { done: false, skipped: true, feeling: null }); continue; }
+    const from = next.get(home), shower = from.find((x) => x.kind === 'shower' && x.parent === b.id);
+    next.set(home, from.filter((x) => x.id !== b.id && x !== shower));
+    if (!to) continue;
+    const r = b.kind === 'routine' ? get('routines', b.refId) : null, small = to.mini && !b.mini;
+    const block = { ...b, ...to, mini: r ? to.mini : b.mini, locked: false, alt: null,
+      ...(small ? { title: r.mini.name, full: { title: b.title, dur: b.end - b.start, shower: !!shower } } : {}) };
+    const rinse = small ? showerFor(r, true) : shower ? shower.end - shower.start : 0;
+    const ws = weekStart(to.date);
+    if (!next.has(ws)) next.set(ws, [...getPlan(ws).blocks]);
+    next.get(ws).push(block, ...(rinse ? [{ ...(shower || { id: uid(), kind: 'shower', parent: b.id, title: 'Duschen', emoji: '🚿' }), date: to.date, start: to.end, end: to.end + rinse, locked: false }] : []));
+    if (to.date !== b.date && getCheck(b.date, b.id)) remove('checks', checkKey(b.date, b.id)); // nur ein zurückgenommenes Häkchen
+  }
+  for (const [ws, blocks] of next) putBlocks(ws, blocks.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start));
+}
+
+/** Eine Aufgabe in die nächste freie Lücke legen, ohne sonst etwas zu verschieben. Gibt den Block zurück oder null. */
+export function planTask(id) {
+  const t = get('tasks', id), spot = t && !taskSchedule(id) && spotForTask(t, t.dur, today());
+  if (!spot) return null;
+  const ws = weekStart(spot.date), p = getPlan(ws);
+  const b = { id: uid(), date: spot.date, kind: 'task', refId: id, start: spot.start, end: spot.start + t.dur, title: t.title, emoji: t.important ? '⭐' : '•', important: !!t.important };
+  putBlocks(ws, [...p.blocks, b].sort((x, y) => x.date.localeCompare(y.date) || x.start - y.start));
+  return b;
 }
 
 export function getDay(date) { return get('days', date) || {}; }

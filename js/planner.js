@@ -14,9 +14,9 @@
 
 import { addDays, toMin, weekdayIdx, weekStart, uid, diffDays, DAY, DAY_START, WEEKDAYS } from './time.js';
 
-const OFF_DAY_FLEX_START = 10 * 60;  // flexible Dinge an freien Tagen nicht vor 10 Uhr
-const MORNING_END = 13 * 60;         // "vor der Arbeit" an freien Tagen = vormittags
-const EVENING_START = 18 * 60;
+export const OFF_DAY_FLEX_START = 10 * 60;  // flexible Dinge an freien Tagen nicht vor 10 Uhr
+export const MORNING_END = 13 * 60;         // "vor der Arbeit" an freien Tagen = vormittags
+export const EVENING_START = 18 * 60;
 
 function rng(seed) {
   let a = seed >>> 0;
@@ -31,7 +31,7 @@ function rng(seed) {
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
 /** Zieht belegte Intervalle von freien Fenstern ab */
-function subtract(windows, busy) {
+export function subtract(windows, busy) {
   let out = windows;
   for (const [bs, be] of busy) {
     const next = [];
@@ -46,13 +46,13 @@ function subtract(windows, busy) {
 }
 
 /** Ausweichzeit, wenn die Wunschzeit nicht passt (null = keine) */
-function fallbackOf(r) {
+export function fallbackOf(r) {
   const f = r?.fallback;
   return f && f !== r.placement && ['afterWork', 'evening', 'lateEvening'].includes(f) ? f : null;
 }
 
 /** Duschzeit nach einer Gewohnheit (volle bzw. Mini-Version), 0 = keine */
-function showerFor(r, useMini) {
+export function showerFor(r, useMini) {
   const sh = r?.shower;
   if (!sh) return 0;
   return (useMini ? sh.mini : sh.full) ? Math.max(5, Number(sh.dur) || 20) : 0;
