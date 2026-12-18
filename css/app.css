@@ -332,7 +332,7 @@ fieldset.mini legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
 .blk-title { font-weight: 550; display: flex; align-items: center; gap: 6px; }
 .blk-title .emo { width: 1.2em; text-align: center; }
 .blk-sub { font-size: 13px; color: var(--muted); display: flex; align-items: center; gap: 4px; }
-.blk.k-commute .blk-title, .blk.k-prep .blk-title { font-weight: 450; color: var(--ink-2); }
+.blk.k-commute .blk-title, .blk.k-prep .blk-title { font-weight: 450; }
 .blk.now { background: var(--accent-soft); }
 .blk.now .blk-time { color: var(--accent); font-weight: 650; }
 /* Erledigt: ein halbdurchsichtiger Strich durchs ganze Element. Name und Dauer stehen dann in einer Zeile,
@@ -352,6 +352,7 @@ fieldset.mini legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
 /* Schon vorbei: wie erledigt ausgegraut, aber ohne Strich */
 .blk.past :is(.blk-title, .blk-time, .blk-sub) { color: var(--muted); }
 .blk.past .blk-bar { opacity: .45; }
+.blk.past :is(.emo, .blk-bar) { filter: grayscale(1); }
 .feel-tag { font-size: 15px; }
 .blk-act { display: flex; align-items: center; gap: 8px; }
 .tm-btn { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--muted); display: grid; place-items: center; }
@@ -652,6 +653,12 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 }
 .g-blk::before { content: ''; position: absolute; left: 4px; top: 3px; bottom: 3px; width: 3px; border-radius: 3px; background: var(--kc); }
 .g-blk:hover { filter: brightness(.97); z-index: 2; }
+/* Schon vorbei: ganz grau, nur Kommendes leuchtet */
+.g-blk.past:not(.ghost) { filter: grayscale(1); color: var(--muted); }
+.g-blk.past:not(.ghost):hover { filter: grayscale(1) brightness(.97); }
+.g-blk.past:not(.ghost)::before { opacity: .45; }
+.g-head.past b, .day-card.past .dc-title, .shift-day.past .dt { color: var(--muted); }
+.shift-day.past .st { filter: grayscale(1); color: var(--muted); }
 .g-blk .gt { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .g-blk .gs { color: var(--muted); font-variant-numeric: tabular-nums; }
 .g-blk.drag { cursor: grab; touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
@@ -925,7 +932,8 @@ time-field input.tf.tf:focus { background: var(--accent-soft); }
 .ev-row.series { grid-template-columns: 20px 1fr auto; }
 .ev-day .ic { display: block; }
 /* Vorbei: halbtransparent durchgestrichen, ans Ende gerückt */
-.ev-row.past { background: color-mix(in srgb, var(--k-event-bg) 55%, transparent); }
+.ev-row.past { background: color-mix(in srgb, var(--k-event-bg) 55%, transparent); filter: grayscale(1); }
+.ev-row.past:hover { filter: grayscale(1) brightness(.97); }
 .ev-row.past :is(.ev-day, .ev-title, .ev-title small, .ev-time) {
   color: var(--muted); text-decoration: line-through 1.5px; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
 }

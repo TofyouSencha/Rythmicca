@@ -2,7 +2,7 @@ import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso, toMin, DAY } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
 import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn } from '../logic.js';
-import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
+import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isPast, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
 import { importSheet } from './import.js';
@@ -125,9 +125,10 @@ function shiftStrip() {
   return `<div class="shift-strip">${weekDates(ws).map((d, i) => {
     const s = get('shifts', d);
     const isToday = d === today();
+    const past = s && isWork(s.type) ? eventOver({ date: d, start: s.start, end: s.end }) : d < today();
     const label = !s ? '<span class="add">+</span>' :
       `<span class="st ${s.type}">${SHIFT_LABEL[s.type]}</span>${isWork(s.type) ? `<span class="tm">${fmt(s.start)}</span>` : isAbsent(s.type) ? `<span class="tm" aria-hidden="true">${ABSENT_EMOJI[s.type]}</span>` : ''}`;
-    return `<button class="shift-day ${isToday ? 'today' : ''} ${s ? 'set' : ''}" data-act="setShift" data-date="${d}">
+    return `<button class="shift-day ${isToday ? 'today' : ''} ${s ? 'set' : ''} ${past ? 'past' : ''}" data-act="setShift" data-date="${d}">
       <span class="wd">${WEEKDAYS[i]}</span><span class="dt">${parseIso(d).getDate()}</span>${label}
     </button>`;
   }).join('')}</div>`;
@@ -215,7 +216,7 @@ function weekGrid(plan) {
       ${shade.join('')}
       ${bs.map((b) => {
         const h = Math.max(6, (b.end - b.start) * k - 2);
-        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) && !b.spontan ? 'drag' : ''} ${isDone(b) ? 'done' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
+        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) && !b.spontan ? 'drag' : ''} ${isDone(b) ? 'done' : ''} ${isPast(b) ? 'past' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
           style="top:${(b.start - lo) * k + 1}px;height:${h}px" title="${fmt(b.start)}–${fmt(b.end)} ${esc(b.title)}">
           ${h > 16 ? `<span class="gt">${esc(b.emoji || '')} ${esc(b.title)}</span>` : ''}
           ${h > 32 ? `<span class="gs">${fmt(b.start)}</span>` : ''}
@@ -225,7 +226,7 @@ function weekGrid(plan) {
   };
   return `
     <div class="week-grid" data-ws="${ws}" data-lo="${lo}" data-hi="${hi}" data-k="${k}"><div class="g-scroll"><div class="g-inner">
-      <div class="g-headrow"><div></div>${dates.map((d, i) => `<div class="g-head ${d === today() ? 'today' : ''}">${WEEKDAYS[i]} <b>${parseIso(d).getDate()}</b></div>`).join('')}</div>
+      <div class="g-headrow"><div></div>${dates.map((d, i) => `<div class="g-head ${d === today() ? 'today' : d < today() ? 'past' : ''}">${WEEKDAYS[i]} <b>${parseIso(d).getDate()}</b></div>`).join('')}</div>
       <div class="g-body"><div class="g-axis" style="height:${H}px">${hours.join('')}</div>${dates.map(col).join('')}</div>
     </div></div>
     <p class="g-tip muted small">${matchMedia('(pointer: coarse)').matches ? 'Gedrückt halten und ziehen zum Verschieben.' : 'Mit der Maus verschieben, auch auf andere Tage.'}</p>
@@ -237,7 +238,7 @@ function dayCards(plan) {
     const n = plan.nights?.[d] || {};
     const bs = plan.blocks.filter((b) => b.date === d && b.kind !== 'sleep');
     const past = d < today();
-    return `<details class="card day-card ${d === today() ? 'today' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
+    return `<details class="card day-card ${d === today() ? 'today' : past ? 'past' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
       <summary>
         <span class="dc-title">${WEEKDAYS[i]} ${parseIso(d).getDate()}.</span>
         <span class="dc-meta">${n.wake != null ? `☀ ${fmt(n.wake)}` : ''} ${n.bed != null ? `· 🌙 ${fmt(n.bed)}` : ''}</span>
