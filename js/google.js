@@ -33,6 +33,7 @@ function saveToken(access, seconds) {
   localStorage.setItem(TOKEN_KEY, JSON.stringify(token));
   localStorage.setItem(LINKED_KEY, '1');
   localStorage.removeItem(TRIED_KEY);
+  localStorage.removeItem(FRAME_KEY);
   setStatus({ state: 'ok', message: '' });
 }
 
@@ -68,6 +69,13 @@ function startRedirect({ silent = false, context = null } = {}) {
   const state = crypto.randomUUID();
   const back = location.hash && !location.hash.startsWith('#access_token') ? location.hash : silent ? '#/heute' : '#/einstellungen';
   localStorage.setItem(STATE_KEY, JSON.stringify({ state, back, silent, context, t: Date.now() }));
+  const url = authUrl(state, silent);
+  if (silent) { location.replace(url); return; }
+  // kurz warten, damit gerade Geändertes sicher gespeichert ist
+  setTimeout(() => location.assign(url), 120);
+}
+
+function authUrl(state, silent) {
   const q = new URLSearchParams({
     client_id: GOOGLE_CLIENT_ID,
     redirect_uri: redirectUri(),
@@ -78,15 +86,14 @@ function startRedirect({ silent = false, context = null } = {}) {
   });
   if (silent) q.set('prompt', 'none'); else if (!isLinked()) q.set('prompt', 'consent');
   if (isLinked() && account()) q.set('login_hint', account());
-  const url = `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
-  if (silent) { location.replace(url); return; }
-  // kurz warten, damit gerade Geändertes sicher gespeichert ist
-  setTimeout(() => location.assign(url), 120);
+  return `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
 }
 
+const allGranted = (p) => { const granted = (p.get('scope') || '').split(' '); return GOOGLE_SCOPES.split(' ').every((sc) => granted.includes(sc)); };
+
 // ---------- Anmeldung still erneuern ----------
-// Google gibt Webseiten nur Schlüssel für eine Stunde. Ist er abgelaufen, springt die App von selbst kurz
-// zu Google und zurück (prompt=none: Google zeigt dabei nie eine Seite, sondern antwortet sofort mit
+// Google gibt Webseiten nur Schlüssel für eine Stunde. Ist er abgelaufen, fragt die App von selbst kurz
+// bei Google nach (prompt=none: Google zeigt dabei nie eine Seite, sondern antwortet sofort mit
 // Schlüssel oder Absage). Klappt es nicht, bleibt es 12 Stunden beim Knopf, damit nichts im Kreis läuft.
 
 const TRIED_KEY = `${PREFIX}silentTry`;   // Zeitpunkt des letzten Versuchs, der noch nicht geklappt hat
@@ -130,6 +137,45 @@ export async function renewSilently(calm, context = () => null, onGo = () => {})
   } finally { renewing = false; }
 }
 
+// Der übliche Weg: in einem unsichtbaren Rahmen, während die App ganz normal benutzbar bleibt. Lässt der Browser
+// das nicht zu (Drittanbieter-Cookies gesperrt), bleibt der Sprung zu Google beim Verlassen der App (renewSilently).
+const FRAME_KEY = `${PREFIX}frameWait`; // bis dahin kein neuer Versuch im Rahmen
+/** Geht es im Rahmen gerade nicht? */
+export const frameBlocked = () => Date.now() < Number(localStorage.getItem(FRAME_KEY) || 0);
+
+let framing = null;
+/** Anmeldung im unsichtbaren Rahmen erneuern, falls nötig. Gibt true zurück, wenn ein neuer Schlüssel da ist. */
+export function renewInFrame() {
+  if (framing) return framing;
+  if (!isConfigured() || !isLinked() || !autoLogin() || !navigator.onLine || frameBlocked() || token?.exp > Date.now() + EARLY) return Promise.resolve(false);
+  return (framing = new Promise((done) => {
+    const state = crypto.randomUUID(), frame = document.createElement('iframe');
+    const end = (ok, wait) => {
+      clearTimeout(timer);
+      removeEventListener('message', hear);
+      frame.remove();
+      framing = null;
+      if (wait) localStorage.setItem(FRAME_KEY, String(Date.now() + wait)); else localStorage.removeItem(FRAME_KEY);
+      if (!ok && !syncing) setStatus({ state: hasToken() ? 'ok' : 'needsLogin' });
+      done(ok);
+    };
+    const hear = (e) => {
+      if (e.source !== frame.contentWindow || e.origin !== location.origin || typeof e.data?.rhythmusLogin !== 'string') return;
+      const p = new URLSearchParams(e.data.rhythmusLogin.slice(1));
+      if (p.get('state') !== state) return;
+      if (p.get('error') || !allGranted(p)) { end(false, RETRY); return; }
+      saveToken(p.get('access_token'), p.get('expires_in'));
+      end(true);
+    };
+    const timer = setTimeout(() => end(false, 30 * 60_000), 12_000); // keine Antwort: Funkloch oder gesperrt
+    addEventListener('message', hear);
+    frame.hidden = true;
+    frame.src = authUrl(state, true);
+    if (!hasToken()) setStatus({ state: 'syncing' });
+    document.body.append(frame);
+  }));
+}
+
 /** Merkt sich das verbundene Konto, damit Google beim stillen Erneuern nicht nachfragen muss */
 async function rememberAccount() {
   if (account()) return;
@@ -154,8 +200,7 @@ export function handleRedirect() {
   if (!saved || saved.state !== p.get('state')) return { ok: false, error: 'Anmeldung konnte nicht zugeordnet werden – bitte nochmal versuchen.' };
   const extra = saved.silent ? { silent: true, context: saved.context } : {};
   if (p.get('error')) return { ok: false, ...extra, error: p.get('error') === 'access_denied' ? 'Anmeldung abgebrochen.' : `Google meldet: ${p.get('error')}` };
-  const granted = (p.get('scope') || '').split(' ');
-  if (!GOOGLE_SCOPES.split(' ').every((sc) => granted.includes(sc))) {
+  if (!allGranted(p)) {
     return { ok: false, ...extra, error: 'Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.' };
   }
   if (!saved.silent) localStorage.removeItem(ACCOUNT_KEY); // vielleicht ein anderes Konto
@@ -196,7 +241,7 @@ export function disconnect() {
   if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.access, () => {});
   token = null;
   localStorage.removeItem(TOKEN_KEY);
-  for (const k of [LINKED_KEY, ACCOUNT_KEY, TRIED_KEY]) localStorage.removeItem(k);
+  for (const k of [LINKED_KEY, ACCOUNT_KEY, TRIED_KEY, FRAME_KEY]) localStorage.removeItem(k);
   setStatus({ state: 'off', message: '' });
 }
 

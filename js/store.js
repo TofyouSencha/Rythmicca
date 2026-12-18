@@ -383,12 +383,14 @@ function usable(data) {
 export function importData(data) {
   take(usable(data), { first: true });
   state.meta = { ...state.meta, onboarded: true };
+  localStorage.removeItem(`${PREFIX}shot`); // der Vorrat fürs nächste Öffnen (js/app.js) zeigt noch den alten Stand
   emit('import');
 }
 
 export function resetAll() {
   state = seed();
   state.meta.resetAt = Date.now();
+  localStorage.removeItem(`${PREFIX}shot`);
   emit('import');
 }
 

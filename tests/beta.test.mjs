@@ -23,11 +23,11 @@ assert.equal(beta.BETA, true);
 assert.equal(beta.PREFIX, 'rhythmicca-beta.');
 fs.rmSync(dir, { recursive: true, force: true });
 
-// Kein Speicherplatz am Präfix vorbei (außer der Kopierquelle in env.js und dem Schnellstart-Merker pro Tab)
+// Kein Speicherplatz am Präfix vorbei (außer der Kopierquelle in env.js)
 const files = fs.readdirSync(new URL('js/', root), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => `js/${f.replaceAll('\\', '/')}`);
 for (const f of files) {
   if (f === 'js/env.js') continue;
-  const hits = read(f).match(/['"`]rhythmus\.(?!quickStart)\w+/g);
+  const hits = read(f).match(/['"`]rhythmus\.\w+/g);
   assert.ok(!hits, `${f} benutzt ${hits} statt PREFIX aus env.js`);
 }
 

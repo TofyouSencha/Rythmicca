@@ -76,7 +76,15 @@ export function addDays(isoStr, n) {
 export const DAY_START = 4 * 60;
 
 /** Der laufende Tag (oder der Tag eines Zeitstempels) */
-export function today(ts = Date.now()) {
+let pretend = null;
+const clock = () => pretend ?? Date.now();
+/** `fn` so ausführen, als wäre es gerade `ts` (für die auf Vorrat gezeichnete Ansicht) */
+export function asOf(ts, fn) {
+  pretend = ts;
+  try { return fn(); } finally { pretend = null; }
+}
+
+export function today(ts = clock()) {
   const d = new Date(ts);
   if (d.getHours() * 60 < DAY_START) d.setDate(d.getDate() - 1);
   return iso(d);
@@ -84,7 +92,7 @@ export function today(ts = Date.now()) {
 
 /** Minuten seit Mitternacht des laufenden Tages: um 00:30 also 1470, passend zu Blöcken über Mitternacht */
 export function nowMin() {
-  const d = new Date();
+  const d = new Date(clock());
   const m = d.getHours() * 60 + d.getMinutes();
   return m < DAY_START ? m + DAY : m;
 }
