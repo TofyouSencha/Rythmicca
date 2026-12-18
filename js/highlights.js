@@ -23,13 +23,13 @@ export function highlights(S, { week = true, max = 3, vacationEmoji = '' } = {})
   const add = (kind, score, text) => c.push({ kind, score, text });
   const rs = S.rStats || [];
 
-  // Gewohnheiten insgesamt: je mehr vom Geplanten, desto weiter oben
+  // Gewohnheiten insgesamt: je mehr vom Geplanten, desto weiter oben. Der Text nennt nur, was geschafft ist.
   const planned = rs.reduce((a, x) => a + x.planned, 0), done = rs.reduce((a, x) => a + x.done, 0);
   const all = planned > 0 && rs.every((x) => x.done >= x.planned);
   if (done) {
     if (all) add('habits', 95, `Du hast alle ${planned} geplanten Gewohnheiten umgesetzt. Stark!`);
     else add('habits', planned ? 60 + 30 * Math.min(1, done / planned) : 70,
-      `Du hast ${done} ${done === 1 ? 'Gewohnheit' : 'Gewohnheiten'} umgesetzt${planned ? ` (geplant waren ${planned})` : ''}. Jede einzelne zählt.`);
+      `Du hast ${done} ${done === 1 ? 'Gewohnheit' : 'Gewohnheiten'} umgesetzt. Jede einzelne zählt.`);
   }
   // Einzelne Gewohnheiten mit erreichtem Ziel (nur, wenn nicht ohnehin alle geschafft sind)
   const reached = rs.filter((x) => x.planned > 0 && x.done >= x.planned);
@@ -39,7 +39,7 @@ export function highlights(S, { week = true, max = 3, vacationEmoji = '' } = {})
   }
   // Schlaf: je gleichmäßiger, desto mehr Punkte
   if (S.consistency?.src === 'tatsächlich' && S.consistency.v <= 30) {
-    add('sleep', 80 - S.consistency.v / 2, `Deine Schlafenszeit war sehr konstant (± ${S.consistency.v} Min). Dein Körper dankt es dir.`);
+    add('sleep', 80 - S.consistency.v / 2, `Deine Schlafenszeit war sehr konstant (± ${S.consistency.v} Min).`);
   }
   // Gute Tage (Stimmung 4 oder 5)
   const best = week ? (S.upto || []).filter((d) => S.days?.[d]?.mood >= 4) : [];
@@ -49,7 +49,7 @@ export function highlights(S, { week = true, max = 3, vacationEmoji = '' } = {})
   if (tasks.length) add('tasks', clamp(50 + 8 * imp + 2 * tasks.length, 0, 78), `${tasks.length} ${tasks.length === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt${imp ? `, davon ${imp} wichtige` : ''}.`);
   // Die Gewohnheit, die sich am besten angefühlt hat
   const feel = rs.filter((x) => x.feN >= 2 && x.fe.good / x.feN >= 0.6).sort((a, b) => b.fe.good / b.feN - a.fe.good / a.feN || b.feN - a.feN)[0];
-  if (feel) add('feel', 45 + 15 * (feel.fe.good / feel.feN), `${feel.rt.emoji} ${feel.rt.name} hat sich meistens gut angefühlt (${feel.fe.good} von ${feel.feN}).`);
+  if (feel) add('feel', 45 + 15 * (feel.fe.good / feel.feN), `${feel.rt.emoji} ${feel.rt.name} hat sich meistens gut angefühlt.`);
   // Mini-Versionen, zusammengefasst
   const minis = rs.filter((x) => x.mini), m = minis.reduce((a, x) => a + x.mini, 0);
   if (m) add('mini', clamp(40 + 4 * m, 0, 55), minis.length === 1

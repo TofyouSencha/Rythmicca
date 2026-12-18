@@ -4,7 +4,7 @@ import { feelBar, strengthRow, SHIFT_LABEL, ABSENT_EMOJI, isAbsent } from './com
 import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS } from '../logic.js';
-import { spread, goalOf } from '../planner.js';
+import { spread } from '../planner.js';
 import { highlights } from '../highlights.js';
 
 let mode = 'week';
@@ -194,7 +194,7 @@ let strengthHelp = false; // Erklärtext unter dem Fragezeichen
 
 // ---------- Erkenntnisse ----------
 
-const TYPE_LABEL = { early: 'Frühschicht', late: 'Spätschicht', off: 'freien Tagen' };
+const TYPE_LABEL = { early: 'Frühschicht-Tagen', late: 'Spätschicht-Tagen', off: 'freien Tagen' };
 const TYPE_PREP = { early: 'vor/an Frühschicht-Tagen', late: 'an Spätschicht-Tagen', off: 'an freien Tagen' };
 
 function insights(S) {
@@ -202,33 +202,29 @@ function insights(S) {
   const good = highlights(S, { week: mode === 'week', vacationEmoji: ABSENT_EMOJI.vacation }), hard = [], patterns = [];
   for (const x of S.rStats) {
     const n = x.rt.name;
-    if (x.feN >= 2 && x.fe.bad / x.feN >= 0.4) hard.push(`${x.rt.emoji} ${n} fühlte sich öfter nicht so gut an. Vielleicht hilft eine andere Tageszeit oder eine kürzere Version?`);
-    if (x.skipped >= 2 && x.skipped >= x.done) hard.push(`${x.rt.emoji} ${n} ist ${x.skipped}× ausgefallen. Ist ${x.rt.perWeek}× pro Woche gerade realistisch? Weniger ist völlig in Ordnung.`);
+    if (x.feN >= 2 && x.fe.bad / x.feN >= 0.4) hard.push(`${x.rt.emoji} ${n}: Vielleicht passt eine andere Tageszeit oder die Mini-Version besser.`);
+    else if (x.skipped >= 2 && x.skipped >= x.done && x.rt.perWeek > 1) hard.push(`${x.rt.emoji} ${n}: Auch ${x.rt.perWeek - 1}× pro Woche ist ein guter Rhythmus.`);
     // Muster nach Schichtart
     const types = Object.entries(x.byType).filter(([, v]) => v.length >= 2).map(([t, v]) => [t, avg(v)]);
     if (types.length >= 2) {
       types.sort((a, b) => b[1] - a[1]);
       const [bt, bv] = types[0], [wt, wv] = types[types.length - 1];
-      if (bv - wv >= 0.6) patterns.push(`${x.rt.emoji} ${n} fühlt sich ${TYPE_PREP[bt]} besser an als ${TYPE_PREP[wt]}. Der Planer berücksichtigt das künftig.`);
+      if (bv - wv >= 0.6) patterns.push(`${x.rt.emoji} ${n} tut dir ${TYPE_PREP[bt]} am besten. Der Planer richtet sich danach.`);
     }
     // Stimmung an Tagen mit / ohne
     const withM = S.upto.filter((d) => x.doneDates.has(d) && S.days[d].mood).map((d) => S.days[d].mood);
     const withoutM = S.upto.filter((d) => !x.doneDates.has(d) && S.days[d].mood).map((d) => S.days[d].mood);
     if (withM.length >= 2 && withoutM.length >= 2) {
       const diff = avg(withM) - avg(withoutM);
-      if (diff >= 0.5) patterns.push(`An Tagen mit ${n} war deine Stimmung im Schnitt ${fmtAvg(diff)} Punkte besser.`);
+      if (diff >= 0.5) patterns.push(`${x.rt.emoji} An Tagen mit ${n} war deine Stimmung besser.`);
     }
   }
   const mt = Object.entries(S.moodByType).filter(([, v]) => v.length >= 2).map(([t, v]) => [t, avg(v)]).sort((a, b) => b[1] - a[1]);
   if (mt.length >= 2 && mt[0][1] - mt[mt.length - 1][1] >= 0.6) {
-    patterns.push(`Deine Stimmung war an ${TYPE_LABEL[mt[0][0]]} am besten (Ø ${fmtAvg(mt[0][1])}) und an ${TYPE_LABEL[mt[mt.length - 1][0]]} am niedrigsten (Ø ${fmtAvg(mt[mt.length - 1][1])}).`);
-  }
-  if (S.consistency && S.consistency.src === 'tatsächlich') {
-    if (S.consistency.v >= 60) hard.push(`Deine Schlafenszeiten schwankten um ± ${S.consistency.v} Min – im Schichtdienst normal. Das Abschalten vorher hilft beim Ausgleichen.`);
+    patterns.push(`Deine Stimmung war an ${TYPE_LABEL[mt[0][0]]} am besten.`);
   }
   const shortN = S.sleepRows.filter((x) => (S.nights[x.d]?.shortBy || 0) > 0).length;
-  if (shortN) hard.push(`${shortN} ${shortN === 1 ? 'Nacht war' : 'Nächte waren'} durch Schichtwechsel kürzer als geplant – plan an den Tagen danach etwas Ruhe ein.`);
-  if (S.away.sick) hard.push(`Du warst ${S.away.sick} ${S.away.sick === 1 ? 'Tag' : 'Tage'} krank. Diese Tage zählen nicht zu deinen Wochenzielen.`);
+  if (shortN) hard.push('Nach einem Schichtwechsel tut ein ruhiger Tag gut.');
   return { good, hard, patterns };
 }
 
@@ -239,7 +235,6 @@ export function render() {
   const target = bedMin(getState().settings.bedtime);
   const I = insights(S);
   const moodAvg = avg(S.moods);
-  const sport = S.rStats.find((x) => /sport/i.test(x.rt.name));
   const notes = S.dates.map((d) => ({ d, n: S.days[d].note })).filter((x) => x.n);
   const routineNotes = list('checks').filter((c) => c.note && c.date >= S.r.start && c.date <= S.r.end);
 
@@ -255,8 +250,6 @@ export function render() {
 
     <section class="tiles">
       <div class="tile"><span class="t-lbl">Ø Stimmung</span><span class="t-val">${moodAvg ? MOODS[Math.round(moodAvg) - 1] + ' ' + fmtAvg(moodAvg) : '–'}</span><span class="t-sub">${S.moods.length} ${S.moods.length === 1 ? 'Eintrag' : 'Einträge'}</span></div>
-      <div class="tile"><span class="t-lbl">${sport ? esc(sport.rt.emoji + ' ' + sport.rt.name) : 'Gewohnheiten'}</span><span class="t-val">${sport ? sport.done + '×' : S.rStats.reduce((a, x) => a + x.done, 0) + '×'}</span><span class="t-sub">${sport && sport.planned ? `von ${sport.planned} geplant` : 'umgesetzt'}</span></div>
-      <div class="tile"><span class="t-lbl">Schlafenszeit</span><span class="t-val">${S.consistency ? '± ' + S.consistency.v + ' Min' : '–'}</span><span class="t-sub">${S.consistency ? `Schwankung (${S.consistency.src})` : 'noch zu wenig Daten'}</span></div>
       <div class="tile"><span class="t-lbl">Aufgaben</span><span class="t-val">${S.tasksDone.length}</span><span class="t-sub">erledigt</span></div>
     </section>
 
@@ -264,30 +257,30 @@ export function render() {
     ${(I.good.length || I.hard.length || I.patterns.length) ? `
     <section class="card insights">
       ${I.good.length ? `<h2>🌿 Was gut lief</h2><ul>${I.good.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
-      ${I.hard.length ? `<h2>🌧 Was sich schwer angefühlt hat</h2><ul>${I.hard.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${I.hard.length ? `<h2>🌱 Ideen</h2><ul>${I.hard.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${I.patterns.length ? `<h2>🔍 Muster</h2><ul>${I.patterns.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     </section>` : `
-    <section class="card soft"><p class="muted">Sobald du ein paar Tage Feedback gegeben hast, findest du hier, was dir guttut. Kein Druck – ein Tipp pro Tag reicht.</p></section>`}
+    <section class="card soft"><p class="muted">Nach ein paar Tagen Feedback steht hier, was dir guttut.</p></section>`}
 
     <section class="card">
-      <div class="card-head"><h2>Stimmung & Energie</h2><span class="muted small">Skala 1–5</span></div>
+      <div class="card-head"><h2>Stimmung & Energie</h2></div>
       ${mode === 'month' ? heatmap(S.r, S.days) : ''}
       ${S.moods.length || S.energies.length ? lineChart(S.dates, S.days) + `
         <div class="legend"><span><i class="lg s-mood round"></i>Stimmung</span><span><i class="lg s-energy"></i>Energie</span></div>
         <details class="table-view" data-keep="tabelle"><summary>Als Tabelle</summary>
           <table><thead><tr><th>Tag</th><th>Stimmung</th><th>Energie</th><th>Schlaf</th></tr></thead><tbody>
           ${S.dates.filter((d) => S.days[d].mood || S.days[d].energy).map((d) => `<tr><td>${fmtDay(d)}</td><td>${S.days[d].mood || '–'}</td><td>${S.days[d].energy || '–'}</td><td>${S.days[d].sleep || '–'}</td></tr>`).join('')}
-          </tbody></table></details>` : '<p class="muted small">Noch keine Einträge. Den Abend-Check-in findest du unter „Heute“.</p>'}
+          </tbody></table></details>` : '<p class="muted small">Dein Abend-Check-in unter „Heute“ erscheint hier.</p>'}
     </section>`, b: `
     <section class="card">
-      <div class="card-head"><h2>Gewohnheiten</h2><span class="muted small">umgesetzt / geplant</span></div>
+      <div class="card-head"><h2>Gewohnheiten</h2></div>
       <div class="r-rows">
         ${S.rStats.map((x) => `
           <div class="r-row">
             <div class="r-name"><span>${esc(x.rt.emoji)}</span> ${esc(x.rt.name)}</div>
-            <div class="r-count"><b>${x.done}×</b> ${x.planned ? `von ${x.planned}` : mode === 'week' ? `· Ziel ${goalOf(x.rt, S.resting.size)}×` : ''}</div>
+            <div class="r-count"><b>${x.done}×</b></div>
             ${mode === 'week' ? `<div class="r-dots">${S.dates.map((d, i) => `<span class="rd ${x.doneDates.has(d) ? 'on c-' + x.rt.color : x.plannedDates.has(d) ? 'planned' : S.resting.has(d) ? 'rest' : ''}" title="${WEEKDAYS[i]}${x.doneDates.has(d) ? ': erledigt' : x.plannedDates.has(d) ? ': geplant' : S.resting.has(d) ? `: ${SHIFT_LABEL[get('shifts', d).type]}, ruht` : ''}">${WEEKDAYS[i][0]}</span>`).join('')}</div>` : ''}
-            <div class="r-feel">${feelBar(x.fe) || '<span class="muted small">kein Feedback</span>'}</div>
+            <div class="r-feel">${feelBar(x.fe)}</div>
           </div>`).join('')}
       </div>
       <div class="legend"><span><i class="lg fb-good"></i>😊 gut</span><span><i class="lg fb-ok"></i>😐 okay</span><span><i class="lg fb-bad"></i>😕 nicht so</span></div>
@@ -307,7 +300,7 @@ export function render() {
       </div>
     </section>` : ''}`, c: `
     <section class="card">
-      <div class="card-head"><h2>Schlafenszeiten</h2></div>
+      <div class="card-head"><h2>Schlafenszeiten</h2>${S.consistency ? `<span class="muted small" title="Wie stark die ${S.consistency.src === 'geplant' ? 'geplanten' : 'tatsächlichen'} Schlafenszeiten schwanken">± ${S.consistency.v} Min</span>` : ''}</div>
       ${sleepChart(S.sleepRows, target)}
     </section>
 

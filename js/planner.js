@@ -271,7 +271,7 @@ export function planWeek(p) {
     if (D.bed != null) {
       add({ kind: 'sleep', start: D.bed, end: sleepInfo[addDays(d, 1)].wake + DAY, title: 'Schlafen', emoji: '🌙' });
       if (D.shortBy > 0) {
-        warnings.push({ date: d, text: `Nur ${((s.sleepHours * 60 - D.shortBy) / 60).toFixed(1).replace('.', ',')} Std Schlaf möglich – dazwischen ist es eng.` });
+        warnings.push({ date: d, text: `${((s.sleepHours * 60 - D.shortBy) / 60).toFixed(1).replace('.', ',')} Std Schlaf, ein ruhiger Abend tut gut.` });
       }
     }
 
@@ -343,7 +343,7 @@ export function planWeek(p) {
       consume(d, start, end);
     }
     if (missed.length) {
-      unplaced.push({ kind: 'routine', refId: r.id, title: r.name, time: r.time, reason: `fällt aus: ${missed.join(', ')}` });
+      unplaced.push({ kind: 'routine', refId: r.id, title: r.name, time: r.time, reason: `pausiert: ${missed.join(', ')}` });
     }
   }
 
@@ -469,7 +469,7 @@ export function planWeek(p) {
     while (need > 0 && r.mini && placeOne(true)) need--;
     if (need > 0) {
       unplaced.push({ kind: 'routine', refId: r.id, title: r.name, missing: need,
-        reason: fb ? '' : 'Tipp: Unter Gewohnheiten eine Ausweichzeit wählen, z. B. „direkt nach der Arbeit“.' });
+        reason: fb ? '' : 'Eine Ausweichzeit unter Gewohnheiten schafft Platz.' });
     }
   }
 
@@ -510,8 +510,8 @@ export function planWeek(p) {
       unplaced.push({
         kind: 'task', refId: t.id, title: t.title,
         reason: dates.every((d) => day[d].rest?.task || d < nb.date) ? 'Aufgaben ruhen im Urlaub und bei Krankheit.' :
-          t.dur > longest ? 'Kein so langes freies Zeitfenster – vielleicht in kleinere Schritte teilen?' :
-          t.due ? 'Vor der Deadline ist kein Platz mehr frei.' : 'Diese Woche ist kein Platz mehr frei.',
+          t.dur > longest ? 'In kleinere Schritte geteilt passt sie leichter.' :
+          t.due ? 'Vor der Deadline ist alles belegt.' : 'Passt nächste Woche.',
       });
       continue;
     }

@@ -48,7 +48,7 @@ function nowNext(blocks, night, n) {
              <span class="nn-meta">bis ${fmt(cur.end)} · noch ${fmtDur(cur.end - n)}</span>
              <span class="nn-bar k-${cur.kind} ${cur.color ? 'c-' + cur.color : ''}"><i style="width:${pct}%"></i></span>
              ${timeable(cur, getCheck(cur.date, cur.id)?.done) ? `<button class="btn soft small nn-timer" data-act="timer" data-id="${cur.id}" data-date="${cur.date}">${icon('timer', 16)} ${timerFor(cur) || 'Timer starten'}</button>` : ''}`
-          : '<span class="nn-title muted">Gerade nichts geplant</span><span class="nn-meta">Freie Zeit 🌿</span>'}
+          : '<span class="nn-title">Freie Zeit 🌿</span>'}
       </div>
       ${next ? `<div class="nn">
         <span class="lbl">Als Nächstes · ${until(next.start - n)}</span>
@@ -63,25 +63,22 @@ function nowNext(blocks, night, n) {
 function formCard(d, blocks) {
   const day = getDay(d);
   if (day.formOff || restOn(d)?.routine || get('shifts', d)?.type === 'sick') return '';
-  const { level, why } = dayForm(d);
+  const { level } = dayForm(d);
   if (!level) return '';
   // Wofür es eine kleine Version gibt und was heute noch offen ist
   const open = blocks.filter((b) => b.kind === 'routine' && !getCheck(b.date, b.id)?.done && get('routines', b.refId)?.mini);
   if (level === 'good' && !open.some((b) => !b.mini)) return '';
-  // „Du hast nicht gut geschlafen und warst nur …“: ein zweites „du“ fällt weg
-  const parts = why.map((w, i) => (i && why[i - 1].startsWith('du ') ? w.replace(/^du /, '') : w));
-  const said = [parts.slice(0, -1).join(', '), parts.at(-1)].filter(Boolean).join(' und ');
-  const text = said && `${said[0].toUpperCase()}${said.slice(1)}.`;
   const btn = (b, on) => `<button class="btn ${on ? 'primary' : 'ghost'} small" data-act="mini" data-id="${b.id}" data-val="${on ? 1 : 0}">${on
     ? `${esc(get('routines', b.refId).mini.name)} statt ${esc(b.title)}` : `Doch ${esc(b.full?.title || get('routines', b.refId).name)}`}</button>`;
   const full = open.filter((b) => !b.mini), small = open.filter((b) => b.mini && b.full);
-  const rest = full.length ? `Für ${full.map((b) => esc(b.title)).join(' und ')} reicht heute die kleine Version, wenn du magst.`
-    : small.length ? 'Die kleine Version ist eingeplant. Das zählt genauso.' : 'Nimm dir heute ruhig weniger vor und plane Pausen ein.';
+  // Nur nach vorn schauen: keine Gründe aufzählen, was gestern nicht gut war
+  const rest = full.length ? `Für ${full.map((b) => esc(b.title)).join(' und ')} reicht heute die kleine Version.`
+    : small.length ? 'Die kleine Version ist eingeplant. Das zählt genauso.' : 'Plane ruhig Pausen ein.';
   return `
     <section class="card form-hint ${level}">
       <div class="card-head"><h2>${icon(level === 'low' ? 'moon' : 'sun', 18)} ${level === 'low' ? 'Heute lieber sanft' : 'Gute Voraussetzungen'}</h2>
         <button class="icon-btn" data-act="formOff" aria-label="Hinweis für heute ausblenden" title="Für heute ausblenden">${icon('close', 16)}</button></div>
-      <p>${level === 'low' ? `${text} ${rest}` : `Du hast gut geschlafen. ${esc(full[0].title)} passt heute gut.`}</p>
+      <p>${level === 'low' ? rest : `Du hast gut geschlafen. ${esc(full[0].title)} passt heute gut.`}</p>
       ${level === 'low' && (full.length || small.length) ? `<div class="row gap wrap">${full.map((b) => btn(b, true)).join('')}${small.map((b) => btn(b, false)).join('')}</div>` : ''}
     </section>`;
 }
@@ -99,7 +96,7 @@ export function render() {
 
   // Begrüßung / Status
   const shiftTxt = !shift ? '' : isWork(shift.type) ? `${SHIFT_LABEL[shift.type]}schicht ${fmt(shift.start)}–${fmt(shift.end)}`
-    : { off: 'Heute frei', vacation: 'Urlaub 🌴 Genieß den Tag', sick: 'Krank 🤒 Ruh dich aus und werde gesund' }[shift.type];
+    : { off: 'Heute frei', vacation: 'Urlaub 🌴', sick: 'Gute Besserung 🤒' }[shift.type];
 
   let html = `
     <header class="page-head row between">
@@ -127,11 +124,10 @@ export function render() {
   } else if (!plan) {
     html += `
       <section class="card soft">
-        <p>Für diese Woche gibt es noch keinen Plan.</p>
         <a class="btn primary" href="#/woche">Woche planen ${icon('right', 16)}</a>
       </section>`;
   } else if (planIsStale(weekStart(d))) {
-    html += `<section class="card notice">${icon('alert', 18)} <span>Schichten, Termine oder Einstellungen haben sich geändert. <a href="#/woche">Plan aktualisieren</a></span></section>`;
+    html += `<section class="card notice">${icon('alert', 18)} <span>Es gibt Änderungen. <a href="#/woche">Plan aktualisieren</a></span></section>`;
   }
 
   // Inhalt je Kachel. Reihenfolge und Spalten bestimmt die Anordnung (tiles.js, arrange.js).
@@ -165,7 +161,7 @@ export function render() {
     tile.habits = `
       <section class="card">
         <div class="card-head"><h2>Gewohnheiten heute</h2>${focus.length ? `<span class="count">${doneN}/${focus.length}</span>` : ''}</div>
-        ${focus.length ? `<div class="blk-list">${focus.map((b) => blockRow(b, { timer: true })).join('')}</div>` : '<p class="muted small">Für heute ist nichts eingeplant.</p>'}
+        ${focus.length ? `<div class="blk-list">${focus.map((b) => blockRow(b, { timer: true })).join('')}</div>` : '<p class="muted small">Heute nichts eingeplant.</p>'}
         <button class="btn ghost small sp-add" data-act="spontan">${icon('plus', 16)} Spontan geschafft</button>
       </section>`;
   }
@@ -184,7 +180,7 @@ export function render() {
         <sky-view></sky-view>
       </div>
       <p class="sky-cap"></p><p class="sky-cap wx-cap" hidden></p>
-      ${night?.shortBy > 0 ? `<p class="hint">${icon('moon', 14)} Heute wird die Nacht kürzer. Ein ruhiger Abend hilft.</p>` : ''}
+      ${night?.shortBy > 0 ? `<p class="hint">${icon('moon', 14)} Ein ruhiger Abend tut heute gut.</p>` : ''}
     </section>`;
 
   // Tagesablauf
@@ -205,7 +201,7 @@ export function render() {
       <h2>Wie war dein Tag?</h2>
       <div class="scale-row"><span class="lbl">Stimmung</span>${scale('Stimmung', dayLog.mood, MOODS, 'mood')}</div>
       <div class="scale-row"><span class="lbl">Energie</span>${scale('Energie', dayLog.energy, ['▁', '▂', '▄', '▆', '█'], 'energy')}</div>
-      <label class="field"><span>Was war gut? Was nicht? (optional)</span>
+      <label class="field"><span>Was war schön?</span>
         <textarea rows="2" data-act="dayNote" placeholder="Ein Satz genügt.">${esc(dayLog.note || '')}</textarea>
       </label>
     </section>`;

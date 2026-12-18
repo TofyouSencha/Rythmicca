@@ -18,8 +18,8 @@ const kw51 = base({
   days: { ...Object.fromEntries(week.map((d) => [d, {}])), '2026-12-16': { mood: 4 }, '2026-12-17': { mood: 4 } },
 });
 assert.deepEqual(highlights(kw51), [
-  'Du hast 5 Gewohnheiten umgesetzt (geplant waren 14). Jede einzelne zählt.',
-  'Deine Schlafenszeit war sehr konstant (± 0 Min). Dein Körper dankt es dir.',
+  'Du hast 5 Gewohnheiten umgesetzt. Jede einzelne zählt.',
+  'Deine Schlafenszeit war sehr konstant (± 0 Min).',
   'Gute Tage: Mi und Do.',
 ]);
 
@@ -46,3 +46,6 @@ assert.equal(month.length, 3);
 assert.ok(highlights(base({ rStats: [habit('Sport', '🏃', 3, 3), habit('Lesen', '📖', 4, 1)] })).includes('🏃 Sport: alles Geplante geschafft.'));
 
 console.log('✓ Highlights: alle Prüfungen bestanden');
+
+// Positiv bleiben: nie nennen, was geplant war und nicht geschafft wurde
+for (const t of highlights(many).concat(highlights(kw51))) assert.ok(!/geplant waren|von \d+\)/.test(t), t);

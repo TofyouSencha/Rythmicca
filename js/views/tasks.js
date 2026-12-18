@@ -86,7 +86,7 @@ export function render() {
       <div class="task-list">${rest.map(row).join('') || '<p class="muted small">Leer.</p>'}</div>
     </section>
     </div>
-    <p class="hint">Neue Aufgaben landen beim nächsten „Neu vorschlagen“ in deiner Woche. Wichtige zuerst, vor ihrer Deadline. Über den Plus-Knopf kommt eine Aufgabe auch gleich in die nächste freie Lücke.</p>
+    <p class="hint">Neue Aufgaben kommen beim nächsten Planen in deine Woche, wichtige zuerst.</p>
     ${done.length ? `
       <button class="btn ghost small gap-top" data-act="showDone">${showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>
       ${showDone ? `<section class="card"><div class="task-list">${done.map(row).join('')}</div></section>` : ''}` : ''}`;
@@ -117,7 +117,7 @@ export function taskSheet() {
           <label class="field grow"><span>Deadline (optional)</span><input type="date" name="due"></label>
         </div>
         <label class="switch"><input type="checkbox" name="important"><span>Wichtig</span></label>
-        ${planned ? '<label class="switch"><input type="checkbox" name="plan" checked><span>Gleich einplanen<br><span class="muted small">Sie kommt in die nächste freie Lücke, sonst verschiebt sich nichts.</span></span></label>' : ''}
+        ${planned ? '<label class="switch"><input type="checkbox" name="plan" checked><span>Gleich einplanen<br><span class="muted small">in die nächste freie Lücke</span></span></label>' : ''}
         <div class="row end"><button class="btn primary">${icon('plus', 16)} Hinzufügen</button></div>
       </form>`,
     handlers: { submit: { save: (form, _, { close }) => {
@@ -125,7 +125,7 @@ export function taskSheet() {
       if (!String(f.get('title')).trim()) return;
       const id = addTask(f), b = f.get('plan') === 'on' ? planTask(id) : null;
       close();
-      toast(b ? `Eingeplant: ${dayName(b.date)}, ${fmt(b.start)}` : f.get('plan') === 'on' ? 'Hinzugefügt. Im Plan ist gerade keine passende Lücke frei.' : 'Hinzugefügt');
+      toast(b ? `Eingeplant: ${dayName(b.date)}, ${fmt(b.start)}` : f.get('plan') === 'on' ? 'Hinzugefügt, kommt beim nächsten Planen dran' : 'Hinzugefügt');
     } } },
   });
 }

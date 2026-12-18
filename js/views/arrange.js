@@ -32,7 +32,7 @@ export function arrangeSheet() {
     wide: n > 1,
     cls: 'arrange',
     body: `
-      <p class="muted">Zieh eine Kachel am Griff an ihren Platz oder nimm die Pfeile. ${n > 1 ? 'Das gilt für diese Fensterbreite, am Handy ist die Reihenfolge eine eigene.' : 'Am PC ist die Anordnung eine eigene.'}</p>
+      <p class="muted">Am Griff ziehen oder die Pfeile nutzen.</p>
       <div class="tl-board ${n > 1 ? 'multi' : ''}" style="--n:${n}">${lists(currentTiles())}</div>
       <p class="sr-only" role="status" aria-live="polite"></p>
       <div class="row between gap">

@@ -200,7 +200,7 @@ function doneSheet(b, { later = false } = {}) {
     <div class="how">${segmented('how', { full: 'Volle Einheit', mini: 'Mini-Version' }, mini ? 'mini' : 'full', 'how')}</div>
     <div class="fl-swap ${mini ? 'is-mini' : ''}">${pickerHtml(FLOWERS, flower)}${pickerHtml(MINIS, flower)}</div>
     <p class="fl-name" role="status">${chosen()}</p>
-    <p class="muted">Wie hat sich <strong>${esc(b.title)}</strong> angefühlt? (freiwillig)</p>
+    <p class="muted">Wie hat es sich angefühlt?</p>
     <div class="feel-pick">
       ${Object.entries(FEELINGS).map(([k, f]) => `
         <button class="feel ${feeling === k ? 'on' : ''}" data-act="feel" data-val="${k}">
@@ -274,7 +274,7 @@ function doneSheet(b, { later = false } = {}) {
           flower = null;
           setCheck(b, { done: false, skipped: true, feeling: null, note: dlg.querySelector('[name=note]').value.trim() });
           close();
-          toast('Notiert – morgen ist ein neuer Tag.');
+          toast('Notiert 🌿');
         },
       },
       change: {
@@ -305,7 +305,7 @@ export function spontanSheet() {
   openSheet({
     title: 'Spontan geschafft',
     body: `
-      <p class="muted">Was hast du heute außer der Reihe geschafft? Ob ganz oder als Mini-Version, wählst du gleich danach.</p>
+      <p class="muted">Was hast du heute außer der Reihe geschafft?</p>
       <div class="sp-list">${all.map((r) => { const n = note(r); return `
         <button type="button" class="sp-row c-${r.color}" data-act="did" data-id="${r.id}">
           <span class="emo">${esc(r.emoji || '')}</span><span class="sp-name">${esc(r.name)}${n ? `<small>${n}</small>` : ''}</span>${icon('right', 18)}
@@ -355,7 +355,7 @@ export function blockSheet(plan, id) {
     openSheet({
       title: '🚿 Duschen',
       body: `<p class="big-time">${fmt(b.start)} – ${fmt(b.end)}</p>
-        <p class="muted">Gehört zu ${parent ? `<strong>${esc(parent.title)}</strong>` : 'der Einheit davor'} und wandert mit, wenn du sie verschiebst.</p>
+        <p class="muted">Gehört zu ${parent ? `<strong>${esc(parent.title)}</strong>` : 'der Einheit davor'}.</p>
         <div class="row end"><button class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Duschen entfernen</button></div>`,
       handlers: { click: { del: (_, __, { close }) => { removeBlock(plan.weekStart, b.id); close(); toast('Entfernt'); } } },
     });
@@ -363,11 +363,11 @@ export function blockSheet(plan, id) {
   }
   if (!editable) {
     const info = {
-      shift: 'Deine Schicht. Ändern kannst du sie oben in der Wochenansicht unter „Schichten“.',
-      prep: 'Fertigmachen & Essen vor dem Losgehen. Die Dauer stellst du in den Einstellungen ein.',
-      commute: 'Weg zur Arbeit inklusive Puffer. Fahrzeit und Puffer findest du in den Einstellungen.',
-      sleep: 'Dein Schlaffenster. Die App hält deine Ziel-Schlafenszeit so konstant wie möglich und verschiebt sie nur, wenn eine Schicht es erzwingt.',
-      winddown: 'Zeit zum Runterkommen: Bildschirme weg, Licht dimmen, vielleicht Tee. Das hilft beim Einschlafen.',
+      shift: 'Ändern unter Woche → Schichten.',
+      prep: 'Dauer in den Einstellungen.',
+      commute: 'Fahrzeit und Puffer in den Einstellungen.',
+      sleep: 'Die App hält deine Schlafenszeit möglichst gleich.',
+      winddown: 'Bildschirme weg, Licht dimmen, vielleicht Tee.',
     }[b.kind] || '';
     openSheet({
       title: `${b.emoji || ''} ${b.title}`,
@@ -391,7 +391,7 @@ export function blockSheet(plan, id) {
         <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" step="5" value="${b.end - b.start}" required></label>
       </div>
       ${b.kind === 'routine' ? `<label class="switch"><input type="checkbox" name="shower" ${hasShower ? 'checked' : ''}><span>🚿 Danach duschen <span class="muted">(${showerDur} Min)</span></span></label>` : ''}
-      <p class="hint">${icon('lock', 14)} Angepasste Blöcke bleiben beim „Neu vorschlagen“ an ihrem Platz.</p>
+      <p class="hint">${icon('lock', 14)} Bleibt beim Neu-Planen an seinem Platz.</p>
       <div class="row between gap">
         <button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Aus Plan entfernen</button>
         <button class="btn primary">Speichern</button>
@@ -415,7 +415,7 @@ export function blockSheet(plan, id) {
           const end = start + dur + (wantShower ? showerDur : 0);
           const clash = plan.blocks.filter((x) => x.id !== b.id && x.parent !== b.id && x.date === date && x.kind !== 'sleep' && x.start < end && x.end > start);
           toast(clash.length
-            ? `Verschoben – überschneidet sich mit ${clash.map((x) => x.title).join(', ')}. „Neu vorschlagen“ ordnet den Rest drumherum.`
+            ? `Verschoben, liegt neben ${clash.map((x) => x.title).join(', ')}`
             : 'Verschoben');
         },
       },
@@ -493,10 +493,10 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
             <div class="days">${WEEKDAYS.map((w, i) => `<button type="button" class="day ${v.days.includes(i) ? 'on' : ''}" data-act="evDay" data-i="${i}" aria-pressed="${v.days.includes(i)}">${w}</button>`).join('')}</div>
           </div>
           <label class="field"><span>Letzter Tag (leer = ohne Ende)</span><input type="date" name="until" value="${r?.until || ''}" data-act="evUntil"></label>
-          <label class="switch"><input type="checkbox" name="overWork" ${v.overWork ? 'checked' : ''}><span>Auch eintragen, wenn ich dann arbeite oder unterwegs bin <small class="muted">Sonst fällt der Termin an solchen Tagen aus.</small></span></label>
+          <label class="switch"><input type="checkbox" name="overWork" ${v.overWork ? 'checked' : ''}><span>Auch an Arbeitstagen eintragen</span></label>
           ${v.skip.length ? `<button type="button" class="btn ghost small-btn" data-act="evUnskip">Ausgelassene Termine wieder aufnehmen (${v.skip.length})</button>` : ''}
           <p class="muted small rep-next" role="status"></p>
-          ${r && e.date < today() ? '<p class="muted small">Änderungen gelten ab jetzt. Vergangene Termine bleiben, wie sie waren.</p>' : ''}
+          ${r && e.date < today() ? '<p class="muted small">Gilt ab jetzt.</p>' : ''}
         </div>
         <label class="field"><span>Davor und danach freihalten (Weg, Fertigmachen)</span>
           <select name="buffer">${buffers.map((m) => `<option value="${m}" ${m === v.buffer ? 'selected' : ''}>${m ? `je ${fmtDur(m)}` : 'nichts extra'}</option>`).join('')}</select>
@@ -542,10 +542,10 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           const { id, repeat: _r, ...one } = e;
           eventSheet({ ...one, date: on }, { instead: { id, date: on } });
         },
-        skipThis: (_, __, { close }) => { skipEvent(v.id, on); close(); toast(`${e.title}: fällt am ${fmtDateShort(on)} aus.`); },
+        skipThis: (_, __, { close }) => { skipEvent(v.id, on); close(); toast(`${e.title}: am ${fmtDateShort(on)} ausgelassen`); },
         delEvent: async (_, __, { close }) => {
           close();
-          if (r && !(await confirmSheet('Serie löschen?', `„${e.title}“ wird ab jetzt nicht mehr eingetragen. Was schon war, bleibt in deinen Wochenplänen stehen.`, 'Serie löschen', true))) return;
+          if (r && !(await confirmSheet('Serie löschen?', `Vergangene Termine von „${e.title}“ bleiben.`, 'Serie löschen', true))) return;
           removeEvent(v.id);
           toast(r ? 'Serie gelöscht' : 'Termin gelöscht');
         },
@@ -576,15 +576,14 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           const date = f.get('date');
           const repeat = repeatOf(form);
           if (repeat && !nextOf({ date, repeat })) { form.until.focus(); return; } // der Hinweis steht darunter
-          const inPlan = saveEvent(v.id, {
+          saveEvent(v.id, {
             title, emoji: v.emoji, date, start: f.get('start'), end: f.get('end'),
             buffer: Number(f.get('buffer')) || 0, note: String(f.get('note') || '').trim(),
             repeat, overWork: !!repeat && f.get('overWork') === 'on',
           }, { instead });
           close();
           const when = repeat ? repeatText({ repeat }) : fmtDateShort(date);
-          toast(inPlan ? `${title}: ${when} – der Plan ist drumherum angepasst.`
-            : `${title}: ${when} – wird berücksichtigt, sobald du die Woche planst.`);
+          toast(`${title}: ${when}`);
         },
       },
     },
@@ -611,12 +610,12 @@ export function shiftSheet(date) {
       const s = getState().settings;
       const also = [s.vacationHabits && 'Gewohnheiten', s.vacationTasks && 'Aufgaben'].filter(Boolean).join(' und ');
       return `<p class="muted">${type === 'sick'
-        ? 'Gute Besserung! Gewohnheiten und Aufgaben ruhen an diesen Tagen, und deine Wochenziele werden anteilig kleiner.'
-        : `Schöne Zeit! ${also ? `Im Urlaub plant die App weiterhin ${also} ein.` : 'Gewohnheiten und Aufgaben ruhen.'} Das kannst du in den Einstellungen ändern.`}</p>
+        ? 'Gute Besserung! Gewohnheiten und Aufgaben ruhen.'
+        : `Schöne Zeit! ${also ? `${also} laufen weiter.` : 'Gewohnheiten und Aufgaben ruhen.'}`}</p>
         <label class="field"><span>Bis einschließlich</span><input type="date" name="until" value="${date}" min="${date}" max="${addDays(date, 59)}" required></label>`;
     }
     return type === 'off'
-      ? '<p class="muted">Frei – Zeit für Erholung, Gewohnheiten und alles, was liegen geblieben ist.</p>'
+      ? '<p class="muted">Frei 🌿</p>'
       : `${quick(type)}
          <div class="row gap">
            <label class="field grow"><span>Beginn</span>${timeInput('start', t.start, 'required')}</label>
@@ -656,11 +655,11 @@ export function shiftSheet(date) {
           const shift = { type, start: f.get('start'), end: f.get('end') };
           if (isAbsent(type)) {
             const n = Math.max(0, Math.min(59, diffDays(date, f.get('until') || date)));
-            const planned = saveDays(Array.from({ length: n + 1 }, (_, i) => addDays(date, i)), { type });
-            toast(`${ABSENT_EMOJI[type]} ${SHIFT_LABEL[type]} ${n ? `bis ${fmtDateShort(addDays(date, n))} ` : ''}eingetragen${planned ? ' – der Plan ist angepasst' : ''}.`);
+            saveDays(Array.from({ length: n + 1 }, (_, i) => addDays(date, i)), { type });
+            toast(`${ABSENT_EMOJI[type]} ${SHIFT_LABEL[type]} ${n ? `bis ${fmtDateShort(addDays(date, n))} ` : ''}eingetragen`);
           } else if (cur && isAbsent(cur.type)) {
             saveDays([date], shift); // wieder gesund oder zurück aus dem Urlaub
-            toast('Eingetragen. Den Rest der Woche ordnet „Neu vorschlagen“.');
+            toast('Eingetragen');
           } else put('shifts', date, { ...shift, deleted: false });
         },
       },
