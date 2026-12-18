@@ -1,5 +1,5 @@
 import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
-import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso } from '../time.js';
+import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso, toMin, DAY } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
 import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn } from '../logic.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
@@ -133,6 +133,16 @@ function shiftStrip() {
   }).join('')}</div>`;
 }
 
+/** Ist der Termin schon zu Ende? Ein Ende vor dem Beginn liegt am nächsten Tag (wie im Planer). */
+export function eventOver(e, now = Date.now()) {
+  const start = toMin(e.start);
+  let end = toMin(e.end);
+  if (end <= start) end += DAY;
+  const d = parseIso(e.date);
+  d.setMinutes(end);
+  return d.getTime() <= now;
+}
+
 function eventsCard() {
   // Einzelne Termine nach Tag, darunter jede Serie nur einmal
   const all = eventsBetween(ws, addDays(ws, 6), { all: true });
@@ -142,22 +152,30 @@ function eventsCard() {
     const out = all.filter((x) => x.series === e.series && !real.has(x.id)).map((x) => WEEKDAYS[weekdayIdx(x.date)]);
     return { ...e, out };
   });
+  // Vorbei ist ein Termin, sobald sein Ende erreicht ist; eine Serie, wenn ihr letzter Termin dieser Woche vorbei ist.
+  // Vorbeiziehende Termine wandern durchgestrichen ans Ende der Liste.
+  const now = Date.now();
+  const rows = [
+    ...evs.map((e) => ({ e, past: eventOver(e, now), html: (cls) => `
+        <button class="ev-row${cls}" data-act="editEvent" data-id="${e.id}">
+          <span class="ev-day">${fmtDay(e.date)}</span>
+          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}</span>
+          <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>${cls ? '<span class="sr-only">, vorbei</span>' : ''}
+        </button>` })),
+    ...series.map((e) => ({ e, past: eventOver(e, now), html: (cls) => `
+        <button class="ev-row series${cls}" data-act="editEvent" data-id="${e.series}">
+          <span class="ev-day">${icon('sync', 17)}</span>
+          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}<small>${repeatText(e)}${e.out.length ? ` · fällt aus: ${e.out.join(', ')} (Arbeit)` : ''}</small></span>
+          <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>${cls ? '<span class="sr-only">, diese Woche vorbei</span>' : ''}
+        </button>` })),
+  ];
+  const ordered = [...rows.filter((r) => !r.past), ...rows.filter((r) => r.past)];
   return `
     <section class="card">
       <div class="card-head"><h2>Termine</h2>
         <button class="btn ghost small" data-act="newEvent">${icon('plus', 15)} Termin</button>
       </div>
-      ${all.length ? `<div class="ev-list">${evs.map((e) => `
-        <button class="ev-row" data-act="editEvent" data-id="${e.id}">
-          <span class="ev-day">${fmtDay(e.date)}</span>
-          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}</span>
-          <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>
-        </button>`).join('')}${series.map((e) => `
-        <button class="ev-row series" data-act="editEvent" data-id="${e.series}">
-          <span class="ev-day">${icon('sync', 17)}</span>
-          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}<small>${repeatText(e)}${e.out.length ? ` · fällt aus: ${e.out.join(', ')} (Arbeit)` : ''}</small></span>
-          <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>
-        </button>`).join('')}</div>`
+      ${all.length ? `<div class="ev-list">${ordered.map((r) => r.html(r.past ? ' past' : '')).join('')}</div>`
         : '<p class="muted small">Verabredung, Arzt, jeden Tag Essen um fünf? Trag es hier ein, dann plant die App drumherum.</p>'}
     </section>`;
 }

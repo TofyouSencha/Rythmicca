@@ -910,6 +910,11 @@ time-field input.tf.tf:focus { background: var(--accent-soft); }
 .ev-title small { display: block; font-size: 13px; font-weight: 450; color: var(--ink-2); margin-top: 1px; }
 .ev-row.series { grid-template-columns: 20px 1fr auto; }
 .ev-day .ic { display: block; }
+/* Vorbei: halbtransparent durchgestrichen, ans Ende gerückt */
+.ev-row.past { background: color-mix(in srgb, var(--k-event-bg) 55%, transparent); }
+.ev-row.past :is(.ev-day, .ev-title, .ev-title small, .ev-time) {
+  color: var(--muted); text-decoration: line-through 1.5px; text-decoration-color: color-mix(in srgb, currentColor 50%, transparent);
+}
 .rep-only[hidden], .rep-days[hidden] { display: none; }
 .occ { display: grid; gap: 10px; padding: 14px 16px; border-radius: var(--radius-m); background: var(--k-event-bg); }
 .occ p { margin: 0; }
