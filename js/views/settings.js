@@ -12,7 +12,7 @@ import { applyEmojis, setWorkToSleep } from '../logic.js';
 import { workToSleep } from '../planner.js';
 import { SHIFT_DEFAULTS } from './common.js';
 import { PLACES, position } from '../astro.js';
-import { BETA } from '../env.js';
+import { BETA, PREFIX } from '../env.js';
 
 const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep', 'Fertigmachen & Essen'], ['shift', 'Schicht'], ['winddown', 'Abschalten']];
 const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
@@ -109,6 +109,13 @@ function geminiCard() {
 const autoLoginSwitch = () => `
       <label class="switch gap-top"><input type="checkbox" data-act="autoLogin" ${google.autoLogin() ? 'checked' : ''}><span>Automatisch angemeldet bleiben<br><span class="muted small">auf diesem Gerät</span></span></label>`;
 
+/** Mittlere Zeit bis zum ersten Bild bei den letzten Starts (js/app.js noteStart) */
+function startTime() {
+  let all = [];
+  try { all = JSON.parse(localStorage.getItem(`${PREFIX}starts`) || '[]').sort((a, b) => a - b); } catch { /* egal */ }
+  return all.length ? ` · öffnet in ${(all[Math.floor(all.length / 2)] / 1000).toFixed(2).replace('.', ',')} s` : '';
+}
+
 export function render() {
   const s = getState().settings;
   const gs = google.getStatus();
@@ -180,7 +187,7 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`)}` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.31 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.32${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

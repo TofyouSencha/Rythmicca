@@ -1,5 +1,5 @@
 import { subscribe, getState, setExported } from './store.js';
-import { weekStart, today as todayIso, setTimeFormat } from './time.js';
+import { weekStart, today as todayIso, setTimeFormat, addDays, parseIso, asOf } from './time.js';
 import './timefield.js';
 import './datefield.js';
 import { importSheet } from './views/import.js';
@@ -15,7 +15,7 @@ import * as settings from './views/settings.js';
 import { initTimer, openTimer, timerRunning } from './views/timer.js';
 import { complete } from './views/common.js';
 import { renderQuickAdd, quickAddOpen } from './views/quickadd.js';
-import { getPlan, tidyTasks } from './logic.js';
+import { getPlan, tidyTasks, nightOf } from './logic.js';
 
 const ROUTES = {
   heute: { view: today, label: 'Heute', icon: 'today' },
@@ -37,7 +37,7 @@ function route() {
   return ROUTES[name] ? name : 'heute';
 }
 
-function navHtml(kind) {
+function navHtml(kind, current) {
   return Object.entries(ROUTES)
     .filter(([, r]) => kind === 'side' || !r.hiddenInTabs)
     .map(([k, r]) => `<a href="#/${k}" class="${k === current ? 'on' : ''}" ${k === current ? 'aria-current="page"' : ''}>${icon(r.icon, 22)}<span>${r.label}</span></a>`).join('');
@@ -46,17 +46,34 @@ function navHtml(kind) {
 function syncBadge() {
   const s = google.getStatus();
   if (!google.isConfigured() || (!google.isLinked() && !google.hasToken())) return '';
-  const cls = google.hasToken() ? (s.state === 'syncing' ? 'syncing' : s.state === 'error' ? 'err' : 'ok') : 'stale';
+  const cls = s.state === 'syncing' ? 'syncing' : !google.hasToken() ? 'stale' : s.state === 'error' ? 'err' : 'ok';
   const title = cls === 'ok' ? 'Synchronisiert' : cls === 'syncing' ? 'Synchronisiere…' : cls === 'err' ? 'Sync-Fehler' : 'Tippen zum Synchronisieren';
   return `<button class="sync-badge ${cls}" data-global="sync" title="${title}" aria-label="${title}">${icon(cls === 'syncing' ? 'sync' : 'cloud', 18)}</button>`;
 }
 
-function renderChrome() {
-  document.getElementById('side-nav').innerHTML = navHtml('side');
-  document.getElementById('tabbar').innerHTML = navHtml('tabs');
+/** Rahmen um die Ansicht: { Element: HTML } */
+function frameHtml(at) {
   const sb = syncBadge();
-  document.getElementById('top-actions').innerHTML = `${sb}<a href="#/einstellungen" class="icon-btn ${current === 'einstellungen' ? 'on' : ''}" aria-label="Einstellungen">${icon('settings', 20)}</a>`;
-  document.getElementById('side-sync').innerHTML = sb;
+  return {
+    'side-nav': navHtml('side', at), tabbar: navHtml('tabs', at), 'side-sync': sb,
+    'top-actions': `${sb}<a href="#/einstellungen" class="icon-btn ${at === 'einstellungen' ? 'on' : ''}" aria-label="Einstellungen">${icon('settings', 20)}</a>`,
+  };
+}
+function renderChrome() {
+  for (const [id, html] of Object.entries(frameHtml(current))) document.getElementById(id).innerHTML = html;
+}
+
+// ---------- Letzter Stand fürs nächste Öffnen ----------
+// js/shot.js zeigt ihn sofort, noch bevor die App geladen ist. Gezeichnet wird auf Vorrat: heute und morgen früh.
+const SHOT = `${PREFIX}shot`;
+let newVersion = false; // der Vorrat gehört zur alten Fassung
+function keepShot() {
+  if (newVersion) return;
+  try {
+    const d = todayIso(), next = addDays(d, 1), wake = nightOf(next)?.wake ?? 7 * 60;
+    const days = { [d]: today.render(), [next]: asOf(parseIso(next).getTime() + wake * 60_000, () => today.render()) };
+    localStorage.setItem(SHOT, JSON.stringify({ w: innerWidth, frame: frameHtml('heute'), days }));
+  } catch { localStorage.removeItem(SHOT); }
 }
 
 function applyTheme() {
@@ -190,25 +207,27 @@ window.addEventListener('rhythmus:full', () => toast('Der Speicher dieses Gerät
 google.onStatus(() => renderChrome());
 
 // ---------- Abgleich ohne Zutun ----------
-// Google gibt nur Schlüssel für eine Stunde. Erneuert wird er nie, während du hinschaust (die Seite muss dafür
-// kurz zu Google): beim Öffnen hinter dem Startbild, bevor die App erscheint, und sonst, wenn du die App
-// verlässt. Nie, wenn gerade ein Fenster offen ist, etwas halb getippt ist oder ein Timer läuft.
+// Google gibt nur Schlüssel für eine Stunde. Erneuert wird er in einem unsichtbaren Rahmen, die App wartet nie darauf.
+// Nur wenn der Browser das nicht zulässt, geht die Seite selbst kurz zu Google: wenn du die App verlässt, und nie,
+// wenn gerade ein Fenster offen ist, etwas halb getippt ist oder ein Timer läuft.
 
 const busy = () => !!document.querySelector('dialog[open]') || quickAddOpen() || typing()
   || document.body.classList.contains('is-dragging') || timerRunning() || !!location.search;
 
-function autoSync() { if (google.hasToken()) google.syncNow(); }
+async function autoSync() {
+  if (await google.renewInFrame()) kickCalendar(1500);
+  if (google.hasToken()) google.syncNow();
+}
 
-/** Beim Verlassen der App: abgelaufene Anmeldung im Hintergrund erneuern. Zurück geht es ohne Startbild. */
+/** Beim Verlassen der App: abgelaufene Anmeldung im Hintergrund erneuern, falls es im Rahmen nicht geht */
 async function renewInBackground() {
-  if (!google.renewDue() || busy()) return;
+  if (!google.frameBlocked() || !google.renewDue() || busy()) return;
   await google.renewSilently(() => document.visibilityState === 'hidden' && !busy(),
-    () => ({ y: Math.round(scrollY), week: week.shownWeek() }),
-    () => { try { sessionStorage.setItem('rhythmus.quickStart', '1'); } catch { /* egal */ } });
+    () => ({ y: Math.round(scrollY), week: week.shownWeek() }));
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'hidden') { renewInBackground(); return; }
+  if (document.visibilityState === 'hidden') { keepShot(); renewInBackground(); return; }
   refresh(); // Datum/Uhrzeit aktualisieren
   registration?.update().catch(() => {});
   autoSync();
@@ -237,30 +256,31 @@ if (BETA) {
   document.body.prepend(bar);
 }
 
-// Start: Ist die Anmeldung abgelaufen, geht es zuerst kurz zu Google, bevor die App gezeichnet wird
-// (index.html setzt dafür schon vorab die Klasse "gate"). Die App erscheint erst danach, genau einmal.
-if (await startGate()) await new Promise(() => {}); // die Seite geht gleich zu Google
-
-async function startGate() {
-  const root = document.documentElement;
-  if (!oauth && !location.search && google.renewDue()) {
-    root.classList.add('gate');
-    if (await google.renewSilently(() => true)) return true;
-  }
-  root.classList.remove('gate');
-  return false;
-}
-
+// Start: Zuerst wird gezeichnet. Alles, was das Netz braucht, kommt danach.
 tidyTasks();
 if (oauth?.silent && oauth.context?.week) week.setWeek(oauth.context.week);
 render();
-if (oauth?.silent) window.scrollTo(0, oauth.context?.y || 0);
+if (oauth?.silent) {
+  document.documentElement.classList.add('settled'); // ganz aufgebaut, sonst ist die Seite noch zu kurz
+  window.scrollTo(0, oauth.context?.y || 0);
+}
 initTimer((t) => complete(getPlan(weekStart(t.date)), t));
 if (oauth && !oauth.silent) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
-kickCalendar(3000);
-autoSync();
-// Gezeichnet: einmal sanft einblenden (index.html)
 document.documentElement.classList.add('booted');
+requestAnimationFrame(() => setTimeout(() => document.documentElement.classList.add('settled'), 60)); // jetzt auch alles weiter unten
+setTimeout(() => { kickCalendar(3000); autoSync(); }, 300);
+setTimeout(keepShot, 4000); // falls die App gleich wieder beendet wird
+setTimeout(noteStart, 1500);
+
+/** Wie schnell war das erste Bild da? Die letzten zehn Starts, nur auf diesem Gerät (Fußzeile der Einstellungen) */
+function noteStart() {
+  const t = performance.getEntriesByName('first-contentful-paint')[0]?.startTime;
+  if (!t || performance.getEntriesByType('visibility-state').some((e) => e.name === 'hidden')) return; // im Hintergrund zählt nicht
+  try {
+    const all = JSON.parse(localStorage.getItem(`${PREFIX}starts`) || '[]');
+    localStorage.setItem(`${PREFIX}starts`, JSON.stringify([...all, Math.round(t)].slice(-10)));
+  } catch { /* egal */ }
+}
 
 // Bild über "Teilen" an die installierte App geschickt (Android): Import öffnen
 async function sharedImage() {
@@ -287,7 +307,6 @@ let registration = null;
 let waiting = false;
 function updateApp() {
   if (!waiting || document.visibilityState !== 'hidden' || document.querySelector('dialog[open]') || typing()) return;
-  try { sessionStorage.setItem('rhythmus.quickStart', '1'); } catch { /* egal */ }
   location.reload();
 }
 document.addEventListener('visibilitychange', updateApp);
@@ -296,7 +315,7 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
     navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister()));
   } else {
     const hadController = !!navigator.serviceWorker.controller;
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) { waiting = true; updateApp(); } });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadController) { waiting = newVersion = true; localStorage.removeItem(SHOT); updateApp(); } });
     navigator.serviceWorker.register('./sw.js').then((r) => { registration = r; }).catch((e) => console.warn('Service Worker', e));
   }
 }

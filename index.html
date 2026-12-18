@@ -6,11 +6,11 @@
   <!-- Schutz vor fremdem Code: Es läuft nur, was hier steht. Die Prüfsumme gehört zum Skript weiter unten
        und wird von „node tests/version.test.mjs --write“ gesetzt. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none';
-    script-src 'self' 'sha256-wdg3vzYLL6LBh0VKXwwUUga3bZwz3MOfqdrmOHvnutI=' https://accounts.google.com/gsi/client;
+    script-src 'self' 'sha256-EtEc2mZq7sng0jxUu9wt8pFziD41WwHG1g2orJwp/4g=' https://accounts.google.com/gsi/client;
     style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
     img-src 'self' blob: data:;
     connect-src 'self' https://api.open-meteo.com https://www.googleapis.com https://generativelanguage.googleapis.com https://accounts.google.com/gsi/ https://oauth2.googleapis.com;
-    frame-src https://accounts.google.com/gsi/;
+    frame-src 'self' https://accounts.google.com;
     manifest-src 'self'; worker-src 'self'; base-uri 'none'; form-action 'self'">
   <title>Rhythmicca</title>
   <meta name="description" content="Wochen- und Tagesplaner für Schichtdienst, mit Habit-Tracker und sanftem Rückblick.">
@@ -18,26 +18,18 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <!-- Das erste Bild ist gleich die App: Der Browser wartet damit auf css und js/shot.js (letzter Stand, unten) -->
+  <link rel="stylesheet" href="css/app.css">
+  <link rel="expect" href="#tabbar-ready" blocking="render">
   <style>
-    /* Start: kein eigener Startbildschirm mehr. Bis die App gezeichnet ist, sieht man nur den ruhigen
-       Hintergrund, dann blendet die App einmal sanft ein. Nichts legt sich darüber, nichts verschwindet wieder. */
     html { background: #EBF3EF; color-scheme: light; }
     html[data-theme="dark"] { background: #111918; color-scheme: dark; }
-    html:not(.booted) body { opacity: 0; animation: show-anyway 0s 8s forwards; } /* Notbremse, falls die App nicht anläuft */
-    @media (prefers-reduced-motion: no-preference) {
-      html.booted:not(.quick) body { animation: app-in .3s ease-out both; }
-    }
-    /* Anmeldung wird vor dem Start erneuert: erst nach einem Moment ein ruhiges Logo, ohne Bewegung */
-    html.gate::after {
-      content: ''; position: fixed; inset: 0; background: url(icons/icon.svg) center / 72px no-repeat;
-      animation: app-in .3s ease .6s both;
-    }
-    @keyframes app-in { from { opacity: 0; } }
-    @keyframes show-anyway { to { opacity: 1; } }
   </style>
   <script>
+    // Im unsichtbaren Rahmen (Anmeldung erneuern, js/google.js): nur Googles Antwort weiterreichen, keine App starten
+    if (self !== top) { parent.postMessage({ rhythmusLogin: location.hash }, location.origin); window.stop(); }
     // Theme vor dem ersten Zeichnen setzen (kein Aufblitzen)
-    try {
+    else try {
       // Die Beta (Ordner /beta/) hat eigene Daten: beim ersten Öffnen eine Kopie der Hauptversion
       const key = /\/beta\/(index\.html)?$/.test(location.pathname) ? 'rhythmicca-beta.v1' : 'rhythmus.v1';
       if (key !== 'rhythmus.v1' && !localStorage.getItem(key) && localStorage.getItem('rhythmus.v1')) localStorage.setItem(key, localStorage.getItem('rhythmus.v1'));
@@ -45,22 +37,11 @@
       const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       if (dark) document.querySelector('meta[name=theme-color]').content = '#111918';
-      // Zurück aus dem Hintergrund (Update oder Anmeldung beim Verlassen): ohne Einblenden, sofort da
-      if (sessionStorage.getItem('rhythmus.quickStart')) {
-        document.documentElement.classList.add('quick');
-        sessionStorage.removeItem('rhythmus.quickStart');
-      }
-      // Muss die Anmeldung erneuert werden (wie renewDue in js/google.js: abgelaufen oder in 10 min,
-      // letzter Fehlversuch über 12 h her), geht es vor dem ersten Zeichnen zu Google (ruhiges Logo statt App)
-      const P = key.slice(0, -2), tok = JSON.parse(localStorage.getItem(P + 'token') || 'null');
-      if (P === 'rhythmus.' && localStorage.getItem(P + 'googleLinked') === '1' && localStorage.getItem(P + 'autoLogin') !== '0'
-        && !(tok && tok.exp > Date.now() + 600000) && Date.now() - Number(localStorage.getItem(P + 'silentTry') || 0) >= 43200000
-        && navigator.onLine && !location.search && !/[#&](access_token|error)=/.test(location.hash)) document.documentElement.classList.add('gate');
+      document.documentElement.dataset.store = key.slice(0, -2); // für js/shot.js
     } catch (e) {}
   </script>
 </head>
 <body>
-  <link rel="stylesheet" href="css/app.css">
   <div class="app">
     <aside class="sidebar">
       <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Rhythmicca</span><span id="side-sync"></span></div>
@@ -73,6 +54,8 @@
     <main id="view" tabindex="-1"></main>
     <nav id="tabbar" class="tabbar" aria-label="Navigation"></nav>
   </div>
+  <script src="js/shot.js"></script>
+  <i id="tabbar-ready" hidden></i>
   <noscript>Rhythmicca braucht JavaScript. <a href="datenschutz.html">Datenschutz</a></noscript>
   <script type="module" src="js/app.js"></script>
 </body>

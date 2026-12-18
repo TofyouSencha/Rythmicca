@@ -48,15 +48,33 @@ skip += 13 * 3600_000; G.setAutoLogin(false); assert.equal(await G.renewSilently
 G.scheduleSync(); assert.equal(G.syncPending(), true, 'Änderung wartet auf die Anmeldung');
 G.disconnect(); assert.equal(G.renewDue(), false); assert.deepEqual(Object.keys(mem).filter((k) => /google|silent|token/i.test(k)), []);
 
-// index.html entscheidet schon vor dem ersten Bild, ob das Startbild auf Google wartet: dieselben Fristen wie renewDue
+// Die App wartet beim Öffnen nie auf Google: Vor dem ersten Zeichnen geht nichts ins Netz, und die Seite wird nur
+// verlassen, wenn sie nicht zu sehen ist
 {
   const fs = await import('node:fs');
-  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
-  const gjs = fs.readFileSync(new URL('../js/google.js', import.meta.url), 'utf8');
-  assert.match(gjs, /const EARLY = 10 \* 60_000;/);
-  assert.match(gjs, /const RETRY = 12 \* 3600_000;/);
-  assert.match(html, /tok\.exp > Date\.now\(\) \+ 600000/);
-  assert.match(html, /silentTry'\) \|\| 0\) >= 43200000/);
+  const app = fs.readFileSync(new URL('../js/app.js', import.meta.url), 'utf8'), html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  assert.equal(app.match(/renewSilently\(/g).length, 1); assert.match(app, /renewSilently\(\(\) => document\.visibilityState === 'hidden'/);
+  assert.ok(app.indexOf('\nrender();') < app.indexOf('autoSync(); }, 300)'), 'erst zeichnen, dann abgleichen');
+  assert.doesNotMatch(app, /^(if \()?await /m, 'nichts hält den Start auf');
+  assert.doesNotMatch(html, /opacity|visibility/, 'index.html versteckt die App nicht');
+}
+
+// Im unsichtbaren Rahmen: Nur Googles Antwort auf die eigene Frage zählt, eine Absage gilt 12 Stunden
+{
+  const frames = []; let hear = null;
+  globalThis.document = { createElement: () => ({ contentWindow: {}, remove() { this.gone = true; } }), body: { append: (f) => frames.push(f) } };
+  globalThis.addEventListener = (n, f) => { if (n === 'message') hear = f; }; globalThis.removeEventListener = () => { hear = null; };
+  assert.equal(await G.renewInFrame(), false, 'nicht verbunden'); assert.equal(frames.length, 0);
+  mem['rhythmus.googleLinked'] = '1'; went = null;
+  const say = (f, o, from = {}) => hear?.({ source: f.contentWindow, origin: location.origin, data: { rhythmusLogin: `#${new URLSearchParams({ state: new URL(f.src).searchParams.get('state'), ...o })}` }, ...from });
+  const good = { access_token: 'neu', expires_in: '3600', scope: GOOGLE_SCOPES };
+  let p = G.renewInFrame(); assert.equal(G.renewInFrame(), p, 'nur ein Rahmen zugleich');
+  say(frames[0], good, { origin: 'https://boese.example' }); say(frames[0], good, { source: {} }); say(frames[0], { ...good, state: 'fremd' }); assert.equal(G.hasToken(), false, 'Fremdes gilt nicht');
+  say(frames[0], good); assert.equal(await p, true); assert.ok(G.hasToken() && frames[0].gone && !went); assert.equal(G.frameBlocked(), false);
+  assert.equal(await G.renewInFrame(), false, 'noch frisch'); skip += 3600_000;
+  p = G.renewInFrame(); say(frames[1], { error: 'interaction_required' }); assert.equal(await p, false); assert.ok(G.frameBlocked() && frames[1].gone);
+  assert.equal(await G.renewInFrame(), false); assert.equal(frames.length, 2, 'kein neuer Versuch'); assert.equal(G.renewDue(), true, 'der Weg beim Verlassen bleibt');
+  skip += 13 * 3600_000; assert.equal(G.frameBlocked(), false); p = G.renewInFrame(); say(frames[2], good); assert.equal(await p, true);
 }
 
 console.log('✓ Stille Anmeldung: alle Prüfungen bestanden');
