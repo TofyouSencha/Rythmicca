@@ -228,7 +228,7 @@ export const handlers = {
     sleep: (el) => {
       const inp = document.querySelector('[data-act=bedActual]');
       setDay(today(), { sleep: Number(el.dataset.val), bedActual: inp?.value || null });
-      toast('Danke! Guten Start in den Tag.');
+      toast('Danke! Guten Start in den Tag.', { label: 'Ändern', run: () => setDay(today(), { sleep: null }) });
     },
   },
   change: {

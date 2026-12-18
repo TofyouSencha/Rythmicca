@@ -1,7 +1,7 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateShort, uid, today, weekStart } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { taskSchedule, toggleTask, unplan, planTask, applyDue, getPlan } from '../logic.js';
+import { taskSchedule, toggleTask, unplan, planTask, applyDue, applyDur, relabel, tidyTasks, getPlan } from '../logic.js';
 import { taskPlant } from './common.js';
 import { dateInput } from '../datefield.js';
 
@@ -66,13 +66,13 @@ export function render() {
   const done = all.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 30);
   return `
     <header class="page-head"><p class="eyebrow">Was ansteht</p><h1>Aufgaben</h1></header>
-    <form class="card quick-add" data-act="add">
+    <form class="card quick-add" data-act="add" data-keep="neu">
       <input name="title" placeholder="Neue Aufgabe…" required autocomplete="off">
       <div class="row gap wrap">
         <select name="dur" aria-label="Dauer">
           ${durOptions()}
         </select>
-        ${dateInput('due', '', 'aria-label="Deadline (optional)"')}
+        ${dateInput('due', '', `min="${today()}" aria-label="Deadline (optional)"`)}
         <label class="switch small"><input type="checkbox" name="important"><span>wichtig</span></label>
         <button class="btn primary">${icon('plus', 16)} Hinzufügen</button>
       </div>
@@ -115,7 +115,7 @@ export function taskSheet() {
         <label class="field"><span>Was?</span><input name="title" required autofocus autocomplete="off"></label>
         <div class="row gap">
           <label class="field grow"><span>Dauer</span><select name="dur">${durOptions()}</select></label>
-          <label class="field grow"><span>Deadline (optional)</span>${dateInput('due')}</label>
+          <label class="field grow"><span>Deadline (optional)</span>${dateInput('due', '', `min="${today()}"`)}</label>
         </div>
         <label class="switch"><input type="checkbox" name="important"><span>Wichtig</span></label>
         ${planned ? '<label class="switch"><input type="checkbox" name="plan" checked><span>Gleich einplanen<br><span class="muted small">in die nächste freie Lücke</span></span></label>' : ''}
@@ -139,7 +139,7 @@ function editor(t) {
       <form data-act="save" class="stack">
         <label class="field"><span>Titel</span><input name="title" value="${esc(t.title)}" required></label>
         <div class="row gap">
-          <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" step="5" value="${t.dur}"></label>
+          <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" max="720" step="5" value="${t.dur}"></label>
           <label class="field grow"><span>Deadline</span>${dateInput('due', t.due)}</label>
         </div>
         <label class="switch"><input type="checkbox" name="important" ${t.important ? 'checked' : ''}><span>Wichtig</span></label>
@@ -158,11 +158,17 @@ function editor(t) {
             due: f.get('due') || null, important: f.get('important') === 'on', note: String(f.get('note') || '').trim(),
           });
           close();
-          const moved = applyDue(t.id);
-          if (moved) toast(moved.to ? `Neu eingeplant: ${dayName(moved.to.date)}, ${fmt(moved.to.start)}` : 'Vor der Deadline ist gerade keine Lücke frei');
+          relabel(t.id);
+          const moved = applyDue(t.id) || applyDur(t.id);
+          if (moved) toast(moved.to ? `Neu eingeplant: ${dayName(moved.to.date)}, ${fmt(moved.to.start)}` : 'Gespeichert. Gerade ist keine passende Lücke frei.');
         },
       },
-      click: { del: (_, __, { close }) => { remove('tasks', t.id); unplan(t.id); close(); toast('Gelöscht'); } },
+      click: { del: (_, __, { close }) => {
+        remove('tasks', t.id);
+        const undo = unplan(t.id);
+        close();
+        toast('Gelöscht', { label: 'Rückgängig', run: () => { put('tasks', t.id, { deleted: false }); undo(); tidyTasks(); } });
+      } },
     },
   });
 }
@@ -173,6 +179,7 @@ export const handlers = {
       const f = new FormData(form);
       if (!String(f.get('title') || '').trim()) return;
       addTask(f);
+      form.dataset.done = '1';
       toast('Hinzugefügt');
       requestAnimationFrame(() => document.querySelector('.quick-add [name=title]')?.focus());
     },
@@ -188,6 +195,7 @@ export const handlers = {
       e.stopPropagation();
       const t = get('tasks', el.dataset.id);
       put('tasks', t.id, { important: !t.important });
+      relabel(t.id);
     },
     edit: (el) => editor(get('tasks', el.dataset.id)),
     showDone: () => { showDone = !showDone; },

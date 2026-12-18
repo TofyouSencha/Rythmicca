@@ -1,10 +1,11 @@
-import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts, cols } from '../ui.js';
+import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts, cols, emojiOf } from '../ui.js';
 import { GCAL_COLORS } from '../settings-defaults.js';
 import * as gemini from '../gemini.js';
 import * as google from '../google.js';
 import { download } from '../ics.js';
+import { clear as clearTimer } from './timer.js';
 import { widgetHelp } from './widget.js';
-import { fmt, fmtClock, toMin } from '../time.js';
+import { fmt, fmtClock, toMin, iso } from '../time.js';
 import { timeInput } from '../timefield.js';
 import { getState, setSettings, snapshot, importData, resetAll } from '../store.js';
 import { applyEmojis, setWorkToSleep } from '../logic.js';
@@ -28,13 +29,13 @@ function emojiCard(s) {
   return foldCard('symbole', 'Symbole', `
       ${EMOJI_ROWS.map(([k, label]) => `
         <div class="emo-row">
-          <label class="emo-label"><input class="emo-in" data-act="emoji" name="${k}" value="${esc(E[k])}" maxlength="8" aria-label="Symbol für ${label}"><span>${label}</span></label>
+          <label class="emo-label"><input class="emo-in" data-act="emoji" name="${k}" value="${esc(E[k])}" maxlength="24" aria-label="Symbol für ${label}"><span>${label}</span></label>
           <span class="emo-sugg">${EMOJI_SUGGEST[k].map((e) => `<button type="button" class="emo-pick ${e === E[k] ? 'on' : ''}" data-act="emojiPick" data-key="${k}" data-val="${e}" aria-label="${e}">${e}</button>`).join('')}</span>
         </div>`).join('')}`);
 }
 
 function setEmoji(key, val) {
-  const v = String(val || '').trim();
+  const v = emojiOf(val);
   if (!v) return;
   setSettings({ emojis: { ...getState().settings.emojis, [key]: v } });
   applyEmojis();
@@ -179,17 +180,17 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`)}` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.30 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.31 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {
   change: {
     num: (el) => {
-      const v = Number(el.value);
-      if (!Number.isFinite(v)) return;
+      if (el.value.trim() === '' || !Number.isFinite(Number(el.value))) return; // leer: Der alte Wert kommt zurück
+      const v = Math.max(Number(el.min), Math.min(Number(el.max), Number(el.value)));
       if (el.name === 'workToSleep') {
-        if (setWorkToSleep(Math.max(0, Math.min(240, Math.round(v))))) toast('Plan angepasst ✓');
-      } else setSettings({ [el.name]: v });
+        if (setWorkToSleep(Math.round(v))) toast('Plan angepasst ✓');
+      } else setSettings({ [el.name]: el.name === 'sleepHours' ? Math.round(v * 4) / 4 : Math.round(v) });
     },
     text: (el) => { if (el.value) setSettings({ [el.name]: el.value }); },
     bool: (el) => setSettings({ [el.name]: el.checked }),
@@ -254,11 +255,12 @@ export const handlers = {
       if (await confirmSheet('Google trennen?', 'Deine Daten bleiben auf diesem Gerät und in deinem Drive erhalten. Der Kalender „Rhythmicca“ bleibt bestehen.', 'Trennen')) google.disconnect();
     },
     syncNow: async () => { if (await google.syncNow()) toast('Synchronisiert ✓'); },
-    exportJson: () => download(`rhythmus-sicherung-${new Date().toISOString().slice(0, 10)}.json`, JSON.stringify(snapshot(), null, 1), 'application/json'),
+    exportJson: () => download(`rhythmicca-sicherung-${iso(new Date())}.json`, JSON.stringify(snapshot(), null, 1), 'application/json'),
     reset: async () => {
       if (await confirmSheet('Alles zurücksetzen?', 'Löscht alle Schichten, Pläne, Aufgaben und Rückblick-Daten auf diesem Gerät. Lade vorher eine Sicherung herunter, wenn du unsicher bist. Das lässt sich nicht rückgängig machen.' + (google.isLinked() ? ' Achtung: Solange Google verbunden ist, holt der nächste Abgleich deine Daten aus Drive zurück. Trenne Google vorher, wenn du neu anfangen willst.' : ''), 'Zurücksetzen', true)) {
         resetAll();
         clearDrafts();
+        clearTimer();
         toast('Zurückgesetzt');
       }
     },

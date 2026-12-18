@@ -9,6 +9,7 @@ import { highlights } from '../highlights.js';
 
 let mode = 'week';
 let anchor = today();
+let seenToday = anchor; // bleibt die App über Nacht offen, geht die Ansicht mit
 
 function range() {
   if (mode === 'week') {
@@ -231,6 +232,8 @@ function insights(S) {
 // ---------- Ansicht ----------
 
 export function render() {
+  if (anchor === seenToday) anchor = today();
+  seenToday = today();
   const S = compute();
   const target = bedMin(getState().settings.bedtime);
   const I = insights(S);
@@ -244,7 +247,7 @@ export function render() {
       <div class="row gap-s">
         ${segmented('mode', { week: 'Woche', month: 'Monat' }, mode, 'mode')}
         <button class="icon-btn" data-act="prev" aria-label="Zurück">${icon('left')}</button>
-        <button class="icon-btn" data-act="next" aria-label="Weiter">${icon('right')}</button>
+        <button class="icon-btn" data-act="next" aria-label="Weiter" ${S.r.end >= today() ? 'disabled' : ''}>${icon('right')}</button>
       </div>
     </header>
 
@@ -318,11 +321,15 @@ export function render() {
 function move(n) {
   const d = parseIso(anchor);
   anchor = mode === 'week' ? addDays(anchor, 7 * n) : iso(new Date(d.getFullYear(), d.getMonth() + n, 1));
+  home();
 }
+
+/** Liegt heute im gezeigten Zeitraum, ist heute gemeint: So führt „Woche“ aus dem Monat in die laufende Woche */
+function home() { const r = range(), t = today(); if (r.start <= t && t <= r.end) anchor = t; }
 
 export const handlers = {
   click: {
-    mode: (el) => { mode = el.dataset.val; },
+    mode: (el) => { mode = el.dataset.val; home(); },
     prev: () => move(-1),
     next: () => move(1),
     strengthHelp: () => { strengthHelp = !strengthHelp; },

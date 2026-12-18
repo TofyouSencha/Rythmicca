@@ -1,7 +1,7 @@
 import { esc, icon, toast, confirmSheet, openSheet, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso, toMin, DAY } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
-import { getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn } from '../logic.js';
+import { blocksOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn } from '../logic.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isPast, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
@@ -13,6 +13,14 @@ let ws = weekStart(today());
 
 export function setWeek(w) { ws = w; }
 export const shownWeek = () => ws;
+
+// Bleibt die App über den Sonntag hinaus offen, geht die Ansicht mit in die neue Woche
+let current = ws;
+function follow() {
+  const now = weekStart(today());
+  if (ws === current) ws = now;
+  current = now;
+}
 
 // Handy: Liste oder Raster, am PC immer Raster (Breite wie in app.css)
 const VIEW_KEY = `${PREFIX}weekView`;
@@ -203,10 +211,12 @@ function weekGrid(plan) {
   const nights = plan.nights || {};
   const wakes = dates.map((d) => nights[d]?.wake).filter((x) => x != null);
   const beds = dates.map((d) => nights[d]?.bed).filter((x) => x != null);
-  const sp = plan.blocks.filter((b) => b.spontan); // darf auch vor dem Aufstehen oder nach der Schlafenszeit liegen
-  const lo = Math.floor(Math.min(Math.min(...wakes, 7 * 60) - 30, ...sp.map((b) => b.start)) / 60) * 60;
-  const lates = plan.blocks.filter((b) => b.kind === 'event' || b.spontan).map((b) => b.end);
-  const hi = Math.ceil(Math.max(...beds.map((b) => b + 55), ...lates.map((e) => e + 30), 23 * 60 + 30) / 60) * 60;
+  // Termine, Spontanes und von Hand Verschobenes dürfen auch vor dem Aufstehen oder nach der Schlafenszeit liegen
+  const shown = new Map(dates.map((d) => [d, blocksOn(d).filter((b) => b.kind !== 'sleep')]));
+  const all = [...shown.values()].flat();
+  const lo = Math.floor(Math.min(Math.min(...wakes, 7 * 60) - 30, ...all.map((b) => b.start)) / 60) * 60;
+  const lates = all.map((b) => b.end + (b.kind === 'event' || b.spontan ? 30 : 0));
+  const hi = Math.ceil(Math.max(...beds.map((b) => b + 55), ...lates, 23 * 60 + 30) / 60) * 60;
   // px pro Minute: am PC so hoch, dass die ganze Woche auf den Bildschirm passt
   const k = isWide.matches ? Math.round(100 * Math.min(1.2, Math.max(0.62, (window.innerHeight - 170) / (hi - lo)))) / 100 : 0.62;
   const H = (hi - lo) * k;
@@ -214,7 +224,7 @@ function weekGrid(plan) {
   for (let m = lo; m <= hi; m += 120) hours.push(`<div class="gh" style="top:${(m - lo) * k}px">${fmtAxis(m)}</div>`);
   const col = (d) => {
     const n = nights[d] || {};
-    const bs = plan.blocks.filter((b) => b.date === d && b.kind !== 'sleep');
+    const bs = shown.get(d);
     const shade = [];
     if (n.wake != null && n.wake > lo) shade.push(`<div class="g-sleep" style="top:0;height:${(n.wake - lo) * k}px"></div>`);
     if (n.bed != null && n.bed < hi) shade.push(`<div class="g-sleep" style="top:${(n.bed - lo) * k}px;height:${(hi - n.bed) * k}px"><span>${fmt(n.bed)}<b>${sleepHours(plan, d)}</b></span></div>`);
@@ -242,7 +252,7 @@ function weekGrid(plan) {
 function dayCards(plan) {
   return `<div class="day-cards">${weekDates(ws).map((d, i) => {
     const n = plan.nights?.[d] || {};
-    const bs = plan.blocks.filter((b) => b.date === d && b.kind !== 'sleep');
+    const bs = blocksOn(d).filter((b) => b.kind !== 'sleep');
     const past = d < today();
     return `<details class="card day-card ${d === today() ? 'today' : past ? 'past' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
       <summary>
@@ -268,8 +278,10 @@ function land() {
 }
 
 export function render() {
+  follow();
   const plan = getPlan(ws);
-  const stale = planIsStale(ws);
+  const over = addDays(ws, 6) < today(); // vergangene Woche: nur noch anschauen
+  const stale = !over && planIsStale(ws);
   const dates = weekDates(ws);
   const missing = dates.filter((d) => !get('shifts', d)).length;
   const prevHas = weekDates(addDays(ws, -7)).some((d) => get('shifts', d));
@@ -287,7 +299,7 @@ export function render() {
       </div>
     </header>
 
-    <div class="week-top ${plan ? '' : 'no-plan'}">
+    <div class="week-top ${plan && !over ? '' : 'no-plan'}">
     <section class="card">
       <div class="card-head"><h2>Schichten</h2>
         <div class="row gap-s wrap end">
@@ -296,10 +308,11 @@ export function render() {
         </div>
       </div>
       ${shiftStrip()}
-      ${missing && missing < 7 ? `<p class="hint">${missing} ${missing === 1 ? 'Tag' : 'Tage'} ohne Eintrag zählen als frei.</p>` : ''}
+      ${missing && missing < 7 && !over ? `<p class="hint">${missing} ${missing === 1 ? 'Tag' : 'Tage'} ohne Eintrag zählen als frei.</p>` : ''}
     </section>
     ${eventsCard()}`;
 
+  if (!plan && over) return `${html}</div>${land()}`;
   if (!plan) {
     html += `
       <section class="card cta">
@@ -310,11 +323,11 @@ export function render() {
   }
 
   // Aufgaben, die inzwischen einen Platz haben oder erledigt sind, stehen nicht mehr hier
-  const unplaced = (plan.unplaced || []).filter((u) => u.kind !== 'task' || (get('tasks', u.refId) && !get('tasks', u.refId).done && !plan.blocks.some((b) => b.refId === u.refId)));
+  const unplaced = (plan.unplaced || []).filter((u) => (u.kind === 'routine' ? get('routines', u.refId)?.active : true)).filter((u) => u.kind !== 'task' || (get('tasks', u.refId) && !get('tasks', u.refId).done && !plan.blocks.some((b) => b.refId === u.refId)));
   const warnings = plan.warnings || [];
   const resting = dates.filter((d) => restOn(d)?.routine);
   html += `
-    <section class="card actions-card">
+    ${over ? '' : `<section class="card actions-card">
       <div class="row wrap gap">
         <button class="btn ${stale ? 'primary' : 'ghost'}" data-act="regen">${icon('shuffle', 16)} ${stale ? 'Plan aktualisieren' : 'Neu vorschlagen'}</button>
         <button class="btn ${stale ? 'ghost' : 'primary'}" data-act="export">${icon('calendar', 16)} ${plan.exportedAt ? 'Kalender aktualisieren' : 'In Google Kalender übernehmen'}</button>
@@ -323,7 +336,7 @@ export function render() {
       ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender ist automatisch aktuell</p>` :
         plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${stamp(plan.exportedAt)}</p>` : ''}
       ${notes(warnings, resting, unplaced)}
-    </section>
+    </section>`}
     </div>
     <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>
     ${isWide.matches || viewMode() === 'grid' ? weekGrid(plan) : dayCards(plan)}`;
@@ -384,7 +397,7 @@ export const handlers = {
     ics: () => {
       const plan = getPlan(ws);
       if (!plan) return;
-      download(`rhythmus-KW${isoWeek(ws)}.ics`, planToIcs(plan));
+      download(`rhythmicca-KW${isoWeek(ws)}.ics`, planToIcs(plan));
     },
     block: (el) => blockSheet(getPlan(ws), el.dataset.id),
     check: (el, e) => { e.stopPropagation(); onCheck(getPlan(ws), el.dataset.id); },

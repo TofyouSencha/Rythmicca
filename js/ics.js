@@ -8,7 +8,7 @@ function stamp(dateIso, min) {
   return `${d.getUTCFullYear()}${pad(d.getUTCMonth() + 1)}${pad(d.getUTCDate())}T${pad(d.getUTCHours())}${pad(d.getUTCMinutes())}00Z`;
 }
 
-function escTxt(s) { return String(s || '').replace(/[\\;,]/g, (c) => '\\' + c).replace(/\n/g, '\\n'); }
+function escTxt(s) { return String(s || '').replace(/[\\;,]/g, (c) => '\\' + c).replace(/\r?\n/g, '\\n'); }
 
 export function planToIcs(plan) {
   const now = stamp(new Date().toISOString().slice(0, 10), 0);
@@ -27,7 +27,18 @@ export function planToIcs(plan) {
     lines.push('END:VEVENT');
   }
   lines.push('END:VCALENDAR');
-  return lines.join('\r\n');
+  return lines.map(fold).join('\r\n');
+}
+
+/** Zeilen dürfen höchstens 75 Byte lang sein, der Rest rückt eingerückt in die nächste */
+function fold(line) {
+  const size = (s) => new TextEncoder().encode(s).length;
+  let out = '', n = 0;
+  for (const ch of line) {
+    if (n + size(ch) > 74) { out += '\r\n '; n = 1; }
+    out += ch; n += size(ch);
+  }
+  return out;
 }
 
 export function download(name, text, type = 'text/calendar') {

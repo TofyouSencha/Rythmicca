@@ -3,7 +3,7 @@
 import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, uid, DAY, DAY_START, WEEKDAYS } from '../time.js';
 import { put, remove, get, getState, list, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, spareFor, usualDur, getPlan } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, spareFor, usualDur, getPlan } from '../logic.js';
 import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
@@ -128,9 +128,9 @@ export function onCheck(plan, id) {
   doneSheet(b);
 }
 
-/** „Geschafft“ im Timer: abhaken, dann wie beim Häkchen */
-export function complete(plan, id) {
-  const b = findBlock(plan, id);
+/** „Geschafft“ im Timer: abhaken, dann wie beim Häkchen. Wurde inzwischen neu geplant, zählt der heutige Platz oder sonst spontan. */
+export function complete(plan, { id, refId }) {
+  const b = findBlock(plan, id) || (refId && (openToday(refId) || addSpontan(refId)));
   if (!b) return;
   if (!isDone(b)) setCheck(b, { done: true, skipped: false });
   if (b.kind === 'task') taskPlant(b.refId); else doneSheet(b);
@@ -291,7 +291,7 @@ function doneSheet(b, { later = false } = {}) {
           if (start < DAY_START) start += DAY; // nach Mitternacht gehört noch zum Tag davor
           retime(el, { start, end: start + b.end - b.start });
         },
-        spDur: (el) => { retime(el, { end: b.start + Math.max(5, Number(el.value) || 30) }); },
+        spDur: (el) => { retime(el, { end: b.start + Math.min(720, Math.max(5, Number(el.value) || 30)) }); },
       },
     },
   });
@@ -364,7 +364,7 @@ export function blockSheet(plan, id) {
       body: `<p class="big-time">${fmt(b.start)} – ${fmt(b.end)}</p>
         <p class="muted">Gehört zu ${parent ? `<strong>${esc(parent.title)}</strong>` : 'der Einheit davor'}.</p>
         <div class="row end"><button class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Duschen entfernen</button></div>`,
-      handlers: { click: { del: (_, __, { close }) => { removeBlock(plan.weekStart, b.id); close(); toast('Entfernt'); } } },
+      handlers: { click: { del: (_, __, { close }) => { const undo = removeBlock(plan.weekStart, b.id); close(); toast('Entfernt', { label: 'Rückgängig', run: undo }); } } },
     });
     return;
   }
@@ -395,7 +395,7 @@ export function blockSheet(plan, id) {
       </label>
       <div class="row gap">
         <label class="field grow"><span>Beginn</span>${timeInput('start', hhmm(b.start), 'required')}</label>
-        <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" step="5" value="${b.end - b.start}" required></label>
+        <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" max="720" step="5" value="${b.end - b.start}" required></label>
       </div>
       ${b.kind === 'routine' ? `<label class="switch"><input type="checkbox" name="shower" ${hasShower ? 'checked' : ''}><span>🚿 Danach duschen <span class="muted">(${showerDur} Min)</span></span></label>` : ''}
       <p class="hint">${icon('lock', 14)} Bleibt beim Neu-Planen an seinem Platz.</p>
@@ -412,7 +412,8 @@ export function blockSheet(plan, id) {
       submit: {
         saveBlock: (form, _, { close }) => {
           const f = new FormData(form);
-          const start = toMin(f.get('start'));
+          let start = toMin(f.get('start'));
+          if (start < DAY_START) start += DAY; // nach Mitternacht gehört noch zum Abend dieses Tages
           const dur = Math.max(5, Number(f.get('dur')) || 30);
           const date = f.get('date');
           const wantShower = b.kind === 'routine' && f.get('shower') === 'on';
@@ -427,7 +428,7 @@ export function blockSheet(plan, id) {
         },
       },
       click: {
-        del: (_, __, { close }) => { removeBlock(plan.weekStart, b.id); close(); toast('Entfernt'); },
+        del: (_, __, { close }) => { const undo = removeBlock(plan.weekStart, b.id); close(); toast('Aus dem Plan entfernt', { label: 'Rückgängig', run: undo }); },
         timer: (_, __, { close }) => { close(); startTimer(b); },
       },
     },
@@ -554,7 +555,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           close();
           if (r && !(await confirmSheet('Serie löschen?', `Vergangene Termine von „${e.title}“ bleiben.`, 'Serie löschen', true))) return;
           removeEvent(v.id);
-          toast(r ? 'Serie gelöscht' : 'Termin gelöscht');
+          if (r) toast('Serie gelöscht'); else toast('Termin gelöscht', { label: 'Rückgängig', run: () => restoreEvent(e) });
         },
       },
       change: {
@@ -627,6 +628,7 @@ export function shiftSheet(date) {
       <form data-act="saveShift" class="stack">
         ${segmented('type', SHIFT_LABEL, type, 'type')}
         <div class="shift-fields">${renderFields()}</div>
+        <p class="hint warn same-time" role="status" hidden>Beginn und Ende sind gleich. Bitte eine der Zeiten ändern.</p>
         <div class="row between gap">
           ${cur ? '<button type="button" class="btn ghost danger-text" data-act="clear">Eintrag löschen</button>' : '<span></span>'}
           <button class="btn primary">Übernehmen</button>
@@ -651,7 +653,9 @@ export function shiftSheet(date) {
       },
       submit: {
         saveShift: (form, _, { close }) => {
-          const f = new FormData(form);
+          const f = new FormData(form), same = isWork(type) && f.get('start') === f.get('end');
+          form.querySelector('.same-time').hidden = !same;
+          if (same) return;
           close();
           const shift = { type, start: f.get('start'), end: f.get('end') };
           if (isAbsent(type)) {

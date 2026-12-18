@@ -181,7 +181,9 @@ code { font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-r
 
 /* ---------- Typo & Helfer ---------- */
 .page-head { padding: 14px 6px 20px; }
+.page-head.row { gap: 10px 12px; }
 .page-head h1 { font-family: var(--serif); font-size: 34px; font-weight: 500; letter-spacing: -.015em; line-height: 1.15; }
+@media (max-width: 380px) { .page-head h1 { font-size: 30px; } }
 .eyebrow { color: var(--muted); font-size: 13px; font-weight: 550; letter-spacing: .02em; margin-bottom: 4px; }
 .lede { color: var(--ink-2); margin-top: 8px; }
 .day-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 0; border-radius: var(--round); background: var(--accent-soft); color: var(--ink); font-size: 15px; text-align: left; }
@@ -218,6 +220,7 @@ code { font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-r
 .fold-card > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin-right: 6px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-2px) rotate(45deg); transition: transform .2s ease; }
 .fold-card[open] > summary::after { transform: translateY(2px) rotate(-135deg); }
 .fold-card[open] > summary { margin-bottom: 8px; }
+.fold-card > p + .btn { margin-top: 12px; }
 .fold-card > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .card.soft { background: var(--accent-soft); border-color: transparent; display: flex; flex-direction: column; gap: 12px; align-items: flex-start; }
 .card.notice { background: var(--warn-soft); border-color: transparent; color: var(--warn); display: flex; gap: 10px; align-items: center; }
@@ -250,6 +253,7 @@ code { font-size: .9em; background: var(--surface-2); padding: 1px 5px; border-r
   display: inline-grid; place-items: center; width: 42px; height: 42px; border-radius: 50%;
   border: 1px solid transparent; background: transparent; color: var(--ink-2);
 }
+.icon-btn:disabled { opacity: .3; pointer-events: none; }
 .icon-btn:hover, .icon-btn.on { background: var(--surface); border-color: var(--line); }
 .link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 550; text-decoration: underline; text-underline-offset: 3px; }
 .file-btn { cursor: pointer; }
@@ -449,7 +453,7 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 
 .fl-pick { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px 6px; }
 .fl-pick button {
-  display: grid; place-items: center; padding: 8px 0 6px; border: 2px solid transparent; border-radius: 20px;
+  display: grid; grid-template-columns: 100%; place-items: center; overflow: hidden; padding: 8px 0 6px; border: 2px solid transparent; border-radius: 20px;
   background: linear-gradient(var(--mw-sky) 55%, var(--mw-2) 55%) border-box; transition: border-color .15s;
 }
 .fl-pick.trees { grid-template-columns: repeat(3, minmax(0, 1fr)); }
@@ -511,7 +515,6 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 .tl-moves { display: flex; }
 .tl-moves .icon-btn { width: 40px; height: 40px; }
 .tl-board.multi .tl-moves .icon-btn { width: 32px; height: 32px; margin-left: 0; }
-.tl-moves .icon-btn:disabled { opacity: .3; }
 .tl.lifted { position: relative; z-index: 2; scale: 1.02; box-shadow: 0 12px 30px rgb(30 46 42 / .2); }
 .tl-dragging, .tl-dragging * { cursor: grabbing !important; }
 .tl-board[data-drop]::after {
@@ -852,6 +855,11 @@ dialog.sheet.closing { animation: down .16s ease forwards; }
   opacity: 0; pointer-events: none; transition: all .22s ease; z-index: 100; width: max-content; max-width: min(560px, calc(100% - 32px)); text-align: center;
 }
 #toast.show { opacity: 1; transform: translate(-50%, 0); }
+#toast.show.has-act { pointer-events: auto; }
+#toast button { margin: -8px -10px -8px 6px; padding: 8px 10px; border: 0; background: none; color: inherit; font: inherit; font-weight: 700; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+/* Lange Wörter in eigenen Texten brechen um, statt die Seite zu verbreitern */
+.t-title, .blk-title, .blk-sub, .h-name, .h-sum, .r-name, .notes li, .plan-notes li, .sheet-head h2, .insights li, .twin p, .sp-spare, .occ, .tag { overflow-wrap: anywhere; }
+.emo { max-width: 3em; overflow: hidden; flex: none; }
 @media (min-width: 960px) { #toast { bottom: 32px; } }
 
 @media (prefers-reduced-motion: reduce) {

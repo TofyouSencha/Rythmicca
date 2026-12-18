@@ -1,8 +1,8 @@
-import { esc, icon, openSheet, pick, segmented, confirmSheet, toast, gcalSwatches } from '../ui.js';
+import { esc, icon, openSheet, pick, segmented, confirmSheet, toast, gcalSwatches, emojiOf } from '../ui.js';
 import { APP_TO_GCAL, DEFAULT_SHOWER, GCAL_COLORS } from '../settings-defaults.js';
 import { fmt, fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, weekStart, addDays, parseIso, weekdayIdx } from '../time.js';
 import { list, put, remove, get, twinOf } from '../store.js';
-import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, unplan, strengths, replanAll, joinHabits, habitToEvent } from '../logic.js';
+import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, unplan, strengths, habitChanged, joinHabits, habitToEvent } from '../logic.js';
 import { fixedActive, fixedOn } from '../planner.js';
 import { timeInput } from '../timefield.js';
 import { feelBar, strengthRow } from './common.js';
@@ -153,20 +153,20 @@ function editor(r) {
   const body = () => `
     <form data-act="save" class="stack">
       <div class="row gap">
-        <label class="field emoji-field"><span>Symbol</span><input name="emoji" value="${esc(r.emoji)}" maxlength="4"></label>
+        <label class="field emoji-field"><span>Symbol</span><input name="emoji" value="${esc(r.emoji)}" maxlength="24"></label>
         <label class="field grow"><span>Name</span><input name="name" value="${esc(r.name)}" required placeholder="z. B. Spazieren" data-act="name" ${isNew ? 'autofocus' : ''}></label>
       </div>
       <p class="hint warn twin-hint" role="status" hidden></p>
       <div class="row gap flex-only" ${isFixed() ? 'hidden' : ''}>
         <label class="field grow"><span>Wie oft pro Woche</span><input type="number" name="perWeek" min="1" max="7" value="${r.perWeek}"></label>
-        <label class="field grow"><span>Dauer min. (Min)</span><input type="number" name="minDur" min="5" step="5" value="${r.minDur}"></label>
-        <label class="field grow"><span>Dauer max. (Min)</span><input type="number" name="maxDur" min="5" step="5" value="${r.maxDur}"></label>
+        <label class="field grow"><span>Dauer min. (Min)</span><input type="number" name="minDur" min="5" max="720" step="5" value="${r.minDur}"></label>
+        <label class="field grow"><span>Dauer max. (Min)</span><input type="number" name="maxDur" min="5" max="720" step="5" value="${r.maxDur}"></label>
       </div>
       <div class="field"><span>Wann am liebsten?</span>${segmented('placement', PLACEMENTS, st.placement, 'pl')}</div>
       <div class="stack fixed-only" ${isFixed() ? '' : 'hidden'}>
         <div class="row gap">
           <label class="field grow"><span>Uhrzeit</span>${timeInput('time', r.time || '17:00')}</label>
-          <label class="field grow"><span>Dauer (Min)</span><input type="number" name="fixedDur" min="5" step="5" value="${r.minDur}"></label>
+          <label class="field grow"><span>Dauer (Min)</span><input type="number" name="fixedDur" min="5" max="720" step="5" value="${r.minDur}"></label>
         </div>
         <div class="field"><span>Wiederholen</span>${segmented('every', REPEAT, String(st.every), 'ev')}</div>
         <div class="field anchor-field" ${st.every > 1 ? '' : 'hidden'}><span>Ab welcher Woche?</span>
@@ -196,14 +196,14 @@ function editor(r) {
         <legend>Mini-Version <span class="muted small">für volle Tage</span></legend>
         <div class="row gap">
           <label class="field grow"><span>Was</span><input name="miniName" value="${esc(r.mini?.name || '')}" placeholder="z. B. 10 Min Dehnen"></label>
-          <label class="field"><span>Min</span><input type="number" name="miniDur" min="5" step="5" value="${r.mini?.dur || 10}"></label>
+          <label class="field"><span>Min</span><input type="number" name="miniDur" min="5" max="720" step="5" value="${r.mini?.dur || 10}"></label>
         </div>
       </fieldset>
       <fieldset class="mini">
         <legend>🚿 Duschen danach</legend>
         <label class="switch"><input type="checkbox" name="showerFull" ${shower.full ? 'checked' : ''}><span>Nach der vollen Einheit</span></label>
         <label class="switch"><input type="checkbox" name="showerMini" ${shower.mini ? 'checked' : ''}><span>Nach der Mini-Version</span></label>
-        <label class="field set-row"><span>Dauer</span><span class="with-unit"><input type="number" name="showerDur" min="5" step="5" value="${shower.dur}"><em>Min</em></span></label>
+        <label class="field set-row"><span>Dauer</span><span class="with-unit"><input type="number" name="showerDur" min="5" max="120" step="5" value="${shower.dur}"><em>Min</em></span></label>
       </fieldset>
       <label class="switch"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}><span>Aktiv</span></label>
       <div class="row between gap">
@@ -235,7 +235,7 @@ function editor(r) {
     return {
       ...r,
       name: String(f.get('name')).trim(),
-      emoji: String(f.get('emoji') || '✨').trim() || '✨',
+      emoji: emojiOf(f.get('emoji')) || '✨',
       perWeek: fixed ? (st.every >= 1 ? (st.days.length || 7) : 1) : Math.min(7, Math.max(1, Number(f.get('perWeek')) || 1)),
       ...fixedPart,
       minDur, maxDur,
@@ -361,13 +361,8 @@ function editor(r) {
           if (twin && Date.now() - askedAt < 800) return; // der Hinweis ist gerade erst erschienen
           put('routines', r.id, { ...collect(form), ...(twin ? { twin: true } : {}) });
           close();
-          if (isFixed() || wasFixed) {
-            // Feste Zeiten gleich in die vorhandenen Wochenpläne ab dieser Woche eintragen
-            replanAll();
-            toast('Gespeichert');
-          } else {
-            toast('Gespeichert');
-          }
+          habitChanged(r.id, isNew ? null : r);
+          toast('Gespeichert');
         },
       },
     },

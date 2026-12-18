@@ -30,13 +30,15 @@ export const sprite = (f, scale) => `<img class="px" src="${src(f)}" alt="" styl
  */
 export function planted(dates) {
   const on = new Set(dates), out = [], seen = new Set();
-  const add = (c, b) => { seen.add(`${c.date}|${c.refId}`); out.push({ key: `${c.date}|${c.blockId}`, kind: 'routine', tree: false, flower: c.flower, title: b.title, date: c.date, at: c.doneAt || 0 }); };
+  // Spontanes zählt jedes Mal, Geplantes einmal am Tag
+  const same = (c) => `${c.date}|${c.spontan ? c.blockId : c.refId}`;
+  const add = (c, b) => { seen.add(same(c)); out.push({ key: `${c.date}|${c.blockId}`, kind: 'routine', tree: false, flower: c.flower, title: b.title, date: c.date, at: c.doneAt || 0 }); };
   for (const d of on) for (const b of getPlan(weekStart(d))?.blocks || []) {
     const c = b.date === d && b.kind === 'routine' && getCheck(d, b.id);
     if (c?.done) add(c, b);
   }
   // Geschafft und ausgesucht, aber inzwischen nicht mehr im Plan: Die Blume bleibt
-  for (const c of list('checks')) if (c.kind === 'routine' && c.done && (c.flower || c.spontan) && on.has(c.date) && !seen.has(`${c.date}|${c.refId}`)) add(c, c);
+  for (const c of list('checks')) if (c.kind === 'routine' && c.done && (c.flower || c.spontan) && on.has(c.date) && !seen.has(same(c))) add(c, c);
   for (const t of Object.values(getState().tasks)) {
     const date = t.done && t.doneAt && today(t.doneAt);
     if (!date || !on.has(date) || (t.deleted && !t.flower)) continue; // aufgeräumte Aufgaben behalten ihre Blume
