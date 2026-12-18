@@ -165,10 +165,15 @@ function shiftInfo(shift, s) {
   return { type: shift.type, start, end, leave, prepStart, home: end + s.commute };
 }
 
+/** Mindestzeit zwischen Schichtende und Schlaf (Min), der Heimweg zählt mit */
+export const workToSleep = (s) => s.workToSleep ?? s.commute + s.unwindAfterWork;
+
 /**
  * Schlafenszeiten für eine Folge von Tagen berechnen.
- * Gibt pro Datum { bed, wake, shortBy } zurück: bed = Schlafenszeit am Abend dieses Tages
+ * Gibt pro Datum { bed, eve, wake, shortBy } zurück: bed = Schlafenszeit am Abend dieses Tages
  * (Minuten ab Mitternacht dieses Tages, kann > 1440 sein), wake = Aufstehzeit an diesem Tag.
+ * eve = bis hierhin (minus Abschalten) wird verplant: Geht es nur wegen der Arbeit später ins Bett,
+ * bleibt die zusätzliche Zeit frei.
  */
 export function computeSleep(dates, shifts, s, events = []) {
   const sleep = Math.round(s.sleepHours * 60);
@@ -183,7 +188,7 @@ export function computeSleep(dates, shifts, s, events = []) {
   const nights = [];
   for (let i = 0; i < dates.length - 1; i++) {
     const today = info[i], tomorrow = info[i + 1];
-    const lo = Math.max(today ? today.home + s.unwindAfterWork : -Infinity, evEnd[i]);
+    const lo = Math.max(today ? Math.max(today.home, today.end + workToSleep(s)) : -Infinity, evEnd[i]);
     const hi = Math.min(tomorrow ? tomorrow.prepStart : Infinity, evWake[i + 1]) + DAY - sleep;
     let bed, shortBy = 0;
     if (lo > hi) { bed = lo; shortBy = Math.round(lo - hi); }
@@ -209,6 +214,7 @@ export function computeSleep(dates, shifts, s, events = []) {
     res[dates[i]] = {
       wake: Math.round(Math.min(must, naturalWake)),
       bed: nights[i] ? Math.round(nights[i].bed) : null,
+      eve: nights[i] ? Math.round(Math.min(nights[i].bed, Math.max(target, evEnd[i]))) : null,
       shortBy: nights[i] ? nights[i].shortBy : 0,
       shift: info[i],
     };
@@ -277,7 +283,7 @@ export function planWeek(p) {
 
     // freie Fenster: vom Aufstehen (+ ruhiger Start) bis zum Abschalten
     const dayStart = D.wake + (sh && D.wake >= sh.prepStart ? 0 : s.morningSlack);
-    const dayEnd = (D.bed ?? (toMin(s.bedtime))) - s.windDown;
+    const dayEnd = (D.eve ?? toMin(s.bedtime)) - s.windDown;
     const busy = [];
     if (sh) busy.push([sh.prepStart - s.gap, sh.home + s.gap]);
     for (const k of keep.filter((b) => b.date === d && KEEP_KINDS.has(b.kind))) {
@@ -526,7 +532,7 @@ export function planWeek(p) {
   }
 
   blocks.sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
-  const nights = Object.fromEntries(dates.map((d) => [d, { bed: day[d].bed, wake: day[d].wake, shortBy: day[d].shortBy }]));
+  const nights = Object.fromEntries(dates.map((d) => [d, { bed: day[d].bed, eve: day[d].eve, wake: day[d].wake, shortBy: day[d].shortBy }]));
   return { blocks, unplaced, warnings, nights };
 }
 

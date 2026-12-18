@@ -17,7 +17,7 @@ export function freeWindows(blocks, night, s, from = null) {
   const early = prep && night?.wake >= prep.start; // Frühschicht: Der Tag beginnt mit dem Fertigmachen
   const start = from ?? (night?.wake ?? 8 * 60) + (early ? 0 : s.morningSlack);
   const wind = blocks.find((b) => b.kind === 'winddown');
-  const end = Math.min((night?.bed ?? 22 * 60) - s.windDown, wind?.start ?? Infinity);
+  const end = Math.min((night?.eve ?? night?.bed ?? 22 * 60) - s.windDown, wind?.start ?? Infinity);
   if (end - start < 5) return [];
   return subtract([[start, end]], blocks.filter((b) => !['sleep', 'winddown'].includes(b.kind))
     .map((b) => [b.start - (b.buffer || 0) - s.gap, b.end + (b.buffer || 0) + s.gap]));

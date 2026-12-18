@@ -193,6 +193,9 @@ Daten überall gleich.
   Das ist nur ein Vorschlag, mit dem X blendest du ihn für den Tag aus.
 - **Gewohnheit abhaken:** Ein Tipp auf den Kreis genügt, sie wird durchgestrichen. Das Gefühl und eine Notiz
   sind freiwillig. Noch ein Tipp auf den Kreis nimmt das Häkchen zurück.
+- **Nach der Arbeit:** Unter Einstellungen → Schlaf → „Zeit zwischen Arbeit und Schlaf“ legst du fest, wie viel
+  Zeit du nach einer Schicht mindestens bis zum Schlafen brauchst, der Heimweg zählt mit. Schon geplante Wochen
+  passen sich sofort an. Geht es dadurch später ins Bett, bleibt die zusätzliche Zeit frei.
 - **Nach Mitternacht:** Der Tag wechselt erst um 4 Uhr. Kommst du spät von der Schicht, zeigt „Heute“ noch
   den alten Tag, und Stimmung, Notiz und Häkchen landen beim richtigen Datum.
 - **Aufgabentafel:** „Heute“ zeigt deine wichtigen Aufgaben groß und die weniger wichtigen klein darunter.
