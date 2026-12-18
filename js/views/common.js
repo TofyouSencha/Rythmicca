@@ -17,14 +17,19 @@ export const isAbsent = (type) => type in ABSENT_EMOJI;
 export const isWork = (type) => type === 'early' || type === 'late';
 export const SHIFT_DEFAULTS = { early: { start: '07:00', end: '15:30' }, late: { start: '13:30', end: '22:00' } };
 
+/** Minuten jetzt, gerechnet ab dem Tag des Blocks */
+const nowFor = (b) => nowMin() + DAY * diffDays(b.on || b.date, today());
+/** Schon vorbei? Gilt für alles im Plan, auch ohne Haken (Schicht, Wege, Termine …) */
+export const isPast = (b) => nowFor(b) >= b.end;
+
 export function blockRow(b, { checkable = true, showNow = false, timer = false } = {}) {
   const check = getCheck(b.date, b.id);
   const isCheck = checkable && (b.kind === 'routine' || b.kind === 'task');
   const done = isDone(b);
   const skipped = check && check.done === false && check.skipped;
-  const n = nowMin() + DAY * diffDays(b.on || b.date, today()); // jetzt, gerechnet ab dem Tag des Blocks
+  const n = nowFor(b);
   const now = showNow && n >= b.start && n < b.end;
-  const past = showNow && n >= b.end; // schon vorbei: ausgegraut, auch ohne Haken (Schicht, Wege, Termine …)
+  const past = showNow && isPast(b);
   const dur = b.end - b.start;
   let sub = b.sub ? esc(b.sub) : '', title = b.title;
   if (b.kind === 'routine' || b.kind === 'task') {

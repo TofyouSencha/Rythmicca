@@ -152,6 +152,8 @@ Daten überall gleich.
   Kalender trotzdem auslassen (gestrichelt) oder dazunehmen. Der Termin wird sofort in die
   vorhandenen Wochenpläne eingetragen. Liegt Arbeit oder Schlaf darauf, pausiert er an dem Tag –
   das steht in der Woche unter „Hinweise“.
+- **Vergangenes ist grau:** In **Woche** und im Tagesablauf auf **Heute** wird alles grau, sobald es vorbei ist.
+  Farbig bleibt, was noch kommt.
 - **Verschieben per Ziehen:** In **Woche** Gewohnheiten und Aufgaben mit der Maus ziehen – auch auf
   einen anderen Tag. Auf dem Handy oben „Raster“ wählen, den Eintrag kurz gedrückt halten und ziehen.
   Verschobene Einträge sind gesperrt 🔒 und bleiben bei „Neu vorschlagen“ stehen.
