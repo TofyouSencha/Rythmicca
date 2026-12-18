@@ -77,7 +77,7 @@ Dateien kann sie weder sehen noch ändern.
 
 **Gut zu wissen:** Aus Sicherheitsgründen gilt eine Google-Anmeldung im Browser eine Stunde.
 Ist sie abgelaufen, erneuert die App sie von selbst, ohne dass du etwas tun musst: beim Öffnen,
-solange noch das Startbild steht (die Sonne geht erst danach auf), oder wenn du die App verlässt.
+bevor die App erscheint (dann siehst du kurz nur das Logo), oder wenn du die App verlässt.
 Während du sie benutzt, passiert das nie, und auch nicht, wenn gerade etwas halb getippt oder ein
 Fenster offen ist. Die Adresse deines Google-Kontos bleibt dafür auf dem Gerät gespeichert, damit Google
 weiß, wer sich anmeldet. Abschalten kannst du das unter Einstellungen → Google → „Automatisch
@@ -208,7 +208,7 @@ Daten überall gleich.
   ein, sonst schätzt die App ihn aus der Zeitzone.
 - **Uhrzeitformat:** Einstellungen → Darstellung: 24 Stunden (17:30) oder 12 Stunden (5:30 PM).
 - **Symbole:** Einstellungen → Symbole antippen, die Auswahl klappt auf: z. B. 🚌 statt 🚗 für die Anfahrt.
-  „Google Kalender“ klappt genauso auf.
+  Alle Karten in den Einstellungen sind zugeklappt und öffnen sich auf Tipp auf die Überschrift.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.
 - **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmicca“.

@@ -15,8 +15,8 @@ const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep
 const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
 
 /** Karte, die erst auf Tipp aufklappt: für alles, was man selten braucht */
-const foldCard = (key, title, body) => `
-    <details class="card fold-card" data-keep="set-${key}">
+const foldCard = (key, title, body, open = false) => `
+    <details class="card fold-card" data-keep="set-${key}" ${open ? 'open' : ''}>
       <summary class="card-head"><h2>${title}</h2></summary>
       <div class="fold-body">${body}</div>
     </details>`;
@@ -80,8 +80,7 @@ function placeCard(s) {
   const p = s.place;
   const key = !p ? 'auto' : Object.keys(PLACES).find((k) => PLACES[k].name === p.name) || 'own';
   return `
-    <section class="card">
-      <div class="card-head"><h2>${icon('pin', 18)} Ort für Himmel und Wetter</h2></div>
+    ${foldCard('ort', `${icon('pin', 18)} Ort für Himmel und Wetter`, `
       <label class="field"><span>Ort</span><select data-act="place">
         <option value="auto" ${key === 'auto' ? 'selected' : ''}>Automatisch (${esc(position(null).name)})</option>
         ${key === 'own' ? '<option value="own" selected>Mein Standort</option>' : ''}
@@ -89,22 +88,19 @@ function placeCard(s) {
       </select></label>
       ${'geolocation' in navigator ? `<button class="btn ghost" data-act="locate">${icon('pin', 16)} Standort dieses Geräts verwenden</button>` : ''}
       <label class="switch gap-top"><input type="checkbox" data-act="bool" name="weather" ${s.weather !== false ? 'checked' : ''}><span>Wetter anzeigen</span></label>
-      <p class="muted small">Ort auf etwa 10 km genau, Wetter von <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>
-    </section>`;
+      <p class="muted small">Ort auf etwa 10 km genau, Wetter von <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`)}`;
 }
 
 function geminiCard() {
   const has = gemini.hasKey();
   return `
-    <section class="card">
-      <div class="card-head"><h2>${icon('image', 18)} Schichtplan aus Screenshot</h2></div>
+    ${foldCard('screenshot', `${icon('image', 18)} Schichtplan aus Screenshot`, `
       <p class="muted small">Mit deinem kostenlosen Gemini-Schlüssel. Er bleibt auf diesem Gerät.</p>
       ${has
         ? `<p class="ok-line">${icon('check', 16)} Schlüssel gespeichert</p>
            <div class="row gap wrap"><button class="btn ghost" data-act="geminiKey">${icon('key', 16)} Schlüssel ändern</button>
            <button class="btn ghost danger-text" data-act="geminiForget">Entfernen</button></div>`
-        : `<button class="btn primary" data-act="geminiKey">${icon('key', 16)} Gemini-Schlüssel eintragen</button>`}
-    </section>`;
+        : `<button class="btn primary" data-act="geminiKey">${icon('key', 16)} Gemini-Schlüssel eintragen</button>`}`)}`;
 }
 
 const autoLoginSwitch = () => `
@@ -136,62 +132,50 @@ export function render() {
   return `
     <header class="page-head"><p class="eyebrow">Rhythmicca</p><h1>Einstellungen</h1></header>
     ${cols('settings', { a: `
-    <section class="card">
-      <div class="card-head"><h2>${icon('moon', 18)} Schlaf</h2></div>
+    ${foldCard('schlaf', `${icon('moon', 18)} Schlaf`, `
       <label class="field set-row"><span>Ziel-Schlafenszeit</span>${timeInput('bedtime', s.bedtime, 'data-act="text"')}</label>
       ${num('sleepHours', 'Schlafdauer', s.sleepHours, 'Std', 0.25, 5, 11)}
       <p class="hint">→ Aufstehen an freien Tagen um ${wake}</p>
       ${num('windDown', 'Abschalten vorher', s.windDown)}
       ${num('unwindAfterWork', 'Runterkommen nach der Schicht', s.unwindAfterWork)}
-      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>
-    </section>
+      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>`)}
 
-    <section class="card">
-      <div class="card-head"><h2>💼 Arbeit</h2></div>
+    ${foldCard('arbeit', `💼 Arbeit`, `
       ${num('commute', 'Fahrzeit (eine Strecke)', s.commute)}
       ${num('workBuffer', 'Puffer vor Schichtbeginn', s.workBuffer)}
-      ${num('prep', 'Fertigmachen & Essen', s.prep)}
-    </section>
+      ${num('prep', 'Fertigmachen & Essen', s.prep)}`)}
 
-    <section class="card">
-      <div class="card-head"><h2>🌤 Tagesgestaltung</h2></div>
+    ${foldCard('tag', `🌤 Tagesgestaltung`, `
       ${num('morningSlack', 'Ruhiger Start nach dem Aufstehen', s.morningSlack)}
       ${num('gap', 'Luft zwischen Blöcken', s.gap)}
       ${num('taskMinShiftDay', 'Max. Aufgaben an Arbeitstagen', s.taskMinShiftDay, 'Min', 15)}
       ${num('taskMinFreeDay', 'Max. Aufgaben an freien Tagen', s.taskMinFreeDay, 'Min', 15)}
       <p class="small strong cal-title">Im Urlaub</p>
       <label class="switch"><input type="checkbox" data-act="bool" name="vacationHabits" ${s.vacationHabits ? 'checked' : ''}><span>Gewohnheiten einplanen</span></label>
-      <label class="switch"><input type="checkbox" data-act="bool" name="vacationTasks" ${s.vacationTasks ? 'checked' : ''}><span>Aufgaben einplanen</span></label>
-    </section>`, b: `
-    <section class="card">
-      <div class="card-head"><h2>${icon('cloud', 18)} Google (Sync & Kalender)</h2></div>
-      ${googleCard}
-    </section>
+      <label class="switch"><input type="checkbox" data-act="bool" name="vacationTasks" ${s.vacationTasks ? 'checked' : ''}><span>Aufgaben einplanen</span></label>`)}`, b: `
+    ${foldCard('google', `${icon('cloud', 18)} Google (Sync & Kalender)`, `
+      ${googleCard}`, google.isConfigured() && !BETA && !google.hasToken())}
 
     ${emojiCard(s)}
     ${calendarCard(s)}`, c: `
     ${geminiCard()}
 
-    <section class="card">
-      <div class="card-head"><h2>Darstellung</h2></div>
+    ${foldCard('darstellung', `Darstellung`, `
       ${segmented('theme', { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }, s.theme, 'theme')}
       <p class="small strong cal-title">Uhrzeiten</p>
       ${segmented('timeFormat', { h24: '24 Stunden (17:30)', h12: '12 Stunden (5:30 PM)' }, s.timeFormat, 'timeFormat')}
-      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen</span></label>
-    </section>
+      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen</span></label>`)}
 
     ${placeCard(s)}
 
-    <section class="card">
-      <div class="card-head"><h2>Daten</h2></div>
+    ${foldCard('daten', `Daten`, `
       <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff.</p>
       <div class="row gap wrap">
         <button class="btn ghost" data-act="exportJson">Sicherung herunterladen</button>
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
-      </div>
-    </section>` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.25 · <a href="datenschutz.html">Datenschutz</a></p>`;
+      </div>`)}` })}
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.26 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

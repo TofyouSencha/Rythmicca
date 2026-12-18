@@ -6,7 +6,7 @@
   <!-- Schutz vor fremdem Code: Es läuft nur, was hier steht. Die Prüfsumme gehört zum Skript weiter unten
        und wird von „node tests/version.test.mjs --write“ gesetzt. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none';
-    script-src 'self' 'sha256-vA/5TzEWTmTVlT87DkUOWy+XkzKYXdztUSSHGUqKc9Q=' https://accounts.google.com/gsi/client;
+    script-src 'self' 'sha256-wdg3vzYLL6LBh0VKXwwUUga3bZwz3MOfqdrmOHvnutI=' https://accounts.google.com/gsi/client;
     style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
     img-src 'self' blob: data:;
     connect-src 'self' https://api.open-meteo.com https://www.googleapis.com https://generativelanguage.googleapis.com https://accounts.google.com/gsi/ https://oauth2.googleapis.com;
@@ -19,35 +19,22 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <style>
-    /* Startbildschirm: steht hier statt in app.css, damit er vom ersten Bild an da ist */
+    /* Start: kein eigener Startbildschirm mehr. Bis die App gezeichnet ist, sieht man nur den ruhigen
+       Hintergrund, dann blendet die App einmal sanft ein. Nichts legt sich darüber, nichts verschwindet wieder. */
     html { background: #EBF3EF; color-scheme: light; }
     html[data-theme="dark"] { background: #111918; color-scheme: dark; }
-    #splash {
-      position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 16px;
-      background: #EBF3EF; color: #283833;
-      /* Notbremse: Läuft die App nicht an, gibt der Startbildschirm nach 10 s den Blick frei */
-      animation: splash-gone 0s 10s forwards;
-    }
-    [data-theme="dark"] #splash { background: #111918; color: #E1E8E4; }
-    #splash svg { width: 88px; height: 88px; border-radius: 20px; }
-    #splash b { font: 500 28px/1.2 ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.01em; }
-    /* Fertig: kurz ausblenden */
-    .booted #splash { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, visibility 0s .2s; }
-    /* Zurück aus dem Hintergrund (Update, Anmeldung): gar kein Startbild, die App ist sofort da */
-    .splash-quick #splash { display: none; }
+    html:not(.booted) body { opacity: 0; animation: show-anyway 0s 8s forwards; } /* Notbremse, falls die App nicht anläuft */
     @media (prefers-reduced-motion: no-preference) {
-      #splash .sun { animation: sun-rise .4s cubic-bezier(.2, .7, .2, 1) both; }
-      #splash b { animation: fade-up .3s ease .05s both; }
+      html.booted:not(.quick) body { animation: app-in .3s ease-out both; }
     }
-    /* Anmeldung wird vor dem Start erneuert: Das Startbild wartet, die Sonne noch hinter dem Horizont */
-    .gate #splash { animation: none; }
-    .gate #splash .sun, .gate #splash b { animation-play-state: paused; }
-    @media (prefers-reduced-motion: reduce) { .gate #splash .sun { transform: translateY(80px); } .gate #splash b { opacity: 0; } }
-    @keyframes sun-rise { from { transform: translateY(80px); } }
-    @keyframes fade-up { from { opacity: 0; transform: translateY(4px); } }
-    @keyframes splash-gone { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+    /* Anmeldung wird vor dem Start erneuert: erst nach einem Moment ein ruhiges Logo, ohne Bewegung */
+    html.gate::after {
+      content: ''; position: fixed; inset: 0; background: url(icons/icon.svg) center / 72px no-repeat;
+      animation: app-in .3s ease .6s both;
+    }
+    @keyframes app-in { from { opacity: 0; } }
+    @keyframes show-anyway { to { opacity: 1; } }
   </style>
-  <noscript><style>#splash { display: none; }</style></noscript>
   <script>
     // Theme vor dem ersten Zeichnen setzen (kein Aufblitzen)
     try {
@@ -58,13 +45,13 @@
       const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
       if (dark) document.querySelector('meta[name=theme-color]').content = '#111918';
-      // Zurück aus dem Hintergrund (Update oder Anmeldung beim Verlassen): ohne Startbild
+      // Zurück aus dem Hintergrund (Update oder Anmeldung beim Verlassen): ohne Einblenden, sofort da
       if (sessionStorage.getItem('rhythmus.quickStart')) {
-        document.documentElement.classList.add('splash-quick');
+        document.documentElement.classList.add('quick');
         sessionStorage.removeItem('rhythmus.quickStart');
       }
       // Muss die Anmeldung erneuert werden (wie renewDue in js/google.js: abgelaufen oder in 10 min,
-      // letzter Fehlversuch über 12 h her), wartet das Startbild von Anfang an mit dem Sonnenaufgang
+      // letzter Fehlversuch über 12 h her), geht es vor dem ersten Zeichnen zu Google (ruhiges Logo statt App)
       const P = key.slice(0, -2), tok = JSON.parse(localStorage.getItem(P + 'token') || 'null');
       if (P === 'rhythmus.' && localStorage.getItem(P + 'googleLinked') === '1' && localStorage.getItem(P + 'autoLogin') !== '0'
         && !(tok && tok.exp > Date.now() + 600000) && Date.now() - Number(localStorage.getItem(P + 'silentTry') || 0) >= 43200000
@@ -73,17 +60,6 @@
   </script>
 </head>
 <body>
-  <!-- Startbildschirm, bis die App zum ersten Mal gezeichnet ist (js/app.js nimmt ihn weg) -->
-  <div id="splash">
-    <svg viewBox="0 0 512 512" aria-hidden="true">
-      <defs><clipPath id="sp-horizon"><rect width="512" height="266"/></clipPath></defs>
-      <rect width="512" height="512" rx="116" fill="#3F6F5A"/>
-      <g clip-path="url(#sp-horizon)"><path class="sun" d="M184 254 A72 72 0 0 1 328 254 Z" fill="#F6F4EF"/></g>
-      <line x1="120" y1="266" x2="392" y2="266" stroke="#F6F4EF" stroke-width="26" stroke-linecap="round"/>
-      <line x1="184" y1="328" x2="328" y2="328" stroke="#F6F4EF" stroke-opacity=".55" stroke-width="26" stroke-linecap="round"/>
-    </svg>
-    <b>Rhythmicca</b>
-  </div>
   <link rel="stylesheet" href="css/app.css">
   <div class="app">
     <aside class="sidebar">

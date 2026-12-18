@@ -228,8 +228,8 @@ if (BETA) {
   document.body.prepend(bar);
 }
 
-// Start: Ist die Anmeldung abgelaufen, geht es zuerst kurz zu Google. Das Startbild wartet so lange mit
-// dem Sonnenaufgang (index.html setzt dafür schon vorab die Klasse "gate"), die App erscheint erst danach.
+// Start: Ist die Anmeldung abgelaufen, geht es zuerst kurz zu Google, bevor die App gezeichnet wird
+// (index.html setzt dafür schon vorab die Klasse "gate"). Die App erscheint erst danach, genau einmal.
 if (await startGate()) await new Promise(() => {}); // die Seite geht gleich zu Google
 
 async function startGate() {
@@ -249,15 +249,8 @@ initTimer((t) => complete(getPlan(weekStart(t.date)), t.id));
 if (oauth && !oauth.silent) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
 kickCalendar(3000);
 autoSync();
-hideSplash(); // sobald die Sonne oben ist
-
-async function hideSplash() {
-  const root = document.documentElement, splash = document.getElementById('splash');
-  if (!splash || root.classList.contains('booted')) return;
-  const running = splash.getAnimations({ subtree: true }).filter((a) => a.animationName !== 'splash-gone');
-  await Promise.all(running.map((a) => a.finished.catch(() => {})));
-  root.classList.add('booted');
-}
+// Gezeichnet: einmal sanft einblenden (index.html)
+document.documentElement.classList.add('booted');
 
 // Bild über "Teilen" an die installierte App geschickt (Android): Import öffnen
 async function sharedImage() {
