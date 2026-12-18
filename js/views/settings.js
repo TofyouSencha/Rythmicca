@@ -194,7 +194,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.23 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.24 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

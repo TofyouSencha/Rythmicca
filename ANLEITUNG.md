@@ -132,6 +132,8 @@ Daten überall gleich.
   Tag, Beginn und Ende eintragen und wählen, wie viel Zeit davor und danach frei bleiben soll (Weg,
   Fertigmachen). Die App plant die betroffenen Tage sofort neu, der Rest der Woche bleibt stehen.
   Wird es spät, rückt auch die Schlafenszeit nach hinten. Der Termin landet mit im Google Kalender.
+  Ist ein Termin vorbei, steht er durchgestrichen am Ende der Liste. Eine Serie rutscht dorthin, wenn
+  ihr letzter Termin der Woche vorbei ist.
 - **Termine, die sich wiederholen:** Im selben Fenster unter „Wiederholen“ wählen: jeden Tag, jede Woche
   oder alle 2 bis 4 Wochen an bestimmten Tagen, auf Wunsch mit letztem Tag. Arbeitest du zu der Zeit oder bist
   unterwegs, fällt der Termin an dem Tag aus. Das steht unter „Termine“ und lässt sich mit einem Schalter ändern.
