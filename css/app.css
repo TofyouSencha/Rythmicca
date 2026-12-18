@@ -349,6 +349,9 @@ fieldset.mini legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
 .blk.done .blk-title, .blk.done .blk-time, .blk.done .blk-sub { color: var(--ink-2); }
 .blk.done .blk-bar { opacity: .45; }
 .blk.skipped .blk-title { color: var(--muted); }
+/* Schon vorbei: wie erledigt ausgegraut, aber ohne Strich */
+.blk.past :is(.blk-title, .blk-time, .blk-sub) { color: var(--muted); }
+.blk.past .blk-bar { opacity: .45; }
 .feel-tag { font-size: 15px; }
 .blk-act { display: flex; align-items: center; gap: 8px; }
 .tm-btn { width: 34px; height: 34px; border-radius: 50%; border: 0; background: var(--surface-2); color: var(--muted); display: grid; place-items: center; }

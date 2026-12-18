@@ -24,6 +24,7 @@ export function blockRow(b, { checkable = true, showNow = false, timer = false }
   const skipped = check && check.done === false && check.skipped;
   const n = nowMin() + DAY * diffDays(b.on || b.date, today()); // jetzt, gerechnet ab dem Tag des Blocks
   const now = showNow && n >= b.start && n < b.end;
+  const past = showNow && n >= b.end; // schon vorbei: ausgegraut, auch ohne Haken (Schicht, Wege, Termine …)
   const dur = b.end - b.start;
   let sub = b.sub ? esc(b.sub) : '', title = b.title;
   if (b.kind === 'routine' || b.kind === 'task') {
@@ -40,7 +41,7 @@ export function blockRow(b, { checkable = true, showNow = false, timer = false }
   if (b.kind === 'event') sub = `bis ${fmt(b.end)}${b.buffer ? ` · ${b.buffer} Min davor und danach frei` : ''}`;
   const feel = check?.feeling ? `<span class="feel-tag" title="${FEELINGS[check.feeling].label}">${FEELINGS[check.feeling].emoji}</span>` : '';
   return `
-  <div class="blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${done ? 'done' : ''} ${skipped ? 'skipped' : ''} ${now ? 'now' : ''}"
+  <div class="blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${done ? 'done' : ''} ${skipped ? 'skipped' : ''} ${now ? 'now' : ''} ${past ? 'past' : ''}"
        data-act="block" data-id="${b.id}" data-date="${b.date}" role="button" tabindex="0">
     <div class="blk-time">${fmt(b.start)}</div>
     <div class="blk-bar"></div>
