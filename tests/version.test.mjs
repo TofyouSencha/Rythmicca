@@ -31,6 +31,11 @@ if (write) {
   sw = sw.replace(/const VERSION = '[^']*'/, `const VERSION = '${version}'`);
   fs.writeFileSync(new URL('sw.js', root), sw);
 }
+// Nach dem Zusammenführen zweier Zweige (z. B. main in beta) dürfen keine Konfliktreste stehen bleiben
+for (const f of ['sw.js', 'index.html', 'manifest.webmanifest', ...listed.filter((x) => /\.(js|css|html)$/.test(x))]) {
+  const text = fs.readFileSync(new URL(f, root), 'utf8');
+  assert.ok(!/^(<{7}|>{7}|={7})( |$)/m.test(text), `${f}: Konfliktreste vom Zusammenführen`);
+}
 assert.equal(sw.match(/const VERSION = '([^']*)'/)[1], version, 'VERSION in sw.js ist veraltet: node tests/version.test.mjs --write');
 
 console.log('✓ Version und Dateiliste:', version);
