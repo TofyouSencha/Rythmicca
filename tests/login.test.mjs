@@ -48,4 +48,15 @@ skip += 13 * 3600_000; G.setAutoLogin(false); assert.equal(await G.renewSilently
 G.scheduleSync(); assert.equal(G.syncPending(), true, 'Änderung wartet auf die Anmeldung');
 G.disconnect(); assert.equal(G.renewDue(), false); assert.deepEqual(Object.keys(mem).filter((k) => /google|silent|token/i.test(k)), []);
 
+// index.html entscheidet schon vor dem ersten Bild, ob das Startbild auf Google wartet: dieselben Fristen wie renewDue
+{
+  const fs = await import('node:fs');
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const gjs = fs.readFileSync(new URL('../js/google.js', import.meta.url), 'utf8');
+  assert.match(gjs, /const EARLY = 10 \* 60_000;/);
+  assert.match(gjs, /const RETRY = 12 \* 3600_000;/);
+  assert.match(html, /tok\.exp > Date\.now\(\) \+ 600000/);
+  assert.match(html, /silentTry'\) \|\| 0\) >= 43200000/);
+}
+
 console.log('✓ Stille Anmeldung: alle Prüfungen bestanden');

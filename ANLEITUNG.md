@@ -76,9 +76,10 @@ nur Kalender, die sie selbst anlegt (den Kalender „Rhythmicca“). Deine ander
 Dateien kann sie weder sehen noch ändern.
 
 **Gut zu wissen:** Aus Sicherheitsgründen gilt eine Google-Anmeldung im Browser eine Stunde.
-Ist sie abgelaufen, springt die App beim Öffnen kurz zu Google und sofort zurück, ohne dass du
-etwas tun musst; danach gleicht sie gleich ab. Das passiert nie, während du tippst oder ein Fenster
-offen ist. Die Adresse deines Google-Kontos bleibt dafür auf dem Gerät gespeichert, damit Google
+Ist sie abgelaufen, erneuert die App sie von selbst, ohne dass du etwas tun musst: beim Öffnen,
+solange noch das Startbild steht (die Sonne geht erst danach auf), oder wenn du die App verlässt.
+Während du sie benutzt, passiert das nie, und auch nicht, wenn gerade etwas halb getippt oder ein
+Fenster offen ist. Die Adresse deines Google-Kontos bleibt dafür auf dem Gerät gespeichert, damit Google
 weiß, wer sich anmeldet. Abschalten kannst du das unter Einstellungen → Google → „Automatisch
 angemeldet bleiben“ (pro Gerät). Klappt es einmal nicht, zeigt die Wolke oben ein orangefarbenes
 Symbol; ein Tipp darauf, und es geht weiter. Deine Daten sind auch ohne Anmeldung immer lokal da.
