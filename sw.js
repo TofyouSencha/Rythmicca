@@ -1,14 +1,14 @@
 // Service Worker: Die App startet sofort und auch offline, weil alle Dateien auf dem Gerät liegen.
 // VERSION ist ein Fingerabdruck der Dateien unten. Nur wenn er sich ändert, holen sich die Geräte die neue
 // Fassung. Nach jeder Änderung: node tests/version.test.mjs --write
-const VERSION = 'rhythmus-df3df77d';
+const VERSION = 'rhythmus-639a6825';
 // Die Beta (Ordner /beta/) hat ihren eigenen Speicher, damit sich die beiden nie gegenseitig aufräumen
 const BETA = new URL(self.registration.scope).pathname.endsWith('/beta/');
 const CACHE = (BETA ? 'beta-' : '') + VERSION;
 const SHARE_CACHE = BETA ? 'beta-rhythmus-share' : 'rhythmus-share';
 const FILES = [
   './', './index.html', './datenschutz.html', './manifest.webmanifest', './config.js', './css/app.css',
-  './js/app.js', './js/env.js', './js/store.js', './js/merge.js', './js/tiles.js', './js/settings-defaults.js', './js/time.js', './js/timefield.js', './js/astro.js', './js/sky.js', './js/garden.js', './js/weather.js', './js/form.js', './js/planner.js', './js/reorder.js', './js/logic.js', './js/strength.js',
+  './js/app.js', './js/env.js', './js/store.js', './js/merge.js', './js/tiles.js', './js/settings-defaults.js', './js/time.js', './js/timefield.js', './js/datefield.js', './js/astro.js', './js/sky.js', './js/garden.js', './js/weather.js', './js/form.js', './js/planner.js', './js/reorder.js', './js/logic.js', './js/strength.js',
   './js/ui.js', './js/google.js', './js/highlights.js', './js/ics.js', './js/gemini.js',
   './js/views/common.js', './js/views/today.js', './js/views/arrange.js', './js/views/rest.js', './js/views/quickadd.js', './js/views/week.js', './js/views/habits.js',
   './js/views/tasks.js', './js/views/review.js', './js/views/settings.js', './js/views/import.js', './js/views/timer.js', './js/views/widget.js',

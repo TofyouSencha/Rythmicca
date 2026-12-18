@@ -135,6 +135,7 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const kept = (old?.blocks || []).filter((b) => {
     if (b.kind !== 'routine' && b.kind !== 'task') return false;
     if (b.date < t) return true;
+    if (b.kind === 'task' && !b.locked && pastDue(b)) return false; // Deadline nachgetragen oder vorgezogen: bekommt einen neuen Platz
     // Schon abgehakt (z. B. früher am Tag als geplant): bleibt stehen und zählt zum Wochenziel
     if (b.kind === 'routine' && getCheck(b.date, b.id)?.done) return true;
     if (restOf(shifts[b.date], st.settings)?.[b.kind]) return !!b.locked; // krank oder Urlaub: nur, was danach von Hand dorthin kam
@@ -153,6 +154,9 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const keptIds = new Set(kept.map((b) => b.id));
   // Duschen gehört zu seiner Gewohnheit und bleibt mit ihr zusammen
   const keepBlocks = [...kept, ...(old?.blocks || []).filter((b) => b.kind === 'shower' && keptIds.has(b.parent))];
+  // Jede Aufgabe steht nur einmal im Plan: Was schon in einer anderen Woche liegt, bleibt dort. Nur beim Planen
+  // der ganzen Woche rückt eine Aufgabe aus einer späteren Woche hierher vor (tidyTasks nimmt sie dann dort heraus).
+  const heldElsewhere = (id) => taskBlocks(id).some((b) => upcoming(b) && !pastDue(b) && weekStart(b.date) !== ws && (replan || b.locked || b.date < ws));
   const seed = reshuffle ? Math.floor(Math.random() * 1e9) : (old?.seed ?? 1);
   const res = planWeek({
     weekStart: ws,
@@ -160,7 +164,7 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
     shifts,
     events,
     routines: list('routines'),
-    tasks: list('tasks'),
+    tasks: list('tasks').filter((x) => !heldElsewhere(x.id)),
     keepBlocks,
     notBefore,
     feel: feelStats(),
@@ -176,7 +180,59 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   }
   const plan = putPlan(ws, { weekStart: ws, ...res, hash: shiftHash(ws), seed });
   if (!st.meta.onboarded) setMeta({ onboarded: true });
-  return plan;
+  return tidyTasks() ? getPlan(ws) : plan;
+}
+
+// ---------- Aufgaben im Plan: nur einmal und nie nach der Deadline ----------
+
+const upcoming = (b) => b.date > today() || (b.date === today() && b.end > nowMin());
+
+/** Liegt der Block einer offenen Aufgabe nach ihrer Deadline? */
+function pastDue(b) {
+  const t = get('tasks', b.refId);
+  return !!t?.due && !t.done && b.date > t.due;
+}
+
+/** Alle Blöcke einer Aufgabe ab dieser Woche, der früheste zuerst */
+function taskBlocks(id) {
+  return list('plans').filter((p) => p.weekStart >= weekStart(today())).flatMap((p) => p.blocks.filter((b) => b.kind === 'task' && b.refId === id))
+    .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
+}
+
+function dropBlocks(ids) {
+  for (const p of list('plans')) if (p.blocks?.some((b) => ids.has(b.id))) putBlocks(p.weekStart, p.blocks.filter((b) => !ids.has(b.id)));
+}
+
+/**
+ * Doppelt Eingeplantes und alles nach der Deadline aus den kommenden Wochen nehmen. Was von Hand hinter die
+ * Deadline gelegt wurde, bleibt. Wer dadurch gar keinen Platz mehr hat, bekommt einen neuen. Gibt zurück, ob sich etwas geändert hat.
+ */
+export function tidyTasks() {
+  const drop = new Set(), again = [];
+  for (const t of list('tasks')) {
+    const all = taskBlocks(t.id);
+    if (t.done) {
+      const day = today(t.doneAt || Date.now()), later = all.filter((b) => b.date > day);
+      for (const b of later.length < all.length ? later : later.slice(1)) drop.add(b.id);
+      continue;
+    }
+    const up = all.filter(upcoming), late = up.filter((b) => pastDue(b) && !b.locked);
+    const ok = up.filter((b) => !late.includes(b)).sort((a, b) => pastDue(a) - pastDue(b) || !!b.locked - !!a.locked); // sonst der früheste
+    for (const b of [...late, ...ok.slice(1)]) drop.add(b.id);
+    if (late.length && !ok.length) again.push(t.id);
+  }
+  if (!drop.size) return false;
+  dropBlocks(drop);
+  for (const id of again) planTask(id);
+  return true;
+}
+
+/** Aufgabe geändert: Liegt sie jetzt hinter ihrer Deadline, zieht sie davor um. Gibt { to } zurück (to null = keine Lücke), oder null. */
+export function applyDue(id) {
+  const late = taskBlocks(id).filter((b) => upcoming(b) && pastDue(b));
+  if (!late.length) return null;
+  dropBlocks(new Set(late.map((b) => b.id)));
+  return { to: planTask(id) || taskBlocks(id).find(upcoming) || null };
 }
 
 /**
@@ -684,7 +740,7 @@ export function applyRest(rows) {
 
 /** Eine Aufgabe in die nächste freie Lücke legen, ohne sonst etwas zu verschieben. Gibt den Block zurück oder null. */
 export function planTask(id) {
-  const t = get('tasks', id), spot = t && !taskSchedule(id) && spotForTask(t, t.dur, today());
+  const t = get('tasks', id), spot = t && !taskBlocks(id).some(upcoming) && spotForTask(t, t.dur, today());
   if (!spot) return null;
   const ws = weekStart(spot.date), p = getPlan(ws);
   const b = { id: uid(), date: spot.date, kind: 'task', refId: id, start: spot.start, end: spot.start + t.dur, title: t.title, emoji: t.important ? '⭐' : '•', important: !!t.important };
@@ -695,12 +751,8 @@ export function planTask(id) {
 export function getDay(date) { return get('days', date) || {}; }
 export function setDay(date, patch) { put('days', date, { date, ...patch }); }
 
-/** Wo ist eine Aufgabe in der aktuellen/nächsten Woche eingeplant? */
+/** Wo ist eine Aufgabe eingeplant? Der nächste Platz zählt, sonst der verpasste aus dieser Woche */
 export function taskSchedule(taskId) {
-  const t = today();
-  for (const ws of [weekStart(t), addDays(weekStart(t), 7)]) {
-    const b = getPlan(ws)?.blocks.find((x) => x.kind === 'task' && x.refId === taskId);
-    if (b) return b;
-  }
-  return null;
+  const bs = taskBlocks(taskId);
+  return bs.find(upcoming) || bs[0] || null;
 }

@@ -152,6 +152,9 @@ Daten überall gleich.
   Kalender trotzdem auslassen (gestrichelt) oder dazunehmen. Der Termin wird sofort in die
   vorhandenen Wochenpläne eingetragen. Liegt Arbeit oder Schlaf darauf, pausiert er an dem Tag –
   das steht in der Woche unter „Hinweise“.
+- **Aufgaben mit Deadline:** Jede Aufgabe steht nur einmal im Plan und nie nach ihrer Deadline. Trägst du die
+  Deadline später ein oder ziehst sie vor, rückt die Aufgabe von selbst auf einen Platz davor.
+- **Datum eintippen:** Tag, Monat, Jahr, z. B. 24.12.2026. „24.12.“ reicht auch, die Punkte setzen sich von selbst.
 - **Vergangenes ist grau:** In **Woche** und im Tagesablauf auf **Heute** wird alles grau, sobald es vorbei ist.
   Farbig bleibt, was noch kommt.
 - **Verschieben per Ziehen:** In **Woche** Gewohnheiten und Aufgaben mit der Maus ziehen – auch auf
