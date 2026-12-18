@@ -49,6 +49,8 @@ Google verlangt, dass jede App, die auf Kalender oder Drive zugreift, eine eigen
    teils auch „Google Auth Platform“):
    - Nutzertyp **Extern**, App-Name `Rhythmicca`, deine E-Mail als Support- und Entwickler-Kontakt
    - Unter **Zielgruppe / Testnutzer** deine eigene Google-Adresse hinzufügen
+   - Unter **Branding** die Startseite `https://tofyousencha.github.io/Rythmicca/` und die
+     Datenschutzerklärung `https://tofyousencha.github.io/Rythmicca/datenschutz.html` eintragen.
    - Danach unter **Zielgruppe** auf **App veröffentlichen** tippen, damit der Status
      **„In Produktion“** ist. Im Status „Test“ verlangt Google jede Woche eine neue Zustimmung,
      dann klappt das automatische Anmelden nur sechs Tage lang. Bei weniger als 100 Nutzern

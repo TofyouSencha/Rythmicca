@@ -5,6 +5,14 @@ import fs from 'node:fs';
 const root = new URL('../', import.meta.url);
 const read = (f) => fs.readFileSync(new URL(f, root), 'utf8');
 const html = read('index.html');
+// Datenschutzseite: reiner Text, kein Skript, eigene strenge Schutzregel, von der App aus verlinkt
+{
+  const d = read('datenschutz.html');
+  assert.match(d, /http-equiv="Content-Security-Policy" content="default-src 'none';/);
+  assert.ok(!/<script|<iframe|<form|\son\w+=/i.test(d), 'Datenschutzseite enthält kein Skript');
+  assert.ok(!/@/.test(d.replace(/@media/g, '')), 'keine E-Mail-Adresse auf der öffentlichen Seite');
+  assert.match(read('js/views/settings.js'), /href="datenschutz\.html"/);
+}
 const js = fs.readdirSync(new URL('js', root), { recursive: true }).filter((f) => f.endsWith('.js')).map((f) => [f, read(`js/${f.replaceAll('\\', '/')}`)]);
 
 // Die Regel steht vor allem, was geladen wird

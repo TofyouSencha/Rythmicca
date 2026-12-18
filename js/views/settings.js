@@ -184,14 +184,14 @@ export function render() {
 
     <section class="card">
       <div class="card-head"><h2>Daten</h2></div>
-      <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff.</p>
+      <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff. Mehr dazu in der <a href="datenschutz.html">Datenschutzerklärung</a>.</p>
       <div class="row gap wrap">
         <button class="btn ghost" data-act="exportJson">Sicherung herunterladen</button>
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca · v1.20</p>`;
+    <p class="muted small center">Rhythmicca · v1.20 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

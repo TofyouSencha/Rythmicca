@@ -20,7 +20,7 @@ assert.ok(lf('index.html').includes(sum), 'Prüfsumme in index.html ist veraltet
 
 const listed = [...sw.match(/const FILES = \[([\s\S]*?)\];/)[1].matchAll(/'\.\/([^']*)'/g)].map((m) => m[1]).filter(Boolean).sort();
 const onDisk = ['css', 'js', 'icons', 'flowers'].flatMap((d) => fs.readdirSync(new URL(d, root), { recursive: true }).map((f) => `${d}/${f.replaceAll('\\', '/')}`))
-  .filter((f) => /\.\w+$/.test(f)).concat('index.html', 'manifest.webmanifest', 'config.js').sort();
+  .filter((f) => /\.\w+$/.test(f)).concat('index.html', 'datenschutz.html', 'manifest.webmanifest', 'config.js').sort();
 assert.deepEqual(listed, onDisk, 'FILES in sw.js passt nicht zu den Dateien');
 
 // Zeilenenden zählen nicht (Windows und GitHub speichern sie verschieden)

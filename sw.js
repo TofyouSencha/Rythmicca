@@ -1,10 +1,10 @@
 // Service Worker: Die App startet sofort und auch offline, weil alle Dateien auf dem Gerät liegen.
 // VERSION ist ein Fingerabdruck der Dateien unten. Nur wenn er sich ändert, holen sich die Geräte die neue
 // Fassung. Nach jeder Änderung: node tests/version.test.mjs --write
-const VERSION = 'rhythmus-8eb13875';
+const VERSION = 'rhythmus-f7491fed';
 const SHARE_CACHE = 'rhythmus-share';
 const FILES = [
-  './', './index.html', './manifest.webmanifest', './config.js', './css/app.css',
+  './', './index.html', './datenschutz.html', './manifest.webmanifest', './config.js', './css/app.css',
   './js/app.js', './js/store.js', './js/merge.js', './js/tiles.js', './js/settings-defaults.js', './js/time.js', './js/timefield.js', './js/astro.js', './js/sky.js', './js/garden.js', './js/weather.js', './js/form.js', './js/planner.js', './js/reorder.js', './js/logic.js', './js/strength.js',
   './js/ui.js', './js/google.js', './js/ics.js', './js/gemini.js',
   './js/views/common.js', './js/views/today.js', './js/views/arrange.js', './js/views/rest.js', './js/views/quickadd.js', './js/views/week.js', './js/views/habits.js',

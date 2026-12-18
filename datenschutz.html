@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <!-- Reine Textseite: kein Skript, keine fremden Inhalte -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta name="referrer" content="no-referrer">
+  <title>Datenschutz – Rhythmicca</title>
+  <meta name="description" content="Welche Daten Rhythmicca verarbeitet, wo sie liegen und wie du sie löschst.">
+  <meta name="color-scheme" content="light dark">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <style>
+    :root {
+      --bg: #EBF3EF; --surface: #FAFDFA; --ink: #283833; --muted: #596965; --line: #D5E2DC; --accent: #407061;
+      --serif: ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root { --bg: #111918; --surface: #18221F; --ink: #E1E8E4; --muted: #A0ADA8; --line: #2B3A35; --accent: #90C5B1; }
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; background: var(--bg); color: var(--ink); font: 17px/1.6 var(--sans); -webkit-text-size-adjust: 100%; }
+    main { max-width: 760px; margin: 0 auto; padding: max(24px, env(safe-area-inset-top)) 20px 64px; }
+    .back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 18px; border-radius: 22px;
+      background: var(--surface); border: 1px solid var(--line); color: var(--accent); text-decoration: none; font-weight: 600; }
+    .brand { display: flex; align-items: center; gap: 10px; margin: 28px 0 4px; font-weight: 700; }
+    h1 { font-family: var(--serif); font-weight: 500; font-size: clamp(28px, 8vw, 36px); line-height: 1.15; margin: 0 0 8px; letter-spacing: -.01em; hyphens: auto; overflow-wrap: break-word; }
+    h2 { font-size: 20px; line-height: 1.3; margin: 0 0 8px; }
+    section { background: var(--surface); border: 1px solid var(--line); border-radius: 24px; padding: 20px 22px; margin-top: 16px; }
+    p, ul { margin: 0 0 10px; } p:last-child, ul:last-child { margin-bottom: 0; }
+    ul { padding-left: 1.2em; } li { margin-bottom: 6px; }
+    a { color: var(--accent); text-underline-offset: 3px; overflow-wrap: anywhere; }
+    .muted { color: var(--muted); }
+    .lead { font-size: 19px; }
+    :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  </style>
+</head>
+<body>
+<main>
+  <a class="back" href="./#/einstellungen">← Zurück zur App</a>
+  <p class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"> Rhythmicca</p>
+  <h1>Datenschutzerklärung</h1>
+  <p class="muted">Stand: 18. Dezember 2026</p>
+
+  <section>
+    <p class="lead">Kurz gesagt: Rhythmicca hat keinen eigenen Server. Deine Daten liegen auf deinem Gerät und, wenn du
+      Google verbindest, in deinem eigenen Google-Konto. Niemand sonst bekommt sie zu sehen.</p>
+    <p>Rhythmicca ist ein privates, nicht kommerzielles Projekt: ein Wochen- und Tagesplaner für Schichtdienst mit
+      Gewohnheiten, Aufgaben und Rückblick. Es gibt keine Werbung, keine Statistik-Dienste, keine Cookies und kein
+      Tracking.</p>
+  </section>
+
+  <section>
+    <h2>Was auf deinem Gerät gespeichert wird</h2>
+    <p>Alles, was du einträgst, speichert die App im Speicher deines Browsers: Schichten, Termine, Gewohnheiten,
+      Aufgaben, Häkchen, Stimmung, Energie, Schlaf, Notizen und Einstellungen. Diese Daten verlassen das Gerät nur auf
+      den unten beschriebenen Wegen.</p>
+    <p>Ist Google verbunden, liegen außerdem die Anmeldung (sie gilt eine Stunde) und die Adresse deines Google-Kontos
+      auf dem Gerät. Die Adresse braucht die App, damit Google beim automatischen Erneuern der Anmeldung weiß, welches
+      Konto gemeint ist.</p>
+  </section>
+
+  <section>
+    <h2>Google: Abgleich und Kalender</h2>
+    <p>Nur wenn du in den Einstellungen „Mit Google verbinden“ wählst, nutzt die App zwei eng begrenzte Berechtigungen:</p>
+    <ul>
+      <li><strong>Google Drive, nur der versteckte App-Ordner</strong> (<code>drive.appdata</code>): Dort liegt eine Kopie
+        deiner Daten, damit Handy und PC denselben Stand haben. Deine übrigen Drive-Dateien kann die App weder sehen noch
+        ändern.</li>
+      <li><strong>Google Kalender, nur selbst angelegte Kalender</strong> (<code>calendar.app.created</code>): Die App legt
+        den Kalender „Rhythmicca“ an und trägt dort deinen Plan mit Erinnerungen ein. Deine anderen Kalender kann sie weder
+        sehen noch ändern.</li>
+    </ul>
+    <p>Zusätzlich liest die App einmal die Adresse deines Google-Kontos (siehe oben). Die Daten gehen direkt von deinem
+      Gerät zu Google und zurück, ohne Umweg über einen Server von Rhythmicca.</p>
+    <p>Die Nutzung von Daten aus Google-APIs hält sich an die
+      <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>,
+      einschließlich der Anforderungen zur eingeschränkten Nutzung (Limited Use). Die Daten werden nur für die oben
+      genannten Funktionen verwendet, nicht weitergegeben, nicht verkauft, nicht für Werbung genutzt und nicht zum
+      Trainieren von KI-Modellen verwendet.</p>
+    <p>Für dein Google-Konto gilt die <a href="https://policies.google.com/privacy">Datenschutzerklärung von Google</a>.</p>
+  </section>
+
+  <section>
+    <h2>Schichtplan aus einem Screenshot (freiwillig)</h2>
+    <p>Trägst du einen eigenen Gemini-Schlüssel ein und liest einen Screenshot deiner Arbeits-App ein, schickt die App
+      dieses Bild an Googles KI Gemini, um Schichtzeiten zu erkennen. Der Schlüssel bleibt auf deinem Gerät. Bei
+      kostenlosen Schlüsseln darf Google die gesendeten Inhalte laut seinen
+      <a href="https://ai.google.dev/gemini-api/terms">Gemini-API-Bedingungen</a> zur Verbesserung seiner Dienste
+      verwenden. Schick deshalb keine Bilder mit Angaben, die du nicht teilen möchtest.</p>
+  </section>
+
+  <section>
+    <h2>Wetter (freiwillig)</h2>
+    <p>Hast du in den Einstellungen einen Ort eingetragen, fragt die App das Wetter bei
+      <a href="https://open-meteo.com/">Open-Meteo</a> ab. Dabei wird nur der auf etwa 10 km gerundete Ort gesendet,
+      ohne Konto und ohne Cookies. Wie bei jedem Abruf im Internet sieht Open-Meteo dabei deine IP-Adresse. Sonnen- und
+      Mondstand berechnet die App selbst auf dem Gerät. Das Wetter lässt sich in den Einstellungen abschalten.</p>
+  </section>
+
+  <section>
+    <h2>Hosting</h2>
+    <p>Die App wird über GitHub Pages ausgeliefert. Beim Laden der Seite verarbeitet GitHub technisch nötige Daten wie
+      die IP-Adresse, unter anderem zum Schutz vor Angriffen. Details stehen in der
+      <a href="https://docs.github.com/de/site-policy/privacy-policies/github-general-privacy-statement">Datenschutzerklärung von GitHub</a>.</p>
+  </section>
+
+  <section>
+    <h2>Löschen und Zugriff entziehen</h2>
+    <ul>
+      <li><strong>Auf dem Gerät:</strong> In der App unter Einstellungen → Daten → „Alles zurücksetzen“. Den Gemini-Schlüssel
+        entfernst du unter Einstellungen → Schichtplan aus Screenshot.</li>
+      <li><strong>Verbindung zu Google trennen:</strong> In der App unter Einstellungen → Google → „Trennen“. Den Zugriff ganz
+        entziehen kannst du in deinem Google-Konto unter
+        <a href="https://myaccount.google.com/connections">Drittanbieter-Apps und -Dienste</a>.</li>
+      <li><strong>Kopie in Google Drive:</strong> In Google Drive unter Einstellungen → „Apps verwalten“ → Rhythmicca →
+        „Versteckte App-Daten löschen“.</li>
+      <li><strong>Kalender:</strong> Den Kalender „Rhythmicca“ in Google Kalender in seinen Einstellungen löschen.</li>
+    </ul>
+  </section>
+
+  <section>
+    <h2>Kontakt</h2>
+    <p>Fragen zum Datenschutz kannst du über die
+      <a href="https://github.com/TofyouSencha/Rythmicca/issues">Projektseite auf GitHub</a> stellen. Ändert sich an dieser
+      Erklärung etwas, steht hier ein neues Datum.</p>
+  </section>
+</main>
+</body>
+</html>
