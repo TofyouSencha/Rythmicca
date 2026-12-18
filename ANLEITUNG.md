@@ -114,7 +114,7 @@ Daten überall gleich.
 6. **Rückblick**: Woche oder Monat, also Stimmung, Gewohnheiten, Schlafkonstanz und was dir
    guttut. Unter „Was gut lief“ stehen nur die drei schönsten Dinge des Zeitraums, die App sucht
    sie selbst aus. „So läuft's mit den Gewohnheiten“ zeigt, wie fest jede Gewohnheit in den letzten
-   12 Wochen saß, der Punkt rechts ist der Stand heute. Mit der Zeit erkennt die App Muster, z. B. dass sich Sport an Spätschicht-Tagen
+   12 Wochen saß, der Punkt rechts ist der Stand heute. Das kleine **?** an der Kachel erklärt es. Mit der Zeit erkennt die App Muster, z. B. dass sich Sport an Spätschicht-Tagen
    besser anfühlt, und plant entsprechend.
 
 ## Extras
@@ -207,6 +207,20 @@ Daten überall gleich.
   jeweiligen Gewohnheiten-Editor.
 - **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmicca“.
   Anleitung in den Einstellungen unter „Widget für den Startbildschirm“.
+
+## Beta zum Ausprobieren
+
+Unter **https://tofyousencha.github.io/Rythmicca/beta/** läuft eine Testversion, z. B. für neue Farben
+und Themes. Sie trägt oben eine Leiste „Beta“ und ist von der echten App getrennt:
+
+- Beim ersten Öffnen holt sie sich eine **Kopie** deiner Daten. Was du in der Beta änderst, bleibt dort.
+  „Daten neu holen“ in der Leiste übernimmt noch einmal den aktuellen Stand der App.
+- Sie spricht nicht mit Google: kein Abgleich, keine Einträge im Kalender.
+- Ihr Code liegt im Zweig `beta` des Repositorys. Gefällt dir dort etwas, kommt es in die echte App (`main`).
+
+**Einmal einrichten:** Auf GitHub im Repository **Settings → Pages → Build and deployment → Source**
+von „Deploy from a branch“ auf **„GitHub Actions“** stellen. Ab dann veröffentlicht der Ablauf
+„Seite veröffentlichen“ (`.github/workflows/pages.yml`) bei jedem Hochladen die App und darunter die Beta.
 
 ## Für später
 

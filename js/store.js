@@ -5,12 +5,13 @@
 // Gelöschtes bleibt als `deleted: true` erhalten, damit das Löschen auch auf dem
 // anderen Gerät ankommt.
 
-const KEY = 'rhythmus.v1';
+const KEY = `${PREFIX}v1`;
 const BY_FIELD = ['tasks', 'days']; // einzeln verglichene Felder
 
 import { DEFAULT_SETTINGS } from './settings-defaults.js';
 import { weekStart, today, DAY, DAY_START } from './time.js';
 import { COLLECTIONS, merge, sameData, tick, flat, stamps, patchFields, patchBlocks, newPlan, spontanBlock } from './merge.js';
+import { PREFIX } from './env.js';
 export { DEFAULT_SETTINGS, merge, sameData };
 
 function withDefaults(set = {}) {

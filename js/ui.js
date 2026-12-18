@@ -1,5 +1,6 @@
 // Kleine UI-Bausteine: Escaping, Icons, Bottom-Sheets, Toasts.
 import { GCAL_COLORS } from './settings-defaults.js';
+import { PREFIX } from './env.js';
 
 export function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -52,7 +53,7 @@ export function icon(name, size = 20) {
 // Nicht gespeicherte Eingaben: Wird ein Sheet ohne Speichern geschlossen (daneben getippt,
 // ✕, Esc, Zurück), bleiben sie auf diesem Gerät liegen und lassen sich beim nächsten Öffnen
 // zurückholen. Nach 7 Tagen verfallen sie.
-const DRAFT_KEY = 'rhythmus.drafts';
+const DRAFT_KEY = `${PREFIX}drafts`;
 const DRAFT_TTL = 7 * 864e5;
 
 function readDrafts() {

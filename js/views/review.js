@@ -190,6 +190,8 @@ function sleepChart(rows, target) {
     <div class="legend"><span><i class="lg planned"></i>geplant</span><span><i class="lg actual"></i>tatsächlich</span><span><i class="lg target"></i>Ziel ${fmt(target)}</span></div>`;
 }
 
+let strengthHelp = false; // Erklärtext unter dem Fragezeichen
+
 // ---------- Erkenntnisse ----------
 
 const TYPE_LABEL = { early: 'Frühschicht', late: 'Spätschicht', off: 'freien Tagen' };
@@ -293,7 +295,9 @@ export function render() {
 
     ${S.rStats.some((x) => S.strong[x.rt.id]) ? `
     <section class="card">
-      <div class="card-head"><h2>So läuft's mit den Gewohnheiten</h2><span class="muted small">Verlauf über 12 Wochen</span></div>
+      <div class="card-head"><h2>So läuft's mit den Gewohnheiten</h2>
+        <button type="button" class="help-q" data-act="strengthHelp" aria-expanded="${strengthHelp}" aria-controls="st-help" aria-label="Was zeigt diese Kachel?">?</button></div>
+      <p id="st-help" class="help-text muted small" ${strengthHelp ? '' : 'hidden'}>Die Linie zeigt, wie fest eine Gewohnheit in den letzten 12 Wochen saß, der Punkt rechts ist der Stand heute. Sie wächst und sinkt langsam: Einzelne verpasste Tage fallen kaum ins Gewicht, Krankheitstage gar nicht.</p>
       <div class="s-rows">
         ${S.rStats.filter((x) => S.strong[x.rt.id]).sort((a, b) => S.strong[b.rt.id].value - S.strong[a.rt.id].value).map((x) => `
           <div class="s-row c-${x.rt.color}">
@@ -301,7 +305,6 @@ export function render() {
             ${strengthRow(S.strong[x.rt.id], { name: x.rt.name })}
           </div>`).join('')}
       </div>
-      <p class="muted small">Die Linie zeigt, wie fest eine Gewohnheit in den letzten 12 Wochen saß, der Punkt rechts ist der Stand heute. Sie wächst und sinkt langsam: Einzelne verpasste Tage fallen kaum ins Gewicht, Krankheitstage gar nicht.</p>
     </section>` : ''}`, c: `
     <section class="card">
       <div class="card-head"><h2>Schlafenszeiten</h2></div>
@@ -329,5 +332,6 @@ export const handlers = {
     mode: (el) => { mode = el.dataset.val; },
     prev: () => move(-1),
     next: () => move(1),
+    strengthHelp: () => { strengthHelp = !strengthHelp; },
   },
 };

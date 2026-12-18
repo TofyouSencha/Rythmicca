@@ -1,0 +1,84 @@
+# Veröffentlicht die Seite: die Hauptversion (Zweig main) und darunter im Ordner /beta/ die Testversion
+# (Zweig beta, falls es ihn gibt). Läuft bei jedem Hochladen auf einen der beiden Zweige.
+# Voraussetzung: Auf GitHub unter Settings → Pages steht „Source“ auf „GitHub Actions“. Solange dort noch
+# „Deploy from a branch“ steht, macht dieser Ablauf nichts und die Seite bleibt, wie sie ist.
+name: Seite veröffentlichen
+on:
+  push:
+    branches: [main, beta]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: pages
+  cancel-in-progress: false
+jobs:
+  # Hochladen auf beta: Veröffentlichen läuft trotzdem vom Zweig main aus (nur der darf auf die Seite)
+  beta-anstossen:
+    if: github.ref == 'refs/heads/beta'
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    steps:
+      - name: Veröffentlichen auf main anstoßen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          curl -fsS -X POST -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/actions/workflows/pages.yml/dispatches" \
+            -d '{"ref":"main"}'
+
+  veroeffentlichen:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - name: Ist die Seite auf „GitHub Actions“ umgestellt?
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          type=$(curl -fsS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" \
+            "https://api.github.com/repos/${{ github.repository }}/pages" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("build_type",""))')
+          echo "build_type=$type"
+          if [ "$type" = "workflow" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "::notice::Settings → Pages → Source steht noch nicht auf „GitHub Actions“. Nichts veröffentlicht."; fi
+      - name: Hauptversion holen
+        if: steps.check.outputs.go
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: site
+          persist-credentials: false
+      - name: Beta holen
+        if: steps.check.outputs.go
+        id: beta
+        run: |
+          if git ls-remote --exit-code --heads "https://github.com/${{ github.repository }}.git" beta > /dev/null; then echo "da=1" >> "$GITHUB_OUTPUT"; fi
+      - if: steps.check.outputs.go && steps.beta.outputs.da
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: beta
+          path: beta-src
+          persist-credentials: false
+      - name: Seite zusammensetzen
+        if: steps.check.outputs.go
+        run: |
+          rm -rf site/.git site/.github site/beta
+          if [ -d beta-src ]; then
+            rm -rf beta-src/.git beta-src/.github beta-src/beta
+            mv beta-src site/beta
+          fi
+          ls site site/beta 2>/dev/null | head -50
+      - if: steps.check.outputs.go
+        uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
+        with:
+          path: site
+      - if: steps.check.outputs.go
+        id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

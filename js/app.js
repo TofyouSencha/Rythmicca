@@ -2,8 +2,9 @@ import { subscribe, getState, setExported } from './store.js';
 import { weekStart, today as todayIso, setTimeFormat } from './time.js';
 import './timefield.js';
 import { importSheet } from './views/import.js';
-import { icon, toast } from './ui.js';
+import { icon, toast, confirmSheet } from './ui.js';
 import * as google from './google.js';
+import { BETA, PREFIX, MAIN_DATA } from './env.js';
 import * as today from './views/today.js';
 import * as week from './views/week.js';
 import * as habits from './views/habits.js';
@@ -193,15 +194,16 @@ const free = () => document.visibilityState === 'visible' && !document.querySele
 async function autoSync(idle = 0) {
   const seen = touched;
   const calm = () => free() && (idle ? Date.now() - touched >= idle : touched === seen);
-  if (await google.renewSilently(calm, () => ({ y: Math.round(scrollY), week: week.shownWeek() }))) return; // die App ist gleich wieder da
+  if (await google.renewSilently(calm, () => ({ y: Math.round(scrollY), week: week.shownWeek() }))) return true; // die App ist gleich wieder da
   owed = google.renewDue();
   if (google.hasToken() && !idle) google.syncNow();
+  return false;
 }
 
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     refresh(); // Datum/Uhrzeit aktualisieren
-    updateApp();
+    registration?.update().catch(() => {});
     autoSync();
     kickCalendar(1500);
   }
@@ -213,15 +215,39 @@ setInterval(() => {
   if (owed || google.syncPending()) autoSync(60_000);
 }, 60_000);
 
+// Beta: deutlich gekennzeichnet, mit einem Knopf, um die Daten der Hauptversion neu zu holen
+if (BETA) {
+  document.title = 'Rhythmicca Beta';
+  const bar = document.createElement('div');
+  bar.className = 'beta-bar';
+  bar.innerHTML = `<span><b>Beta</b> zum Ausprobieren · deine echten Daten bleiben unberührt</span>
+    <button type="button" class="beta-copy">Daten neu holen</button><a href="../">Zur App</a>`;
+  bar.querySelector('.beta-copy').addEventListener('click', async () => {
+    if (!(await confirmSheet('Daten neu holen?', 'Die Beta übernimmt noch einmal den Stand der Hauptversion. Was du nur in der Beta geändert hast, wird dabei ersetzt.', 'Neu holen', true))) return;
+    const main = localStorage.getItem(MAIN_DATA);
+    if (main) localStorage.setItem(`${PREFIX}v1`, main);
+    location.reload();
+  });
+  document.body.prepend(bar);
+}
+
 if (oauth?.silent && oauth.context?.week) week.setWeek(oauth.context.week);
 render();
 if (oauth?.silent) window.scrollTo(0, oauth.context?.y || 0);
-// Startbildschirm ausblenden, sobald die App steht. Ein kurzer Moment bleibt er, damit die Sonne aufgehen kann.
-setTimeout(() => requestAnimationFrame(() => document.documentElement.classList.add('booted')), Math.max(0, 650 - performance.now()));
 initTimer((t) => complete(getPlan(weekStart(t.date)), t.id));
 if (oauth && !oauth.silent) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
-autoSync();
 kickCalendar(3000);
+// Startbildschirm: Ist die Anmeldung abgelaufen, bleibt er stehen, bis die App von Google zurück ist –
+// so sieht man die App nur einmal, fertig. Sonst geht er, sobald die Sonne oben ist.
+autoSync().then((leaving) => { if (!leaving) hideSplash(); });
+
+async function hideSplash() {
+  const root = document.documentElement, splash = document.getElementById('splash');
+  if (!splash || root.classList.contains('booted')) return;
+  const running = splash.getAnimations({ subtree: true }).filter((a) => a.animationName !== 'splash-gone');
+  await Promise.all(running.map((a) => a.finished.catch(() => {})));
+  root.classList.add('booted');
+}
 
 // Bild über "Teilen" an die installierte App geschickt (Android): Import öffnen
 async function sharedImage() {
@@ -230,7 +256,7 @@ async function sharedImage() {
   history.replaceState(null, '', location.pathname + '#/woche');
   render();
   try {
-    const c = await caches.open('rhythmus-share');
+    const c = await caches.open(BETA ? 'beta-rhythmus-share' : 'rhythmus-share');
     const res = await c.match('shared-image');
     if (!res) { toast('Kein Bild angekommen – bitte nochmal teilen.'); return; }
     const blob = await res.blob();
@@ -242,13 +268,16 @@ sharedImage();
 
 // ---------- Offline & Updates ----------
 // Die App startet aus dem Speicher des Geräts (sw.js). Gibt es eine neue Version, lädt der Browser sie im
-// Hintergrund, und die App startet einmal neu – aber nie mitten in einer Eingabe, dann erst beim nächsten Öffnen.
+// Hintergrund. Neu gestartet wird erst, wenn die App nicht zu sehen ist – nie vor deinen Augen und nie
+// mitten in einer Eingabe. Sonst kommt die neue Version beim nächsten Öffnen.
 let registration = null;
 let waiting = false;
 function updateApp() {
-  if (waiting && !document.querySelector('dialog[open]') && !typing()) location.reload();
-  else registration?.update().catch(() => {});
+  if (!waiting || document.visibilityState !== 'hidden' || document.querySelector('dialog[open]') || typing()) return;
+  try { sessionStorage.setItem('rhythmus.quickStart', '1'); } catch { /* egal */ }
+  location.reload();
 }
+document.addEventListener('visibilitychange', updateApp);
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   if (location.hostname === 'localhost') { // beim Entwickeln immer die Dateien von der Platte
     navigator.serviceWorker.getRegistrations().then((all) => all.forEach((r) => r.unregister()));

@@ -1,11 +1,14 @@
 // Service Worker: Die App startet sofort und auch offline, weil alle Dateien auf dem Gerät liegen.
 // VERSION ist ein Fingerabdruck der Dateien unten. Nur wenn er sich ändert, holen sich die Geräte die neue
 // Fassung. Nach jeder Änderung: node tests/version.test.mjs --write
-const VERSION = 'rhythmus-5124c732';
-const SHARE_CACHE = 'rhythmus-share';
+const VERSION = 'rhythmus-0c0777b1';
+// Die Beta (Ordner /beta/) hat ihren eigenen Speicher, damit sich die beiden nie gegenseitig aufräumen
+const BETA = new URL(self.registration.scope).pathname.endsWith('/beta/');
+const CACHE = (BETA ? 'beta-' : '') + VERSION;
+const SHARE_CACHE = BETA ? 'beta-rhythmus-share' : 'rhythmus-share';
 const FILES = [
   './', './index.html', './datenschutz.html', './manifest.webmanifest', './config.js', './css/app.css',
-  './js/app.js', './js/store.js', './js/merge.js', './js/tiles.js', './js/settings-defaults.js', './js/time.js', './js/timefield.js', './js/astro.js', './js/sky.js', './js/garden.js', './js/weather.js', './js/form.js', './js/planner.js', './js/reorder.js', './js/logic.js', './js/strength.js',
+  './js/app.js', './js/env.js', './js/store.js', './js/merge.js', './js/tiles.js', './js/settings-defaults.js', './js/time.js', './js/timefield.js', './js/astro.js', './js/sky.js', './js/garden.js', './js/weather.js', './js/form.js', './js/planner.js', './js/reorder.js', './js/logic.js', './js/strength.js',
   './js/ui.js', './js/google.js', './js/highlights.js', './js/ics.js', './js/gemini.js',
   './js/views/common.js', './js/views/today.js', './js/views/arrange.js', './js/views/rest.js', './js/views/quickadd.js', './js/views/week.js', './js/views/habits.js',
   './js/views/tasks.js', './js/views/review.js', './js/views/settings.js', './js/views/import.js', './js/views/timer.js', './js/views/widget.js',
@@ -22,14 +25,16 @@ self.addEventListener('install', (e) => {
       if (!res.ok) throw new Error(`${f}: ${res.status}`);
       return new Response(await res.blob(), { headers: { 'Content-Type': res.headers.get('Content-Type'), 'Cache-Control': 'no-cache' } });
     }));
-    const c = await caches.open(VERSION);
+    const c = await caches.open(CACHE);
     await Promise.all(all.map((res, i) => c.put(FILES[i], res)));
     await self.skipWaiting();
   })());
 });
 
 self.addEventListener('activate', (e) => {
-  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION && k !== SHARE_CACHE).map((k) => caches.delete(k))))
+  // Nur eigene alte Speicher löschen: Unter derselben Adresse kann es eine Beta mit eigenem Speicher geben
+  const own = CACHE.slice(0, CACHE.lastIndexOf('-') + 1);
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k.startsWith(own) && k !== CACHE && k !== SHARE_CACHE).map((k) => caches.delete(k))))
     .then(() => self.clients.claim()));
 });
 
@@ -52,5 +57,5 @@ self.addEventListener('fetch', (e) => {
     return;
   }
   if (e.request.method !== 'GET' || url.origin !== location.origin) return;
-  e.respondWith(caches.open(VERSION).then((c) => c.match(e.request, { ignoreSearch: true })).then((r) => r || fetch(e.request)));
+  e.respondWith(caches.open(CACHE).then((c) => c.match(e.request, { ignoreSearch: true })).then((r) => r || fetch(e.request)));
 });

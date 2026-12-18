@@ -8,8 +8,9 @@ import { getState } from './store.js';
 import { icon } from './ui.js';
 import { bed, planted } from './garden.js';
 import { weather, refreshWeather } from './weather.js';
+import { PREFIX } from './env.js';
 
-const PAUSE_KEY = 'rhythmus.skyPaused';
+const PAUSE_KEY = `${PREFIX}skyPaused`;
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Sonnenhöhe -> Himmel oben, Himmel am Horizont, Hügel hinten, Hügel vorn

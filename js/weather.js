@@ -2,8 +2,9 @@
 // Verschickt wird nur der auf etwa 10 km gerundete Ort. Ohne Ort oder ohne Netz bleibt der Himmel, wie er ist.
 
 import { getState } from './store.js';
+import { PREFIX } from './env.js';
 
-const KEY = 'rhythmus.weather';
+const KEY = `${PREFIX}weather`;
 const FRESH = 20 * 60_000, USABLE = 2 * 3_600_000, RETRY = 3 * 60_000;
 
 // WMO-Wettercodes -> was vom Himmel fällt, wie stark (1–3), Text

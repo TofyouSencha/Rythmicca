@@ -4,9 +4,10 @@
 
 import { icon, openSheet, toast } from './ui.js';
 import { toMin, hhmm, iso } from './time.js';
+import { PREFIX } from './env.js';
 
-const KEY_STORE = 'rhythmus.geminiKey';
-const MODEL_STORE = 'rhythmus.geminiModel';
+const KEY_STORE = `${PREFIX}geminiKey`;
+const MODEL_STORE = `${PREFIX}geminiModel`;
 const API = 'https://generativelanguage.googleapis.com/v1beta';
 const DEFAULT_MODEL = 'gemini-flash-latest';
 

@@ -9,6 +9,7 @@ import { timeInput } from '../timefield.js';
 import { getState, setSettings, snapshot, importData, resetAll } from '../store.js';
 import { applyEmojis } from '../logic.js';
 import { PLACES, position } from '../astro.js';
+import { BETA } from '../env.js';
 
 const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep', 'Fertigmachen & Essen'], ['shift', 'Schicht'], ['winddown', 'Abschalten']];
 const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
@@ -117,7 +118,9 @@ export function render() {
   const wake = fmt(toMin(s.bedtime) + s.sleepHours * 60);
 
   let googleCard;
-  if (!google.isConfigured()) {
+  if (BETA) {
+    googleCard = `<p class="muted">In der Beta ausgeschaltet: Sie gleicht nichts ab und schreibt nichts in deinen Kalender. So bleiben deine echten Daten unberührt.</p>`;
+  } else if (!google.isConfigured()) {
     googleCard = `<p class="muted">Noch nicht eingerichtet. Trage einmalig deine Google-Client-ID in <code>config.js</code> ein – Schritt für Schritt erklärt in <strong>ANLEITUNG.md</strong>. Bis dahin funktioniert alles lokal, und du kannst Wochen als .ics-Datei exportieren.</p>`;
   } else if (google.hasToken()) {
     googleCard = `<p class="ok-line">${icon('check', 16)} Verbunden${gs.last ? ` · zuletzt synchronisiert ${fmtClock(gs.last)}` : ''}</p>
@@ -191,7 +194,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca · v1.21 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.22 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

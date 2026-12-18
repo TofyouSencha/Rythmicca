@@ -3,9 +3,10 @@
 
 import { esc, icon, openSheet, toast } from '../ui.js';
 import { today } from '../time.js';
+import { PREFIX } from '../env.js';
 
-const KEY = 'rhythmus.timer';        // nur auf diesem Gerät
-const SOUND_KEY = 'rhythmus.timerSound';
+const KEY = `${PREFIX}timer`;        // nur auf diesem Gerät
+const SOUND_KEY = `${PREFIX}timerSound`;
 const FORGET = 3 * 3600;             // so lange nach dem Ende bleibt er noch stehen (Sekunden)
 
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) || 'null'); } catch { return null; } };

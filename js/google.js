@@ -6,9 +6,10 @@ import { getState, absorb, snapshot, sameData, setSettings, setMeta } from './st
 import { calendarBlocks } from './logic.js';
 import { APP_TO_GCAL } from './settings-defaults.js';
 import { toRfc3339, addDays } from './time.js';
+import { PREFIX, BETA } from './env.js';
 
-const TOKEN_KEY = 'rhythmus.token';
-const LINKED_KEY = 'rhythmus.googleLinked';
+const TOKEN_KEY = `${PREFIX}token`;
+const LINKED_KEY = `${PREFIX}googleLinked`;
 const FILE_NAME = 'rhythmus-data.json';
 
 let token = null;
@@ -23,7 +24,7 @@ export function onStatus(fn) { listeners.add(fn); }
 function setStatus(patch) { Object.assign(status, patch); listeners.forEach((f) => f(status)); }
 export function getStatus() { return status; }
 
-export function isConfigured() { return !!GOOGLE_CLIENT_ID; }
+export function isConfigured() { return !!GOOGLE_CLIENT_ID && !BETA; }
 export function isLinked() { return localStorage.getItem(LINKED_KEY) === '1'; }
 export function hasToken() { return !!token && token.exp > Date.now() + 60_000; }
 
@@ -52,7 +53,7 @@ function loadGis() {
 // und kann die Anmeldung nicht zurückgeben. Dort leiten wir stattdessen ganz zu Google
 // weiter; Google schickt uns mit dem Zugriffsschlüssel zurück zur App.
 
-const STATE_KEY = 'rhythmus.oauthState';
+const STATE_KEY = `${PREFIX}oauthState`;
 
 function useRedirect() {
   return matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: minimal-ui)').matches ||
@@ -81,7 +82,13 @@ function startRedirect({ silent = false, context = null } = {}) {
   if (silent) {
     // Während des kurzen Sprungs zu Google steht der Startbildschirm statt einer leeren Seite
     const el = globalThis.document?.getElementById('splash-msg');
-    if (el) { el.textContent = 'Anmeldung wird erneuert …'; document.documentElement.classList.add('splash-again'); document.documentElement.classList.remove('booted'); }
+    const root = globalThis.document?.documentElement;
+    if (el) {
+      el.textContent = 'Anmeldung wird erneuert …';
+      if (root.classList.contains('booted')) root.classList.add('splash-quick'); // schon offen: ohne Sonnenaufgang
+      root.classList.add('splash-wait');
+      root.classList.remove('booted');
+    }
     location.replace(url);
     return;
   }
@@ -94,9 +101,9 @@ function startRedirect({ silent = false, context = null } = {}) {
 // zu Google und zurück (prompt=none: Google zeigt dabei nie eine Seite, sondern antwortet sofort mit
 // Schlüssel oder Absage). Klappt es nicht, bleibt es 12 Stunden beim Knopf, damit nichts im Kreis läuft.
 
-const TRIED_KEY = 'rhythmus.silentTry';   // Zeitpunkt des letzten Versuchs, der noch nicht geklappt hat
-const AUTO_KEY = 'rhythmus.autoLogin';    // '0' = ausgeschaltet, nur auf diesem Gerät
-const ACCOUNT_KEY = 'rhythmus.googleAccount'; // welches Konto, falls im Browser mehrere angemeldet sind
+const TRIED_KEY = `${PREFIX}silentTry`;   // Zeitpunkt des letzten Versuchs, der noch nicht geklappt hat
+const AUTO_KEY = `${PREFIX}autoLogin`;    // '0' = ausgeschaltet, nur auf diesem Gerät
+const ACCOUNT_KEY = `${PREFIX}googleAccount`; // welches Konto, falls im Browser mehrere angemeldet sind
 const RETRY = 12 * 3600_000;
 const EARLY = 10 * 60_000;                // so kurz vor dem Ablauf lohnt sich schon ein neuer
 
@@ -113,7 +120,7 @@ export function renewDue() {
 /** Ist Google wirklich erreichbar? Sonst landete man statt in der App auf einer Fehlerseite des Browsers. */
 async function reachable() {
   try {
-    await fetch('https://accounts.google.com/gsi/client', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(3000) });
+    await fetch('https://accounts.google.com/gsi/client', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(2000) });
     return true;
   } catch { return false; }
 }
@@ -478,7 +485,7 @@ export async function exportWeek(plan, onProgress = () => {}) {
 
 // ---------- Automatischer Kalender-Abgleich ----------
 
-const CAL_SYNC_KEY = 'rhythmus.calSynced';
+const CAL_SYNC_KEY = `${PREFIX}calSynced`;
 
 function calSig(plan) {
   return hash(JSON.stringify(planEvents(plan).map((e) => [e.extendedProperties.private.blockId, e.extendedProperties.private.sig])));

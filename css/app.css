@@ -680,7 +680,16 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; -webkit-user
 .strength.empty .st-txt { width: auto; color: var(--muted); }
 .strength.empty { align-items: flex-end; gap: 6px; }
 .strength.empty .plant { margin: -14px 0 0 4px; }
-.s-rows { display: grid; gap: 18px; margin-bottom: 14px; }
+.s-rows { display: grid; gap: 18px; margin-bottom: 4px; }
+/* Kleines Fragezeichen an einer Kachel: klappt eine Erklärung auf */
+.help-q {
+  position: relative; display: inline-grid; place-items: center; width: 22px; height: 22px; padding: 0; flex: none;
+  border: 1.5px solid currentColor; border-radius: 50%; background: none; color: var(--muted); opacity: .55;
+  font: 650 12px/1 var(--font); cursor: pointer; transition: opacity .15s;
+}
+.help-q::before { content: ''; position: absolute; inset: -11px; } /* größere Tippfläche */
+.help-q:hover, .help-q[aria-expanded="true"] { opacity: 1; }
+.help-text { margin: -4px 0 16px; padding: 10px 14px; border-radius: var(--radius-m); background: var(--surface-2); }
 .s-row { display: grid; gap: 2px; }
 
 /* ---------- Aufgaben ---------- */
@@ -1053,4 +1062,16 @@ body:has(#timer-pill) #toast { bottom: calc(150px + env(safe-area-inset-bottom))
   .tm-track { stroke: GrayText; }
   .tp-ring { forced-color-adjust: none; --rc: CanvasText; }
   #timer-pill { border: 1px solid ButtonText; }
+}
+
+/* Beta (Ordner /beta/): schmale Leiste ganz oben, damit man die Testversion nie mit der echten verwechselt */
+.beta-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 14px;
+  padding: calc(6px + env(safe-area-inset-top)) 16px 6px; background: var(--c-sand-bg); color: var(--ink);
+  font-size: 13px; line-height: 1.3; text-align: center;
+}
+.beta-bar b { color: var(--c-sand); letter-spacing: .04em; text-transform: uppercase; font-size: 12px; margin-right: 2px; }
+.beta-bar button, .beta-bar a {
+  border: 1px solid var(--line); border-radius: var(--round); background: var(--surface); color: var(--ink);
+  padding: 3px 12px; font-size: 13px; text-decoration: none;
 }
