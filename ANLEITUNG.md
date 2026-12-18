@@ -112,7 +112,9 @@ Daten überall gleich.
    Nach einer Gewohnheit ein Tipp auf 😊, 😐 oder 😕. Abends Stimmung und Energie eintragen,
    morgens kurz den Schlaf bewerten.
 6. **Rückblick**: Woche oder Monat, also Stimmung, Gewohnheiten, Schlafkonstanz und was dir
-   guttut. Mit der Zeit erkennt die App Muster, z. B. dass sich Sport an Spätschicht-Tagen
+   guttut. Unter „Was gut lief“ stehen nur die drei schönsten Dinge des Zeitraums, die App sucht
+   sie selbst aus. „So läuft's mit den Gewohnheiten“ zeigt, wie fest jede Gewohnheit in den letzten
+   12 Wochen saß, der Punkt rechts ist der Stand heute. Mit der Zeit erkennt die App Muster, z. B. dass sich Sport an Spätschicht-Tagen
    besser anfühlt, und plant entsprechend.
 
 ## Extras

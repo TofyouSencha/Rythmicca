@@ -194,7 +194,7 @@ function weekGrid(plan) {
     </div>`;
   };
   return `
-    <div class="week-grid" data-lo="${lo}" data-hi="${hi}" data-k="${k}"><div class="g-scroll"><div class="g-inner">
+    <div class="week-grid" data-ws="${ws}" data-lo="${lo}" data-hi="${hi}" data-k="${k}"><div class="g-scroll"><div class="g-inner">
       <div class="g-headrow"><div></div>${dates.map((d, i) => `<div class="g-head ${d === today() ? 'today' : ''}">${WEEKDAYS[i]} <b>${parseIso(d).getDate()}</b></div>`).join('')}</div>
       <div class="g-body"><div class="g-axis" style="height:${H}px">${hours.join('')}</div>${dates.map(col).join('')}</div>
     </div></div>

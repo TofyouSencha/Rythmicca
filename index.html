@@ -6,7 +6,7 @@
   <!-- Schutz vor fremdem Code: Es läuft nur, was hier steht. Die Prüfsumme gehört zum Skript weiter unten
        und wird von „node tests/version.test.mjs --write“ gesetzt. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none';
-    script-src 'self' 'sha256-4/rYA+OpJD7trlPJHp6BdSd/mjHx0v2HJ0RWa68sdZA=' https://accounts.google.com/gsi/client;
+    script-src 'self' 'sha256-/zbSON73SL6VSjj7FkVGxcZjVfIvuEiMnqQJ0upjxE4=' https://accounts.google.com/gsi/client;
     style-src 'self' 'unsafe-inline' https://accounts.google.com/gsi/style;
     img-src 'self' blob: data:;
     connect-src 'self' https://api.open-meteo.com https://www.googleapis.com https://generativelanguage.googleapis.com https://accounts.google.com/gsi/ https://oauth2.googleapis.com;
@@ -19,16 +19,57 @@
   <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="stylesheet" href="css/app.css">
+  <style>
+    /* Startbildschirm: steht hier statt in app.css, damit er vom ersten Bild an da ist */
+    html { background: #EBF3EF; color-scheme: light; }
+    html[data-theme="dark"] { background: #111918; color-scheme: dark; }
+    #splash {
+      position: fixed; inset: 0; z-index: 1000; display: grid; place-content: center; justify-items: center; gap: 18px;
+      background: #EBF3EF; color: #283833; transition: opacity .3s ease;
+      /* Notbremse: Läuft die App nicht an, gibt der Startbildschirm nach 10 s den Blick frei */
+      animation: splash-gone 0s 10s forwards;
+    }
+    [data-theme="dark"] #splash { background: #111918; color: #E1E8E4; }
+    #splash svg { width: 96px; height: 96px; border-radius: 22px; box-shadow: 0 10px 30px rgb(40 56 51 / .18); }
+    #splash b { font: 500 30px/1.2 ui-serif, "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif; letter-spacing: -.01em; }
+    #splash p { margin: 0; min-height: 1.4em; font: 15px/1.4 system-ui, sans-serif; opacity: .7; }
+    .booted #splash { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .35s ease, visibility 0s .35s; }
+    .splash-again #splash { animation: none; }
+    @media (prefers-reduced-motion: no-preference) {
+      #splash .sun { animation: sun-rise .9s cubic-bezier(.2, .7, .2, 1) both; }
+      #splash .glow { animation: fade-in 1.2s ease .2s both; }
+      #splash b { animation: fade-up .7s ease .35s both; }
+    }
+    @keyframes sun-rise { from { transform: translateY(90px); } }
+    @keyframes fade-in { from { opacity: 0; } }
+    @keyframes fade-up { from { opacity: 0; transform: translateY(6px); } }
+    @keyframes splash-gone { to { opacity: 0; visibility: hidden; pointer-events: none; } }
+  </style>
+  <noscript><style>#splash { display: none; }</style></noscript>
   <script>
     // Theme vor dem ersten Zeichnen setzen (kein Aufblitzen)
     try {
       const t = JSON.parse(localStorage.getItem('rhythmus.v1') || '{}').settings?.theme || 'auto';
       const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
       document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+      if (dark) document.querySelector('meta[name=theme-color]').content = '#111918';
     } catch (e) {}
   </script>
 </head>
 <body>
+  <!-- Startbildschirm, bis die App zum ersten Mal gezeichnet ist (js/app.js nimmt ihn weg) -->
+  <div id="splash">
+    <svg viewBox="0 0 512 512" aria-hidden="true">
+      <defs><clipPath id="sp-horizon"><rect width="512" height="266"/></clipPath></defs>
+      <rect width="512" height="512" rx="116" fill="#3F6F5A"/>
+      <circle class="glow" cx="256" cy="254" r="130" fill="#F6F4EF" opacity=".08"/>
+      <g clip-path="url(#sp-horizon)"><path class="sun" d="M184 254 A72 72 0 0 1 328 254 Z" fill="#F6F4EF"/></g>
+      <line x1="120" y1="266" x2="392" y2="266" stroke="#F6F4EF" stroke-width="26" stroke-linecap="round"/>
+      <line x1="184" y1="328" x2="328" y2="328" stroke="#F6F4EF" stroke-opacity=".55" stroke-width="26" stroke-linecap="round"/>
+    </svg>
+    <b>Rhythmicca</b>
+    <p id="splash-msg" role="status"></p>
+  </div>
   <div class="app">
     <aside class="sidebar">
       <div class="brand"><img src="icons/icon.svg" alt="" width="28" height="28"><span>Rhythmicca</span><span id="side-sync"></span></div>

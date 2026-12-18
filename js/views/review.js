@@ -5,6 +5,7 @@ import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS } from '../logic.js';
 import { spread, goalOf } from '../planner.js';
+import { highlights } from '../highlights.js';
 
 let mode = 'week';
 let anchor = today();
@@ -195,14 +196,10 @@ const TYPE_LABEL = { early: 'Frühschicht', late: 'Spätschicht', off: 'freien T
 const TYPE_PREP = { early: 'vor/an Frühschicht-Tagen', late: 'an Spätschicht-Tagen', off: 'an freien Tagen' };
 
 function insights(S) {
-  const good = [], hard = [], patterns = [];
-  const totalPlanned = S.rStats.reduce((a, x) => a + x.planned, 0);
-  const totalDone = S.rStats.reduce((a, x) => a + x.done, 0);
-  if (totalDone) good.push(`Du hast ${totalDone} ${totalDone === 1 ? 'Gewohnheit' : 'Gewohnheiten'} umgesetzt${totalPlanned ? ` (geplant waren ${totalPlanned})` : ''}. Jede einzelne zählt.`);
+  // Was gut lief: nur die drei schönsten Dinge, ausgewählt in highlights.js
+  const good = highlights(S, { week: mode === 'week', vacationEmoji: ABSENT_EMOJI.vacation }), hard = [], patterns = [];
   for (const x of S.rStats) {
     const n = x.rt.name;
-    if (x.feN >= 2 && x.fe.good / x.feN >= 0.6) good.push(`${x.rt.emoji} ${n} hat sich meistens gut angefühlt (${x.fe.good} von ${x.feN}).`);
-    if (x.mini) good.push(`${x.rt.emoji} ${x.mini}× die Mini-Version von ${n} gemacht – genau dafür ist sie da.`);
     if (x.feN >= 2 && x.fe.bad / x.feN >= 0.4) hard.push(`${x.rt.emoji} ${n} fühlte sich öfter nicht so gut an. Vielleicht hilft eine andere Tageszeit oder eine kürzere Version?`);
     if (x.skipped >= 2 && x.skipped >= x.done) hard.push(`${x.rt.emoji} ${n} ist ${x.skipped}× ausgefallen. Ist ${x.rt.perWeek}× pro Woche gerade realistisch? Weniger ist völlig in Ordnung.`);
     // Muster nach Schichtart
@@ -225,17 +222,11 @@ function insights(S) {
     patterns.push(`Deine Stimmung war an ${TYPE_LABEL[mt[0][0]]} am besten (Ø ${fmtAvg(mt[0][1])}) und an ${TYPE_LABEL[mt[mt.length - 1][0]]} am niedrigsten (Ø ${fmtAvg(mt[mt.length - 1][1])}).`);
   }
   if (S.consistency && S.consistency.src === 'tatsächlich') {
-    if (S.consistency.v <= 30) good.push(`Deine Schlafenszeit war sehr konstant (± ${S.consistency.v} Min). Dein Körper dankt es dir.`);
-    else if (S.consistency.v >= 60) hard.push(`Deine Schlafenszeiten schwankten um ± ${S.consistency.v} Min – im Schichtdienst normal. Das Abschalten vorher hilft beim Ausgleichen.`);
+    if (S.consistency.v >= 60) hard.push(`Deine Schlafenszeiten schwankten um ± ${S.consistency.v} Min – im Schichtdienst normal. Das Abschalten vorher hilft beim Ausgleichen.`);
   }
   const shortN = S.sleepRows.filter((x) => (S.nights[x.d]?.shortBy || 0) > 0).length;
   if (shortN) hard.push(`${shortN} ${shortN === 1 ? 'Nacht war' : 'Nächte waren'} durch Schichtwechsel kürzer als geplant – plan an den Tagen danach etwas Ruhe ein.`);
   if (S.away.sick) hard.push(`Du warst ${S.away.sick} ${S.away.sick === 1 ? 'Tag' : 'Tage'} krank. Diese Tage zählen nicht zu deinen Wochenzielen.`);
-  if (S.away.vacation) good.push(`${S.away.vacation} ${S.away.vacation === 1 ? 'Urlaubstag' : 'Urlaubstage'} ${ABSENT_EMOJI.vacation} – hoffentlich mit viel Erholung.`);
-  const imp = S.tasksDone.filter((t) => t.important).length;
-  if (S.tasksDone.length) good.push(`${S.tasksDone.length} ${S.tasksDone.length === 1 ? 'Aufgabe' : 'Aufgaben'} erledigt${imp ? `, davon ${imp} wichtige` : ''}.`);
-  const best = S.upto.filter((d) => S.days[d].mood >= 4);
-  if (best.length && mode === 'week') good.push(`Gute Tage: ${best.map((d) => WEEKDAYS[weekdayIdx(d)]).join(', ')}.`);
   return { good, hard, patterns };
 }
 
@@ -302,7 +293,7 @@ export function render() {
 
     ${S.rStats.some((x) => S.strong[x.rt.id]) ? `
     <section class="card">
-      <div class="card-head"><h2>Wie fest sie sitzen</h2><span class="muted small">Verlauf über 12 Wochen</span></div>
+      <div class="card-head"><h2>So läuft's mit den Gewohnheiten</h2><span class="muted small">Verlauf über 12 Wochen</span></div>
       <div class="s-rows">
         ${S.rStats.filter((x) => S.strong[x.rt.id]).sort((a, b) => S.strong[b.rt.id].value - S.strong[a.rt.id].value).map((x) => `
           <div class="s-row c-${x.rt.color}">
@@ -310,7 +301,7 @@ export function render() {
             ${strengthRow(S.strong[x.rt.id], { name: x.rt.name })}
           </div>`).join('')}
       </div>
-      <p class="muted small">Die Stärke wächst und sinkt langsam. Einzelne verpasste Tage fallen kaum ins Gewicht, Krankheitstage gar nicht.</p>
+      <p class="muted small">Die Linie zeigt, wie fest eine Gewohnheit in den letzten 12 Wochen saß, der Punkt rechts ist der Stand heute. Sie wächst und sinkt langsam: Einzelne verpasste Tage fallen kaum ins Gewicht, Krankheitstage gar nicht.</p>
     </section>` : ''}`, c: `
     <section class="card">
       <div class="card-head"><h2>Schlafenszeiten</h2></div>

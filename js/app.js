@@ -66,6 +66,14 @@ function applyTheme() {
   document.querySelector('meta[name=theme-color]')?.setAttribute('content', dark ? '#111918' : '#EBF3EF');
 }
 
+/** Seitlich scrollendes Wochenraster so stellen, dass der heutige Tag in der Mitte steht */
+function centerToday(g) {
+  const col = g.querySelector('.g-col.today');
+  if (!col || g.scrollWidth <= g.clientWidth) return;
+  const a = g.getBoundingClientRect(), b = col.getBoundingClientRect();
+  g.scrollLeft += b.left + b.width / 2 - (a.left + a.width / 2);
+}
+
 /** Woran ein Element nach dem Neuzeichnen wiedererkannt wird */
 const KEYS = ['name', 'data-act', 'data-id', 'data-date', 'data-val'];
 const keyOf = (el) => KEYS.map((a) => el.getAttribute(a)).join('|');
@@ -75,7 +83,8 @@ function render() {
   queued = false;
   const same = route() === current;
   const y = same ? window.scrollY : 0;
-  const x = same ? main.querySelector('.g-scroll')?.scrollLeft : 0;
+  const x = same ? main.querySelector('.g-scroll')?.scrollLeft : undefined;
+  const gws = same ? main.querySelector('.week-grid')?.dataset.ws : undefined;
   const open = same ? new Map([...main.querySelectorAll('details[data-keep]')].map((d) => [d.dataset.keep, d.open])) : new Map();
   const focus = same && main.contains(document.activeElement) && document.activeElement.closest('[name], [data-act]');
   current = route();
@@ -85,7 +94,9 @@ function render() {
   main.innerHTML = ROUTES[current].view.render();
   main.dataset.view = current;
   for (const d of main.querySelectorAll('details[data-keep]')) if (open.has(d.dataset.keep)) d.open = open.get(d.dataset.keep);
-  if (x) { const g = main.querySelector('.g-scroll'); if (g) g.scrollLeft = x; }
+  // Raster: Beim Neuzeichnen derselben Woche bleibt die Stelle, sonst steht heute in der Mitte
+  const g = main.querySelector('.g-scroll');
+  if (g) { if (x != null && gws === main.querySelector('.week-grid').dataset.ws) g.scrollLeft = x; else centerToday(g); }
   if (focus) [...main.querySelectorAll(focus.localName)].find((el) => keyOf(el) === keyOf(focus))?.focus({ preventScroll: true });
   window.scrollTo(0, y);
 }
@@ -205,6 +216,8 @@ setInterval(() => {
 if (oauth?.silent && oauth.context?.week) week.setWeek(oauth.context.week);
 render();
 if (oauth?.silent) window.scrollTo(0, oauth.context?.y || 0);
+// Startbildschirm ausblenden, sobald die App steht. Ein kurzer Moment bleibt er, damit die Sonne aufgehen kann.
+setTimeout(() => requestAnimationFrame(() => document.documentElement.classList.add('booted')), Math.max(0, 650 - performance.now()));
 initTimer((t) => complete(getPlan(weekStart(t.date)), t.id));
 if (oauth && !oauth.silent) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
 autoSync();

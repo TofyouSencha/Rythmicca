@@ -78,7 +78,13 @@ function startRedirect({ silent = false, context = null } = {}) {
   if (silent) q.set('prompt', 'none'); else if (!isLinked()) q.set('prompt', 'consent');
   if (isLinked() && account()) q.set('login_hint', account());
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
-  if (silent) { location.replace(url); return; }
+  if (silent) {
+    // Während des kurzen Sprungs zu Google steht der Startbildschirm statt einer leeren Seite
+    const el = globalThis.document?.getElementById('splash-msg');
+    if (el) { el.textContent = 'Anmeldung wird erneuert …'; document.documentElement.classList.add('splash-again'); document.documentElement.classList.remove('booted'); }
+    location.replace(url);
+    return;
+  }
   // kurz warten, damit gerade Geändertes sicher gespeichert ist
   setTimeout(() => location.assign(url), 120);
 }
