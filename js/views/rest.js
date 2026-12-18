@@ -8,10 +8,10 @@ import { openRest, proposeRest, applyRest } from '../logic.js';
 export function restBar() {
   const open = openRest();
   if (!open.length) return '';
-  const missed = open.filter((x) => x.state === 'missed');
-  const text = missed.length === 1 ? `${esc(missed[0].b.title)} ist noch offen.` : missed.length ? `${missed.length} Dinge sind noch offen.` : '';
-  return `<div class="rest-bar ${text ? 'missed' : ''}">${text ? `<span>${text}</span>` : ''}
-    <button class="btn ${text ? 'soft' : 'ghost'} small" data-act="rest">${icon('shuffle', 16)} Rest des Tages neu ordnen</button></div>`;
+  // Kein Hinweis auf Verpasstes, nur der Knopf wird etwas deutlicher
+  const missed = open.some((x) => x.state === 'missed');
+  return `<div class="rest-bar">
+    <button class="btn ${missed ? 'soft' : 'ghost'} small" data-act="rest">${icon('shuffle', 16)} Rest des Tages neu ordnen</button></div>`;
 }
 
 export function restSheet() {
@@ -23,7 +23,7 @@ export function restSheet() {
     const here = to?.date === today();
     const was = state === 'missed' || moved ? `statt ${fmt(b.start)}` : '';
     const sub = here ? [fmtDur(to.end - to.start), to.mini && 'Mini-Version', moved ? was : 'bleibt'].filter(Boolean).join(' · ')
-      : to ? `${fmtDateShort(to.date)}, ${fmt(to.start)}` : b.kind === 'task' ? 'Bleibt in deinen Aufgaben.' : 'Fällt diese Woche aus, kein Platz mehr.';
+      : to ? `${fmtDateShort(to.date)}, ${fmt(to.start)}` : b.kind === 'task' ? 'Bleibt in deinen Aufgaben.' : 'Diese Woche nicht mehr.';
     const act = here ? ['later', 'Nicht heute'] : off.has(b.id) ? ['back', 'Doch heute'] : null;
     return `<li class="rs-row ${b.color ? `c-${b.color}` : b.important ? 'imp' : ''} ${here && moved ? 'moved' : ''}">
       <span class="rs-time">${here ? fmt(to.start) : ''}</span><span class="blk-bar"></span>
@@ -40,8 +40,7 @@ export function restSheet() {
       ${running ? `<label class="switch"><input type="checkbox" data-act="begun" ${begun ? 'checked' : ''}><span>Ich bin gerade dabei: ${esc(running.title)} <span class="muted">(bis ${fmt(running.end)})</span></span></label>` : ''}
       ${now.length ? `<h3 class="rs-head">Heute noch</h3><ul class="rs-list">${now.map(row).join('')}</ul>` : ''}
       ${later.length ? `<h3 class="rs-head">Heute nicht mehr</h3><ul class="rs-list">${later.map(row).join('')}</ul>` : ''}
-      <p class="muted small" role="status">${change ? 'Schicht, Termine, feste Uhrzeiten und dein Schlaf bleiben, wie sie sind.'
-        : 'Alles passt noch. Es gibt nichts zu verschieben.'}</p>
+      <p class="muted small" role="status">${change ? 'Termine, Schicht und Schlaf bleiben, wie sie sind.' : 'Alles passt.'}</p>
       <div class="row end gap wrap">
         <button type="button" class="btn ghost" data-act="cancel">${change ? 'Abbrechen' : 'Schließen'}</button>
         ${change ? `<button type="button" class="btn primary" data-act="apply">${icon('check', 16)} So übernehmen</button>` : ''}

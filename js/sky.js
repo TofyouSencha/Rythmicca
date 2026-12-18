@@ -52,7 +52,10 @@ function moonPath(p, r) {
   return `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${(Math.abs(k) * r).toFixed(2)} ${r} 0 0 ${k > 0 ? 0 : 1} 0 ${-r}Z`;
 }
 
-/** Text unter dem Bild */
+/** Sichtbare Zeile unter dem Bild: nachts nur die Mondphase, tagsüber nichts (Auf- und Untergang stehen im Bild) */
+const skyCap = (s) => (s.day ? '' : s.phase.name);
+
+/** Ausführlicher Text für Screenreader */
 function skyText(s) {
   const dusk = s.sunAlt < -0.833 && s.sunAlt > -6;
   if (s.day) {
@@ -72,6 +75,9 @@ const STARS = Array.from({ length: 46 }, (_, i) => {
   return { x: r(12.9898), y: r(78.233) ** 1.2, r: 0.5 + r(37.719) * 1.0, d: r(93.989) * 6 };
 });
 
+// Wolkenfarbe am Tag je Wetter; nachts mischt sie sich mit dem Himmel, bleibt aber deckend
+const CLOUD_DAY = { storm: '#98A2B5', rain: '#D5DCE6', snow: '#D5DCE6', fog: '#D5DCE6' };
+const toRgb = (c) => (c[0] === '#' ? rgb(c) : c.match(/\d+/g).map(Number));
 const CLOUD = 'M8 22a9 9 0 0 1 2-17.6A13 13 0 0 1 34 3a10 10 0 0 1 14 7 7 7 0 0 1-2 12Z';
 
 // Damit der Zeitraffer beim minütlichen Aktualisieren nicht jedes Mal von vorn läuft. Beim Neuzeichnen wird
@@ -117,11 +123,12 @@ class SkyView extends HTMLElement {
         <rect class="s-sky" fill="url(#${id}-g)"/>
         <g class="s-stars">${STARS.map((s) => `<circle r="${s.r.toFixed(2)}" style="--d:${s.d.toFixed(1)}s"/>`).join('')}</g>
         <ellipse class="s-dusk" fill="url(#${id}-glow)"/>
-        <path class="s-arc"/><path class="s-arc done"/>
         <g class="s-sun"><circle class="s-sunglow" fill="url(#${id}-glow)"/><g class="s-rays"></g><circle class="s-disc"/></g>
         <g class="s-moon"><circle class="s-halo" fill="url(#${id}-halo)"/><circle class="s-mdark"/><path class="s-mlit"/></g>
         <rect class="s-flash"/><path class="s-bolt"/>
         <g class="s-clouds"></g>
+        <mask id="${id}-m"><rect class="s-mask" fill="#fff"/><circle class="s-cut" fill="#000"/></mask>
+        <g class="s-path" mask="url(#${id}-m)"><path class="s-arc"/><path class="s-arc done"/></g>
         <path class="s-hill back"/><path class="s-hill front"/>
         <g class="s-ghost"><circle class="s-mdark"/><path class="s-mlit"/></g>
       </svg>
@@ -169,6 +176,7 @@ class SkyView extends HTMLElement {
     this.el('.s-rays').innerHTML = Array.from({ length: 8 }, (_, i) => `<path d="M0 ${-r * 1.38}V${-r * 1.72}" transform="rotate(${i * 45})"/>`).join('');
     this.querySelectorAll('.s-mdark').forEach((c) => c.setAttribute('r', r));
     set('.s-flash', { width: W, height: H });
+    set('.s-mask', { width: W, height: H });
     this.el('.s-fall').setAttribute('viewBox', `0 0 ${W} ${H}`);
     this.buildWeather();
     this.update();
@@ -232,14 +240,14 @@ class SkyView extends HTMLElement {
     this.el('.from').title = word(s.day); this.el('.to').title = word(!s.day);
     const text = skyText(s);
     this.svg.setAttribute('aria-label', `${text}${s.polar ? '' : `. ${word(s.day)} ${clock(s.start)}, ${word(!s.day)} ${clock(s.end)}`}`);
-    const cap = this.closest('.card')?.querySelector('.sky-cap');
-    if (cap) cap.textContent = text;
+    const cap = this.closest('.card')?.querySelector('.sky-cap:not(.wx-cap)');
+    if (cap) { cap.textContent = skyCap(s); cap.hidden = !cap.textContent; }
     const wx = this.closest('.card')?.querySelector('.wx-cap'), w = this.wx;
     const now = w ? `${w.text}, ${String(Math.round(w.temp)).replace("-", "−")} °C` : '';
     if (wx) {
       const { weather: on, place } = getState().settings;
       wx.innerHTML = w ? `${now} · Wetter von <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>`
-        : on !== false && !place ? 'Für echtes Wetter fehlt noch <a href="#/einstellungen">dein Ort</a>.' : '';
+        : on !== false && !place ? '<a href="#/einstellungen">Ort wählen</a> für das Wetter' : '';
       wx.hidden = !wx.innerHTML;
     }
     if (now) this.svg.setAttribute('aria-label', `${this.svg.getAttribute('aria-label')}. Wetter: ${now}`);
@@ -284,7 +292,9 @@ class SkyView extends HTMLElement {
     this.el('.bed').style.filter = dark ? `brightness(${(1 - 0.22 * dark).toFixed(2)})` : ''; // nachts etwas gedämpft
     Object.assign(this.el('.s-stars').style, { opacity: dark * (1 - 0.95 * over), display: dark ? '' : 'none' }); // am Tag nicht unsichtbar weiterfunkeln
     const light = clamp((sa + 4) / 10, 0, 1);
-    this.el('.s-clouds').style.opacity = this.wx ? 0.2 + 0.55 * light : 0.08 + 0.5 * light;
+    // Deckende Wolken: am Tag hell, nachts dem Himmel angeglichen, damit sie nicht leuchten
+    const cd = rgb(CLOUD_DAY[this.wx?.kind] || '#F6F8FB'), sky = toRgb(low), f = 0.24 + 0.7 * light;
+    this.el('.s-clouds').style.setProperty('--cloud', `rgb(${sky.map((v, i) => Math.round(v + (cd[i] - v) * f)).join(' ')})`);
     this.el('.s-fall').style.opacity = 0.5 + 0.5 * light;
 
     // Dämmerungsschein dort, wo die Sonne gerade unter- oder aufgeht
@@ -301,8 +311,10 @@ class SkyView extends HTMLElement {
     sun.style.display = s.day ? '' : 'none';
     moon.style.display = s.day || !up ? 'none' : '';
     ghost.style.display = s.day || up ? 'none' : '';
-    (s.day ? sun : moon).style.opacity = 1 - 0.65 * over;
     (s.day ? sun : moon).setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    // Die Bahn liegt über allem, lässt aber die Scheibe selbst frei
+    const cut = this.el('.s-cut');
+    cut.setAttribute('cx', x.toFixed(1)); cut.setAttribute('cy', y.toFixed(1)); cut.setAttribute('r', s.day || up ? r + 3 : 0);
     ghost.setAttribute('transform', `translate(${x.toFixed(1)} ${(yH + (H - yH) * 0.36).toFixed(1)}) scale(.62)`);
     // Schon zurückgelegter Teil der Bahn
     const n = s.pts.length - 1;

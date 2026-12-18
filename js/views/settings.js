@@ -14,18 +14,21 @@ import { BETA } from '../env.js';
 const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep', 'Fertigmachen & Essen'], ['shift', 'Schicht'], ['winddown', 'Abschalten']];
 const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
 
+/** Karte, die erst auf Tipp aufklappt: für alles, was man selten braucht */
+const foldCard = (key, title, body) => `
+    <details class="card fold-card" data-keep="set-${key}">
+      <summary class="card-head"><h2>${title}</h2></summary>
+      <div class="fold-body">${body}</div>
+    </details>`;
+
 function emojiCard(s) {
   const E = s.emojis;
-  return `
-    <section class="card">
-      <div class="card-head"><h2>Symbole</h2></div>
-      <p class="muted small">Für Wege und feste Blöcke – im Plan und im Kalender. Antippen und ein Emoji eintippen oder einen Vorschlag wählen.</p>
+  return foldCard('symbole', 'Symbole', `
       ${EMOJI_ROWS.map(([k, label]) => `
         <div class="emo-row">
           <label class="emo-label"><input class="emo-in" data-act="emoji" name="${k}" value="${esc(E[k])}" maxlength="8" aria-label="Symbol für ${label}"><span>${label}</span></label>
           <span class="emo-sugg">${EMOJI_SUGGEST[k].map((e) => `<button type="button" class="emo-pick ${e === E[k] ? 'on' : ''}" data-act="emojiPick" data-key="${k}" data-val="${e}" aria-label="${e}">${e}</button>`).join('')}</span>
-        </div>`).join('')}
-    </section>`;
+        </div>`).join('')}`);
 }
 
 function setEmoji(key, val) {
@@ -66,14 +69,11 @@ function calendarCard(s) {
       : `<a class="small" href="#/gewohnheiten">je Gewohnheit</a>`;
     return `<div class="cal-row ${exp ? '' : 'sub'}">${left}${right}</div>`;
   }).join('');
-  return `
-    <section class="card">
-      <div class="card-head"><h2>${icon('calendar', 18)} Google Kalender</h2></div>
-      <label class="switch"><input type="checkbox" data-act="bool" name="autoCalendar" ${s.autoCalendar ? 'checked' : ''}><span>Änderungen automatisch übertragen<br><span class="muted small">Neue Pläne und verschobene Blöcke landen nach ein paar Sekunden im Kalender „Rhythmicca“, solange du verbunden bist.</span></span></label>
-      <p class="small strong cal-title">Was übernommen wird – und in welcher Farbe</p>
+  return foldCard('kalender', `${icon('calendar', 18)} Google Kalender`, `
+      <label class="switch"><input type="checkbox" data-act="bool" name="autoCalendar" ${s.autoCalendar ? 'checked' : ''}><span>Änderungen automatisch übertragen</span></label>
+      <p class="small strong cal-title">Einträge und Farben</p>
       <div class="cal-rows">${rows}</div>
-      <button class="btn ghost" data-act="widgetHelp">${icon('widget', 16)} Widget für den Startbildschirm</button>
-    </section>`;
+      <button class="btn ghost" data-act="widgetHelp">${icon('widget', 16)} Widget für den Startbildschirm</button>`);
 }
 
 function placeCard(s) {
@@ -82,15 +82,14 @@ function placeCard(s) {
   return `
     <section class="card">
       <div class="card-head"><h2>${icon('pin', 18)} Ort für Himmel und Wetter</h2></div>
-      <p class="muted small">Damit Auf- und Untergang und das Wetter in der Übersicht „Heute“ stimmen. Die App speichert den Ort nur auf etwa 10 km genau.</p>
       <label class="field"><span>Ort</span><select data-act="place">
         <option value="auto" ${key === 'auto' ? 'selected' : ''}>Automatisch (${esc(position(null).name)})</option>
         ${key === 'own' ? '<option value="own" selected>Mein Standort</option>' : ''}
         ${Object.entries(PLACES).map(([k, c]) => `<option value="${k}" ${k === key ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}
       </select></label>
       ${'geolocation' in navigator ? `<button class="btn ghost" data-act="locate">${icon('pin', 16)} Standort dieses Geräts verwenden</button>` : ''}
-      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="weather" ${s.weather !== false ? 'checked' : ''}><span>Wetter anzeigen <span class="muted">(braucht einen Ort)</span></span></label>
-      <p class="muted small">Das Wetter kommt vom freien Dienst <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>. Er erfährt dabei nur den ungefähren Ort, sonst nichts aus der App.</p>
+      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="weather" ${s.weather !== false ? 'checked' : ''}><span>Wetter anzeigen</span></label>
+      <p class="muted small">Ort auf etwa 10 km genau, Wetter von <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>
     </section>`;
 }
 
@@ -99,7 +98,7 @@ function geminiCard() {
   return `
     <section class="card">
       <div class="card-head"><h2>${icon('image', 18)} Schichtplan aus Screenshot</h2></div>
-      <p class="muted small">Die App liest Schichtzeiten und freie Tage aus einem Screenshot deiner Arbeits-App. Dafür nutzt sie Googles KI <strong>Gemini</strong> mit deinem eigenen, kostenlosen Schlüssel. Der Schlüssel bleibt nur auf diesem Gerät.</p>
+      <p class="muted small">Mit deinem kostenlosen Gemini-Schlüssel. Er bleibt auf diesem Gerät.</p>
       ${has
         ? `<p class="ok-line">${icon('check', 16)} Schlüssel gespeichert</p>
            <div class="row gap wrap"><button class="btn ghost" data-act="geminiKey">${icon('key', 16)} Schlüssel ändern</button>
@@ -109,29 +108,28 @@ function geminiCard() {
 }
 
 const autoLoginSwitch = () => `
-      <label class="switch gap-top"><input type="checkbox" data-act="autoLogin" ${google.autoLogin() ? 'checked' : ''}><span>Automatisch angemeldet bleiben<br><span class="muted small">Ist die Anmeldung abgelaufen, erneuert die App sie beim Öffnen hinter dem Startbild oder wenn du sie verlässt. Gilt nur für dieses Gerät.</span></span></label>`;
+      <label class="switch gap-top"><input type="checkbox" data-act="autoLogin" ${google.autoLogin() ? 'checked' : ''}><span>Automatisch angemeldet bleiben<br><span class="muted small">auf diesem Gerät</span></span></label>`;
 
 export function render() {
   const s = getState().settings;
   const gs = google.getStatus();
-  const sleepH = String(s.sleepHours).replace('.', ',');
   const wake = fmt(toMin(s.bedtime) + s.sleepHours * 60);
 
   let googleCard;
   if (BETA) {
-    googleCard = `<p class="muted">In der Beta ausgeschaltet: Sie gleicht nichts ab und schreibt nichts in deinen Kalender. So bleiben deine echten Daten unberührt.</p>`;
+    googleCard = `<p class="muted">In der Beta aus. Deine echten Daten bleiben unberührt.</p>`;
   } else if (!google.isConfigured()) {
-    googleCard = `<p class="muted">Noch nicht eingerichtet. Trage einmalig deine Google-Client-ID in <code>config.js</code> ein – Schritt für Schritt erklärt in <strong>ANLEITUNG.md</strong>. Bis dahin funktioniert alles lokal, und du kannst Wochen als .ics-Datei exportieren.</p>`;
+    googleCard = `<p class="muted">Noch nicht eingerichtet (siehe ANLEITUNG.md). Alles funktioniert auch so.</p>`;
   } else if (google.hasToken()) {
     googleCard = `<p class="ok-line">${icon('check', 16)} Verbunden${gs.last ? ` · zuletzt synchronisiert ${fmtClock(gs.last)}` : ''}</p>
       ${gs.state === 'error' ? `<p class="hint warn">${esc(gs.message)}</p>` : ''}
       <div class="row gap wrap"><button class="btn ghost" data-act="syncNow">${icon('sync', 16)} Jetzt synchronisieren</button>
       <button class="btn ghost danger-text" data-act="disconnect">Trennen</button></div>${autoLoginSwitch()}`;
   } else {
-    googleCard = `<p class="muted">Verbinde dein Google-Konto: Deine Daten werden dann über einen versteckten App-Ordner in deinem Google Drive zwischen Handy und PC abgeglichen, und dein Plan landet im eigenen Kalender „Rhythmicca“.</p>
+    googleCard = `<p class="muted">Gleicht Handy und PC ab und trägt deinen Plan in den Kalender „Rhythmicca“ ein.</p>
       ${google.isLinked() ? `<p class="hint">${google.autoLogin() && google.silentFailed()
-        ? 'Das automatische Anmelden hat gerade nicht geklappt. Tippe einmal auf „Wieder verbinden“. Kommt das jede Woche vor, steht dein Google-Projekt noch auf „Test“. Wie du es umstellst, steht in der Anleitung.'
-        : 'Die Anmeldung gilt aus Sicherheitsgründen eine Stunde. Ein Tipp genügt, um weiterzumachen.'}</p>` : ''}
+        ? 'Ein Tipp verbindet wieder. Passiert das jede Woche, hilft die Anleitung.'
+        : 'Ein Tipp verbindet wieder.'}</p>` : ''}
       <button class="btn primary" data-act="connect">${icon('cloud', 16)} ${google.isLinked() ? 'Wieder verbinden' : 'Mit Google verbinden'}</button>${google.isLinked() ? autoLoginSwitch() : ''}`;
   }
 
@@ -142,10 +140,10 @@ export function render() {
       <div class="card-head"><h2>${icon('moon', 18)} Schlaf</h2></div>
       <label class="field set-row"><span>Ziel-Schlafenszeit</span>${timeInput('bedtime', s.bedtime, 'data-act="text"')}</label>
       ${num('sleepHours', 'Schlafdauer', s.sleepHours, 'Std', 0.25, 5, 11)}
-      <p class="hint">→ Aufstehen an freien Tagen um ${wake} (${sleepH} Std Schlaf).</p>
+      <p class="hint">→ Aufstehen an freien Tagen um ${wake}</p>
       ${num('windDown', 'Abschalten vorher', s.windDown)}
       ${num('unwindAfterWork', 'Runterkommen nach der Schicht', s.unwindAfterWork)}
-      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge: Muss ich bald früher ins Bett, gehe ich am Vorabend schon etwas früher.</span></label>
+      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>
     </section>
 
     <section class="card">
@@ -164,7 +162,6 @@ export function render() {
       <p class="small strong cal-title">Im Urlaub</p>
       <label class="switch"><input type="checkbox" data-act="bool" name="vacationHabits" ${s.vacationHabits ? 'checked' : ''}><span>Gewohnheiten einplanen</span></label>
       <label class="switch"><input type="checkbox" data-act="bool" name="vacationTasks" ${s.vacationTasks ? 'checked' : ''}><span>Aufgaben einplanen</span></label>
-      <p class="muted small">Urlaub und Krankheit trägst du ein, indem du in „Woche“ oder oben auf „Heute“ den Tag antippst. An Krankheitstagen ruht immer alles.</p>
     </section>`, b: `
     <section class="card">
       <div class="card-head"><h2>${icon('cloud', 18)} Google (Sync & Kalender)</h2></div>
@@ -180,21 +177,21 @@ export function render() {
       ${segmented('theme', { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }, s.theme, 'theme')}
       <p class="small strong cal-title">Uhrzeiten</p>
       ${segmented('timeFormat', { h24: '24 Stunden (17:30)', h12: '12 Stunden (5:30 PM)' }, s.timeFormat, 'timeFormat')}
-      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen<br><span class="muted small">Schwebt unten rechts auf jeder Seite: Aufgabe, Termin oder „Spontan geschafft“.</span></span></label>
+      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen</span></label>
     </section>
 
     ${placeCard(s)}
 
     <section class="card">
       <div class="card-head"><h2>Daten</h2></div>
-      <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff. Mehr dazu in der <a href="datenschutz.html">Datenschutzerklärung</a>.</p>
+      <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff.</p>
       <div class="row gap wrap">
         <button class="btn ghost" data-act="exportJson">Sicherung herunterladen</button>
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.24 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.25 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {
@@ -245,7 +242,7 @@ export const handlers = {
       const cur = getState().settings.calColors;
       openSheet({
         title: `Farbe: ${COLOR_LABEL[key] || ''}`,
-        body: `<p class="muted small">So erscheinen diese Einträge in Google Kalender. „Kalenderfarbe“ übernimmt die Farbe des Kalenders „Rhythmicca“.</p>
+        body: `<p class="muted small">„Kalenderfarbe“ = Farbe des Kalenders „Rhythmicca“.</p>
           ${gcalSwatches('pick', cur[key])}`,
         handlers: { click: { pick: (b, _, { close }) => {
           setSettings({ calColors: { ...cur, [key]: b.dataset.val } });

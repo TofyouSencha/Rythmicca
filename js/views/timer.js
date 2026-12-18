@@ -90,7 +90,7 @@ function body() {
         <button type="button" class="btn primary" data-act="done">${icon('check', 16)} Geschafft</button>
       </div>
       <label class="switch small"><input type="checkbox" data-act="sound" ${soundOn() ? 'checked' : ''}><span>Leiser Ton am Ende</span></label>
-      <p class="muted small">Du kannst das Fenster schließen, der Timer läuft weiter. Der Ton kommt nur, solange die App offen ist.</p>
+      <p class="muted small">Läuft auch bei geschlossenem Fenster weiter.</p>
     </div>`;
 }
 

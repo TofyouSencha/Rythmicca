@@ -71,10 +71,10 @@ export function importSheet(initial = null, onDone = () => {}) {
 
   const resultHtml = () => `
     <form data-act="apply" class="stack">
-      <p class="muted small">Das hat die App erkannt. Prüfe kurz, ändere was nicht stimmt, und übernimm es.</p>
+      <p class="muted small">Kurz prüfen und übernehmen.</p>
       ${note ? `<p class="hint">${icon('alert', 14)} ${esc(note)}</p>` : ''}
       <div class="imp-list">${days.map(rowHtml).join('')}</div>
-      <label class="switch"><input type="checkbox" name="replan" checked><span>Wochenplan danach gleich neu vorschlagen<br><span class="muted small">Gesperrte (von dir verschobene) Blöcke bleiben, wo sie sind.</span></span></label>
+      <label class="switch"><input type="checkbox" name="replan" checked><span>Danach gleich neu planen</span></label>
       <div class="row between gap">
         <button type="button" class="btn ghost" data-act="again">Anderes Bild</button>
         <button class="btn primary">${icon('check', 16)} Übernehmen</button>

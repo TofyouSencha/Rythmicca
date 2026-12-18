@@ -115,8 +115,10 @@ Daten überall gleich.
 6. **Rückblick**: Woche oder Monat, also Stimmung, Gewohnheiten, Schlafkonstanz und was dir
    guttut. Unter „Was gut lief“ stehen nur die drei schönsten Dinge des Zeitraums, die App sucht
    sie selbst aus. „So läuft's mit den Gewohnheiten“ zeigt, wie fest jede Gewohnheit in den letzten
-   12 Wochen saß, der Punkt rechts ist der Stand heute. Das kleine **?** an der Kachel erklärt es. Mit der Zeit erkennt die App Muster, z. B. dass sich Sport an Spätschicht-Tagen
-   besser anfühlt, und plant entsprechend.
+   12 Wochen saß, der Punkt rechts ist der Stand heute. Das kleine **?** an der Kachel erklärt es.
+   Wie sehr deine Schlafenszeit schwankt, steht oben rechts bei „Schlafenszeiten“. Mit der Zeit
+   erkennt die App Muster, z. B. dass dir Sport an Spätschicht-Tagen am besten tut, und plant entsprechend.
+   Die App nennt dabei nur, was gelungen ist, nie, was ausgefallen ist.
 
 ## Extras
 
@@ -148,8 +150,8 @@ Daten überall gleich.
   Uhrzeit und Dauer einstellen, dann im **Monatskalender** die Tage antippen. Wer ein Muster will,
   wählt bei „Wiederholen“ z. B. „Alle 2 Wochen“ plus Wochentage – einzelne Tage lassen sich im
   Kalender trotzdem auslassen (gestrichelt) oder dazunehmen. Der Termin wird sofort in die
-  vorhandenen Wochenpläne eingetragen. Liegt Arbeit oder Schlaf darauf, fällt er an dem Tag aus –
-  das steht im Wochenplan unter „Nicht untergebracht“.
+  vorhandenen Wochenpläne eingetragen. Liegt Arbeit oder Schlaf darauf, pausiert er an dem Tag –
+  das steht in der Woche unter „Hinweise“.
 - **Verschieben per Ziehen:** In **Woche** Gewohnheiten und Aufgaben mit der Maus ziehen – auch auf
   einen anderen Tag. Auf dem Handy oben „Raster“ wählen, den Eintrag kurz gedrückt halten und ziehen.
   Verschobene Einträge sind gesperrt 🔒 und bleiben bei „Neu vorschlagen“ stehen.
@@ -205,7 +207,8 @@ Daten überall gleich.
   gerade stehen, mit Auf- und Untergang. Deinen Ort stellst du unter Einstellungen → Ort für Sonne und Mond
   ein, sonst schätzt die App ihn aus der Zeitzone.
 - **Uhrzeitformat:** Einstellungen → Darstellung: 24 Stunden (17:30) oder 12 Stunden (5:30 PM).
-- **Symbole:** Einstellungen → Symbole: z. B. 🚌 statt 🚗 für die Anfahrt.
+- **Symbole:** Einstellungen → Symbole antippen, die Auswahl klappt auf: z. B. 🚌 statt 🚗 für die Anfahrt.
+  „Google Kalender“ klappt genauso auf.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.
 - **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmicca“.

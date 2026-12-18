@@ -143,6 +143,17 @@ export function eventOver(e, now = Date.now()) {
   return d.getTime() <= now;
 }
 
+/** Hinweise zum Plan: zugeklappt, damit die Woche ruhig bleibt */
+function notes(warnings, resting, unplaced) {
+  const items = [
+    ...warnings.map((w) => `<li>${icon('moon', 14)} ${WEEKDAYS[weekdayIdx(w.date)]}: ${esc(w.text)}</li>`),
+    ...(resting.length ? [`<li>${icon('habits', 14)} ${resting.map((d) => WEEKDAYS[weekdayIdx(d)]).join(', ')}: Gewohnheiten ruhen</li>`] : []),
+    ...unplaced.map((u) => `<li>${esc(u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` · ${u.missing}× noch ohne Platz` : ''}${u.reason ? ` · ${esc(u.reason)}` : ''}</li>`),
+  ];
+  if (!items.length) return '';
+  return `<details class="plan-notes fold" data-keep="hinweise"><summary>${items.length} ${items.length === 1 ? 'Hinweis' : 'Hinweise'}</summary><ul>${items.join('')}</ul></details>`;
+}
+
 function eventsCard() {
   // Einzelne Termine nach Tag, darunter jede Serie nur einmal
   const all = eventsBetween(ws, addDays(ws, 6), { all: true });
@@ -165,7 +176,7 @@ function eventsCard() {
     ...series.map((e) => ({ e, past: eventOver(e, now), html: (cls) => `
         <button class="ev-row series${cls}" data-act="editEvent" data-id="${e.series}">
           <span class="ev-day">${icon('sync', 17)}</span>
-          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}<small>${repeatText(e)}${e.out.length ? ` · fällt aus: ${e.out.join(', ')} (Arbeit)` : ''}</small></span>
+          <span class="ev-title">${esc(e.emoji || '📅')} ${esc(e.title)}<small>${repeatText(e)}${e.out.length ? ` · pausiert ${e.out.join(', ')}` : ''}</small></span>
           <span class="ev-time">${fmt(e.start)}–${fmt(e.end)}</span>${cls ? '<span class="sr-only">, diese Woche vorbei</span>' : ''}
         </button>` })),
   ];
@@ -176,7 +187,7 @@ function eventsCard() {
         <button class="btn ghost small" data-act="newEvent">${icon('plus', 15)} Termin</button>
       </div>
       ${all.length ? `<div class="ev-list">${ordered.map((r) => r.html(r.past ? ' past' : '')).join('')}</div>`
-        : '<p class="muted small">Verabredung, Arzt, jeden Tag Essen um fünf? Trag es hier ein, dann plant die App drumherum.</p>'}
+        : '<p class="muted small">Die App plant um deine Termine herum.</p>'}
     </section>`;
 }
 
@@ -217,7 +228,7 @@ function weekGrid(plan) {
       <div class="g-headrow"><div></div>${dates.map((d, i) => `<div class="g-head ${d === today() ? 'today' : ''}">${WEEKDAYS[i]} <b>${parseIso(d).getDate()}</b></div>`).join('')}</div>
       <div class="g-body"><div class="g-axis" style="height:${H}px">${hours.join('')}</div>${dates.map(col).join('')}</div>
     </div></div>
-    <p class="g-tip muted small">${matchMedia('(pointer: coarse)').matches ? 'Gewohnheiten und Aufgaben kurz gedrückt halten und ziehen, um sie zu verschieben.' : 'Gewohnheiten und Aufgaben lassen sich mit der Maus verschieben – auch auf einen anderen Tag.'}</p>
+    <p class="g-tip muted small">${matchMedia('(pointer: coarse)').matches ? 'Gedrückt halten und ziehen zum Verschieben.' : 'Mit der Maus verschieben, auch auf andere Tage.'}</p>
     </div>`;
 }
 
@@ -245,7 +256,7 @@ const autoCal = () => getState().settings.autoCalendar && google.isConfigured() 
 function land() {
   const cur = weekStart(today());
   if (ws > cur) return '';
-  return ws === cur ? meadow(weekDates(ws), 'Deine Blumen diese Woche', 'Für jede Gewohnheit und Aufgabe, die du abhakst, pflanzt du hier eine Blume, für wichtige Aufgaben einen Baum.')
+  return ws === cur ? meadow(weekDates(ws), 'Deine Blumen diese Woche', 'Jedes Abhaken pflanzt eine Blume, wichtige Aufgaben einen Baum.')
     : meadow(weekDates(ws), `Deine Blumen aus KW ${isoWeek(ws)}`, 'In dieser Woche wurde nichts gepflanzt.');
 }
 
@@ -286,7 +297,6 @@ export function render() {
     html += `
       <section class="card cta">
         <h2>Bereit für deinen Plan?</h2>
-        <p class="muted">Die App plant zuerst deinen Schlaf, dann Arbeitswege, deine Gewohnheiten und zuletzt die Aufgaben. Danach kannst du alles verschieben.</p>
         <button class="btn primary" data-act="generate">${icon('sparkle', 18)} Plan vorschlagen</button>
       </section></div>`;
     return html + land();
@@ -303,13 +313,9 @@ export function render() {
         <button class="btn ${stale ? 'ghost' : 'primary'}" data-act="export">${icon('calendar', 16)} ${plan.exportedAt ? 'Kalender aktualisieren' : 'In Google Kalender übernehmen'}</button>
         <button class="btn ghost" data-act="ics" title="Kalenderdatei für jeden Kalender">.ics</button>
       </div>
-      ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender wird automatisch aktuell gehalten${plan.exportedAt ? ` · zuletzt ${stamp(plan.exportedAt)}` : ''}</p>` :
+      ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender ist automatisch aktuell</p>` :
         plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${stamp(plan.exportedAt)}</p>` : ''}
-      ${stale ? `<p class="hint">${icon('alert', 14)} Schichten, Termine oder Einstellungen haben sich seit dem Vorschlag geändert.</p>` : ''}
-      ${warnings.map((w) => `<p class="hint warn">${icon('moon', 14)} ${WEEKDAYS[weekdayIdx(w.date)]}: ${esc(w.text)}</p>`).join('')}
-      ${resting.length ? `<p class="hint">${icon('habits', 14)} ${resting.map((d) => WEEKDAYS[weekdayIdx(d)]).join(', ')}: Gewohnheiten ruhen. Deine Wochenziele sind entsprechend kleiner.</p>` : ''}
-      ${unplaced.length ? `<div class="unplaced"><p class="small strong">Nicht untergebracht</p>${unplaced.map((u) =>
-        `<p class="small muted">• ${esc(u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` – ${u.missing}× fehlt diese Woche` : ''}${u.reason ? ` – ${esc(u.reason)}` : ''}</p>`).join('')}</div>` : ''}
+      ${notes(warnings, resting, unplaced)}
     </section>
     </div>
     <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>

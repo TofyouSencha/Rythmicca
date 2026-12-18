@@ -50,7 +50,7 @@ function feedback(id) {
   for (const c of list('checks')) if (c.kind === 'routine' && c.refId === id && c.feeling) n[c.feeling]++;
   const all = n.good + n.ok + n.bad;
   return all ? `${feelBar(n)}<span class="small muted">${FEELINGS.good.emoji} ${Math.round((n.good / all) * 100)} %</span>`
-    : '<span class="muted small">Noch kein Feedback</span>';
+    : '';
 }
 
 /** Zwei Gewohnheiten mit demselben Namen: nachfragen, außer sie sind ausdrücklich so gewollt */
@@ -80,7 +80,6 @@ export function render() {
       <div><p class="eyebrow">Was dir guttut</p><h1>Gewohnheiten</h1></div>
       <button class="btn primary" data-act="new">${icon('plus', 16)} Neu</button>
     </header>
-    <p class="muted intro">Wochenziele statt Streaks: Jede Gewohnheit wächst langsam wie eine Pflanze. Ein verpasster Tag macht ihr kaum etwas aus, und bei Krankheit ruht sie. Der Verlauf zeigt die letzten 12 Wochen.</p>
     ${twinCards(rs)}
     <div class="habit-list">
       ${rs.map((r) => `
@@ -137,8 +136,8 @@ function editor(r) {
         <button type="button" class="icon-btn" data-act="mnav" data-dir="1" aria-label="Nächster Monat">${icon('right', 18)}</button>
       </div>
       <div class="mcal-grid">${WEEKDAYS.map((w) => `<span class="mcal-wd">${w}</span>`).join('')}${cells.join('')}</div>
-      <p class="muted small">${count} ${count === 1 ? 'Termin' : 'Termine'} im ${MONTHS[m.getMonth()]}. Tippe Tage an, um einen Termin hinzuzufügen oder einen einzelnen auszulassen${st.every >= 1 ? ' (gestrichelt = ausgelassen)' : ''}.</p>
-      ${ex ? `<button type="button" class="btn ghost small-btn" data-act="mreset">Einzeln angeklickte Tage zurücksetzen (${ex})</button>` : ''}
+      <p class="muted small">${count} ${count === 1 ? 'Termin' : 'Termine'} im ${MONTHS[m.getMonth()]} · Tage antippen zum Ändern</p>
+      ${ex ? `<button type="button" class="btn ghost small-btn" data-act="mreset">Angetippte Tage zurücksetzen (${ex})</button>` : ''}
     </div>`;
   };
   const refreshCal = (dlg) => { const w = dlg.querySelector('.mcal-wrap'); if (w && isFixed()) w.innerHTML = calHtml(); };
@@ -148,7 +147,7 @@ function editor(r) {
     const first = addDays(thisWeek, 7 * Math.min(st.offset, st.every - 1));
     return 'Dran: ' + [0, 1, 2].map((i) => fmtRange(addDays(first, 7 * st.every * i))).join(' · ') + ' …';
   };
-  const daysLabel = () => (isFixed() ? 'An welchen Wochentagen? (keine Auswahl = jeden Tag)' : 'Wunschtage (optional)');
+  const daysLabel = () => (isFixed() ? 'Wochentage (keine = jeden Tag)' : 'Wunschtage (optional)');
   const shower = { ...DEFAULT_SHOWER, ...(r.shower || {}) };
   const gcalVal = () => st.gcal || APP_TO_GCAL[st.color] || '2';
   const body = () => `
@@ -176,18 +175,16 @@ function editor(r) {
         </div>
       </div>
       <div class="field fb-field" ${fbHidden(st.placement) ? 'hidden' : ''}><span>Passt es da nicht, dann lieber …</span>${segmented('fallback', FALLBACKS, st.fallback, 'fb')}
-        <span class="muted small">Ist an einem Tag zur Wunschzeit kein Platz, plant die App die Gewohnheit zu dieser Zeit ein – bevor sie auf die Mini-Version ausweicht.</span>
       </div>
       <div class="field days-field" ${daysHidden() ? 'hidden' : ''}><span class="days-label">${daysLabel()}</span>
         <div class="days">${WEEKDAYS.map((w, i) => `<button type="button" class="day ${st.days.includes(i) ? 'on' : ''}" data-act="day" data-i="${i}">${w}</button>`).join('')}</div>
       </div>
       <div class="field fixed-only" ${isFixed() ? '' : 'hidden'}><span>Termine</span>
         <div class="mcal-wrap">${isFixed() ? calHtml() : ''}</div>
-        <span class="muted small">Steht fest im Plan. An Tagen, an denen du zu der Zeit arbeitest oder schläfst, fällt der Termin aus – das steht dann im Wochenplan.</span>
       </div>
       ${isNew ? '' : `<div class="field fixed-only" ${isFixed() ? '' : 'hidden'}>
         <button type="button" class="btn soft" data-act="toEvent">${icon('calendar', 16)} Als Termin führen</button>
-        <span class="muted small">Für Dinge, die einfach feststehen und kein Abhaken brauchen, zum Beispiel Essen. Der Eintrag wandert von den Gewohnheiten zu den Terminen.</span>
+        <span class="muted small">Ohne Abhaken, zum Beispiel Essen.</span>
       </div>`}
       <div class="field"><span>Farbe</span>
         <div class="colors">${COLORS.map((c) => `<button type="button" class="sw c-${c} ${c === st.color ? 'on' : ''}" data-act="color" data-c="${c}" aria-label="${c}"></button>`).join('')}</div>
@@ -196,19 +193,19 @@ function editor(r) {
         <div class="gcal-wrap">${gcalSwatches('gcal', gcalVal(), { withDefault: false })}</div>
       </div>
       <fieldset class="mini flex-only" ${isFixed() ? 'hidden' : ''}>
-        <legend>Mini-Version <span class="muted small">für Tage, an denen es eng wird</span></legend>
+        <legend>Mini-Version <span class="muted small">für volle Tage</span></legend>
         <div class="row gap">
           <label class="field grow"><span>Was</span><input name="miniName" value="${esc(r.mini?.name || '')}" placeholder="z. B. 10 Min Dehnen"></label>
           <label class="field"><span>Min</span><input type="number" name="miniDur" min="5" step="5" value="${r.mini?.dur || 10}"></label>
         </div>
       </fieldset>
       <fieldset class="mini">
-        <legend>🚿 Duschen danach <span class="muted small">wird direkt hinter der Einheit eingeplant</span></legend>
+        <legend>🚿 Duschen danach</legend>
         <label class="switch"><input type="checkbox" name="showerFull" ${shower.full ? 'checked' : ''}><span>Nach der vollen Einheit</span></label>
         <label class="switch"><input type="checkbox" name="showerMini" ${shower.mini ? 'checked' : ''}><span>Nach der Mini-Version</span></label>
         <label class="field set-row"><span>Dauer</span><span class="with-unit"><input type="number" name="showerDur" min="5" step="5" value="${shower.dur}"><em>Min</em></span></label>
       </fieldset>
-      <label class="switch"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}><span>Aktiv (pausierte werden nicht eingeplant)</span></label>
+      <label class="switch"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}><span>Aktiv</span></label>
       <div class="row between gap">
         ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Löschen</button>`}
         <button class="btn primary save-btn">Speichern</button>
@@ -280,10 +277,10 @@ function editor(r) {
           if (!form.reportValidity()) return;
           const now = collect(form);
           close();
-          const extra = now.shower.full ? ' Die Duschzeit danach entfällt.' : '';
-          if (!(await confirmSheet('Als Termin führen?', `„${now.name}“ verschwindet aus den Gewohnheiten und steht als Termin im Plan, mit denselben Tagen und Zeiten. Du findest es unter Woche → Termine.${extra} Dein bisheriges Feedback bleibt im Rückblick.`, 'Als Termin führen'))) return;
+          const extra = now.shower.full ? ' Ohne Duschzeit danach.' : '';
+          if (!(await confirmSheet('Als Termin führen?', `„${now.name}“ steht dann unter Woche → Termine, mit denselben Tagen und Zeiten.${extra} Dein Feedback bleibt.`, 'Als Termin führen'))) return;
           const n = habitToEvent(now);
-          toast(n ? `${now.name} ist jetzt ein Termin.` : `${now.name} ist aus den Gewohnheiten entfernt. Kommende Tage waren nicht ausgewählt.`);
+          toast(n ? `${now.name} ist jetzt ein Termin.` : `${now.name} ist aus den Gewohnheiten entfernt.`);
         },
         pl: (el, _, { dlg }) => {
           st.placement = el.dataset.val;
@@ -351,7 +348,7 @@ function editor(r) {
         gcal: (el) => { st.gcal = el.dataset.val; pick(el); },
         del: async (_, __, { close }) => {
           close();
-          if (await confirmSheet('Gewohnheit löschen?', `„${r.name}“ wird nicht mehr eingeplant. Dein bisheriges Feedback bleibt im Rückblick erhalten.`, 'Löschen', true)) {
+          if (await confirmSheet('Gewohnheit löschen?', `Dein Feedback zu „${r.name}“ bleibt im Rückblick.`, 'Löschen', true)) {
             remove('routines', r.id);
             unplan(r.id);
             toast('Gelöscht');
@@ -366,10 +363,10 @@ function editor(r) {
           close();
           if (isFixed() || wasFixed) {
             // Feste Zeiten gleich in die vorhandenen Wochenpläne ab dieser Woche eintragen
-            const n = replanAll();
-            toast(n ? `Gespeichert – ${n === 1 ? 'in den Wochenplan' : `in ${n} Wochenplänen`} eingetragen.` : 'Gespeichert – erscheint im nächsten Wochenplan.');
+            replanAll();
+            toast('Gespeichert');
           } else {
-            toast('Gespeichert – wirkt beim nächsten Planvorschlag.');
+            toast('Gespeichert');
           }
         },
       },
