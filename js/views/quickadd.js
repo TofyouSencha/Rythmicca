@@ -3,14 +3,15 @@
 
 import { icon } from '../ui.js';
 import { getState } from '../store.js';
-import { today, nowMin, hhmm } from '../time.js';
+import { today, nowMin, hhmm, addDays } from '../time.js';
 import { eventSheet, spontanSheet } from './common.js';
 import { taskSheet } from './tasks.js';
 
 /** Termin von heute: Ist es schon später als 18 Uhr, beginnt der Vorschlag zur nächsten vollen Stunde */
 function newEvent() {
   const next = Math.ceil((nowMin() + 5) / 60) * 60;
-  eventSheet({ date: today(), ...(next > 18 * 60 && next < 24 * 60 ? { start: hhmm(next), end: hhmm(next + 120) } : {}) });
+  if (next >= 24 * 60) { eventSheet({ date: addDays(today(), 1) }); return; } // nach Mitternacht ist der neue Tag gemeint
+  eventSheet({ date: today(), ...(next > 18 * 60 ? { start: hhmm(next), end: hhmm(next + 120) } : {}) });
 }
 
 const ITEMS = {

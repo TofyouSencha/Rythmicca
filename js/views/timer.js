@@ -137,7 +137,7 @@ function tick() {
 }
 
 function change(patch) { Object.assign(t, patch); save(); tick(); }
-function clear() { t = null; save(); tick(); }
+export function clear() { t = null; save(); tick(); }
 
 export function openTimer() {
   if (!t || sheet) return;
@@ -164,7 +164,7 @@ export function openTimer() {
 export function startTimer(b) {
   prepareSound();
   if (!timerFor(b)) {
-    t = { id: b.id, date: b.date, title: b.title, emoji: b.emoji, color: b.color, sec: Math.max(1, b.end - b.start) * 60, before: 0, since: Date.now(), paused: false, rung: false };
+    t = { id: b.id, refId: b.refId, date: b.date, title: b.title, emoji: b.emoji, color: b.color, sec: Math.max(1, b.end - b.start) * 60, before: 0, since: Date.now(), paused: false, rung: false };
     save();
   }
   openTimer();

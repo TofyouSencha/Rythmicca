@@ -88,6 +88,9 @@ function render() {
   const x = same ? main.querySelector('.g-scroll')?.scrollLeft : undefined;
   const gws = same ? main.querySelector('.week-grid')?.dataset.ws : undefined;
   const open = same ? new Map([...main.querySelectorAll('details[data-keep]')].map((d) => [d.dataset.keep, d.open])) : new Map();
+  // Angefangene Eingaben in einem Formular der Ansicht gehen beim Neuzeichnen nicht verloren
+  const form = same && main.querySelector('form[data-keep]:not([data-done])');
+  const typed = form ? [...form.querySelectorAll('[name]')].map((el) => [el.name, el.type === 'checkbox' ? el.checked : el.value]) : [];
   const focus = same && main.contains(document.activeElement) && document.activeElement.closest('[name], [data-act]');
   current = route();
   applyTheme();
@@ -96,6 +99,10 @@ function render() {
   main.innerHTML = ROUTES[current].view.render();
   main.dataset.view = current;
   for (const d of main.querySelectorAll('details[data-keep]')) if (open.has(d.dataset.keep)) d.open = open.get(d.dataset.keep);
+  for (const [name, v] of typed) {
+    const el = main.querySelector(`form[data-keep] [name="${name}"]`);
+    if (el) el[el.type === 'checkbox' ? 'checked' : 'value'] = v;
+  }
   // Raster: Beim Neuzeichnen derselben Woche bleibt die Stelle, sonst steht heute in der Mitte
   const g = main.querySelector('.g-scroll');
   if (g) { if (x != null && gws === main.querySelector('.week-grid').dataset.ws) g.scrollLeft = x; else centerToday(g); }
@@ -248,7 +255,7 @@ tidyTasks();
 if (oauth?.silent && oauth.context?.week) week.setWeek(oauth.context.week);
 render();
 if (oauth?.silent) window.scrollTo(0, oauth.context?.y || 0);
-initTimer((t) => complete(getPlan(weekStart(t.date)), t.id));
+initTimer((t) => complete(getPlan(weekStart(t.date)), t));
 if (oauth && !oauth.silent) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
 kickCalendar(3000);
 autoSync();

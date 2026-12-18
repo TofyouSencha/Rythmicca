@@ -152,7 +152,8 @@ export function yieldsToWork(e, shifts, s) {
 
 /** Überschneidet sich ein Zeitraum mit dem Termin (inkl. der freien Zeit davor/danach)? */
 export function hitsEvent(ev, date, start, end) {
-  return ev.date === date && start < ev.end + ev.buffer && end > ev.start - ev.buffer;
+  const k = ev.date === date ? 0 : diffDays(date, ev.date) * DAY; // auch über Mitternacht hinweg
+  return Math.abs(k) <= DAY && start < ev.end + ev.buffer + k && end > ev.start - ev.buffer + k;
 }
 
 function shiftInfo(shift, s) {
@@ -167,6 +168,11 @@ function shiftInfo(shift, s) {
 
 /** Mindestzeit zwischen Schichtende und Schlaf (Min), der Heimweg zählt mit */
 export const workToSleep = (s) => s.workToSleep ?? s.commute + s.unwindAfterWork;
+
+/** Tage, die für den Schlaf einer Woche zählen. Bis Dienstag danach, damit beide Wochen dieselbe Sonntagnacht sehen. */
+export const sleepSpan = (ws) => Array.from({ length: 10 }, (_, i) => addDays(ws, i - 1));
+
+const MIN_SLEEP = 4 * 60; // darunter zählt Schlaf mehr als die Ruhe nach der Arbeit
 
 /**
  * Schlafenszeiten für eine Folge von Tagen berechnen.
@@ -189,9 +195,15 @@ export function computeSleep(dates, shifts, s, events = []) {
   for (let i = 0; i < dates.length - 1; i++) {
     const today = info[i], tomorrow = info[i + 1];
     const lo = Math.max(today ? Math.max(today.home, today.end + workToSleep(s)) : -Infinity, evEnd[i]);
-    const hi = Math.min(tomorrow ? tomorrow.prepStart : Infinity, evWake[i + 1]) + DAY - sleep;
+    const up = Math.min(tomorrow ? tomorrow.prepStart : Infinity, evWake[i + 1]) + DAY; // dann heißt es aufstehen
+    const hi = up - sleep;
     let bed, shortBy = 0;
-    if (lo > hi) { bed = lo; shortBy = Math.round(lo - hi); }
+    if (lo > hi) {
+      bed = lo;
+      // Bleibt sonst kaum Schlaf, geht es gleich nach dem Heimweg ins Bett. Nie später, als man aufstehen muss.
+      if (up - bed < MIN_SLEEP) bed = Math.min(up, Math.max(today ? today.home : -Infinity, evEnd[i] - s.windDown, up - MIN_SLEEP));
+      shortBy = Math.round(bed - hi);
+    }
     else bed = clamp(target, lo, hi);
     nights.push({ bed, lo, hi, shortBy, forced: bed !== target });
   }
@@ -239,7 +251,7 @@ export function planWeek(p) {
   const s = p.settings;
   const rand = rng(p.seed ?? 1);
   const dates = Array.from({ length: 7 }, (_, i) => addDays(p.weekStart, i));
-  const span = [addDays(p.weekStart, -1), ...dates, addDays(p.weekStart, 7)];
+  const span = sleepSpan(p.weekStart);
   const events = (p.events || []).filter((e) => !e.deleted && e.date && e.start && e.end).map(eventBlock);
   const sleepInfo = computeSleep(span, p.shifts, s, events);
   const keep = p.keepBlocks || [];
@@ -275,9 +287,11 @@ export function planWeek(p) {
       add({ kind: 'commute', start: sh.end, end: sh.home, title: 'Heimweg', emoji: E.commuteHome });
     }
     if (D.bed != null) {
-      add({ kind: 'sleep', start: D.bed, end: sleepInfo[addDays(d, 1)].wake + DAY, title: 'Schlafen', emoji: '🌙' });
+      const up = sleepInfo[addDays(d, 1)].wake + DAY;
+      if (up - D.bed >= 5) add({ kind: 'sleep', start: D.bed, end: up, title: 'Schlafen', emoji: '🌙' });
       if (D.shortBy > 0) {
-        warnings.push({ date: d, text: `${((s.sleepHours * 60 - D.shortBy) / 60).toFixed(1).replace('.', ',')} Std Schlaf, ein ruhiger Abend tut gut.` });
+        warnings.push({ date: d, text: up - D.bed < 60 ? 'Hier bleibt kaum Zeit zum Schlafen. Ein Nickerchen davor oder danach tut gut.'
+          : `${((up - D.bed) / 60).toFixed(1).replace('.', ',')} Std Schlaf, ein ruhiger Abend tut gut.` });
       }
     }
 
@@ -291,9 +305,12 @@ export function planWeek(p) {
     }
     for (const e of events.filter((x) => x.date === d)) {
       blocks.push({ ...e });
-      busy.push([e.start - e.buffer - s.gap, e.end + e.buffer + s.gap]);
       if (sh && hitsEvent(e, d, sh.prepStart, sh.home)) warnings.push({ date: d, text: `„${e.title}“ überschneidet sich mit deiner Arbeit oder dem Weg.` });
       else if (e.start < D.wake) warnings.push({ date: d, text: `„${e.title}“ liegt in deiner Schlafenszeit.` });
+    }
+    for (const e of events) { // auch Termine, die vom Vortag hereinreichen oder kurz nach Mitternacht beginnen
+      const k = diffDays(d, e.date) * DAY;
+      if (Math.abs(k) <= DAY) busy.push([e.start + k - e.buffer - s.gap, e.end + k + e.buffer + s.gap]);
     }
     let win = subtract([[dayStart, dayEnd]], busy);
     if (d === nb.date) win = subtract(win, [[-DAY, nb.min]]);
@@ -358,6 +375,16 @@ export function planWeek(p) {
     return Math.max(-Infinity, ...events.filter((e) => e.date === d).map((e) => e.end + e.buffer));
   }
 
+  /** Steht in dieser Zeit schon etwas? Auch vom Vortag oder nach Mitternacht. */
+  function taken(d, start, end) {
+    if (events.some((e) => hitsEvent(e, d, start, end))) return true;
+    return blocks.some((b) => {
+      if (b.kind === 'sleep' || b.kind === 'winddown') return false;
+      const k = b.date === d ? 0 : diffDays(d, b.date) * DAY;
+      return Math.abs(k) <= DAY && b.start + k < end && b.end + k > start;
+    });
+  }
+
   // ---------- 3: Gewohnheiten ----------
   /**
    * findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück.
@@ -371,7 +398,7 @@ export function planWeek(p) {
       if (D.bed == null || isPast(d, D.bed - maxDur)) return null;
       const floor = Math.max(sh ? sh.home + 15 : D.wake + 60, lastEvent(d));
       for (const dur of [maxDur, minDur]) {
-        if (D.bed - dur >= floor) return { start: D.bed - dur, dur, bedtime: true };
+        if (D.bed - dur >= floor && !taken(d, D.bed - dur, D.bed)) return { start: D.bed - dur, dur, bedtime: true };
       }
       return null;
     }
@@ -408,12 +435,15 @@ export function planWeek(p) {
   }
 
   const routines = (p.routines || []).filter((r) => r.active && !r.deleted && r.perWeek > 0 && r.placement !== 'fixed');
+  // Vor dem Schlafen kommt zuletzt, weil dafür das Abschalten frei ist. Dauert es länger als das, braucht es
+  // Platz vom Abend und kommt zuerst.
+  const lateOrder = (r) => (r.placement !== 'bedtime' ? 0 : r.minDur > s.windDown ? -1 : 1);
   const tight = routines.map((r) => {
     const fb = fallbackOf(r);
     const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur, showerFor(r, false)) ||
       (fb && findSlot(r, d, r.minDur, r.minDur, showerFor(r, false), fb))).length;
     return { r, ratio: n / Math.max(1, r.perWeek) };
-  }).sort((a, b) => (a.r.placement === 'bedtime') - (b.r.placement === 'bedtime') || a.ratio - b.ratio);
+  }).sort((a, b) => lateOrder(a.r) - lateOrder(b.r) || a.ratio - b.ratio);
 
   for (const { r } of tight) {
     const fb = fallbackOf(r);
@@ -515,7 +545,8 @@ export function planWeek(p) {
       const longest = Math.max(0, ...dates.flatMap((d) => day[d].windows.map(([a, b]) => b - a)));
       unplaced.push({
         kind: 'task', refId: t.id, title: t.title,
-        reason: dates.every((d) => day[d].rest?.task || d < nb.date) ? 'Aufgaben ruhen im Urlaub und bei Krankheit.' :
+        reason: t.due && t.due < (nb.date > dates[0] ? nb.date : dates[0]) ? 'Mit einem neuen Datum bekommt sie wieder einen Platz.' :
+          dates.every((d) => day[d].rest?.task || d < nb.date) ? 'Aufgaben ruhen im Urlaub und bei Krankheit.' :
           t.dur > longest ? 'In kleinere Schritte geteilt passt sie leichter.' :
           t.due ? 'Vor der Deadline ist alles belegt.' : 'Passt nächste Woche.',
       });

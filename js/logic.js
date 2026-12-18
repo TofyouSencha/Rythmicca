@@ -1,8 +1,8 @@
 // Abgeleitete Daten und Aktionen, die mehrere Ansichten brauchen.
 
-import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines, setSettings } from './store.js';
+import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines, setSettings, setOutdated } from './store.js';
 import { spontanBlock } from './merge.js';
-import { planWeek, goalOf, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork, showerFor, fallbackOf } from './planner.js';
+import { planWeek, goalOf, computeSleep, sleepSpan, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork, showerFor, fallbackOf } from './planner.js';
 import { freeWindows, workOf, findStart, reorder } from './reorder.js';
 import { strength } from './strength.js';
 import { DEFAULT_SHOWER } from './settings-defaults.js';
@@ -47,6 +47,19 @@ export function dayType(date) {
 /** Ruht an diesem Tag etwas (krank oder Urlaub)? { routine, task } oder null */
 export const restOn = (date) => restOf(get('shifts', date), getState().settings);
 
+/**
+ * Ein früher Dienst am Dienstag danach kann über den sanften Übergang schon die Sonntagnacht verschieben.
+ * Nur dann steht er mit in der Prüfsumme: So bleiben alle anderen Pläne gültig.
+ */
+function sundayShift(ws) {
+  const { shifts, settings: s } = getState();
+  if (!s.gentleShift) return '';
+  const span = sleepSpan(ws), sun = span[7], live = Object.fromEntries(span.map((d) => [d, shifts[d]?.deleted ? undefined : shifts[d]]));
+  const ev = eventsBetween(span[0], span[9]).map(eventBlock);
+  const a = computeSleep(span, live, s, ev)[sun].bed, b = computeSleep(span.slice(0, 9), live, s, ev.filter((e) => e.date < span[9]))[sun].bed;
+  return a === b ? '' : `|S${a}`;
+}
+
 function shiftHash(ws) {
   const st = getState();
   const ev = eventsHash(ws);
@@ -55,8 +68,20 @@ function shiftHash(ws) {
     return s && !s.deleted ? `${s.type}${s.start || ''}${s.end || ''}` : '-';
   }).join('|') + '|' + JSON.stringify(planningSettingsKey(st.settings)) + (ev ? `|E${ev}` : '')
     // Die Urlaubsregeln zählen nur in Wochen mit Urlaub
-    + (weekDates(ws).some((d) => get('shifts', d)?.type === 'vacation') ? `|U${+st.settings.vacationHabits}${+st.settings.vacationTasks}` : '');
+    + (weekDates(ws).some((d) => get('shifts', d)?.type === 'vacation') ? `|U${+st.settings.vacationHabits}${+st.settings.vacationTasks}` : '')
+    + sundayShift(ws);
 }
+
+// Bis v1.30 fehlte in der Prüfsumme der Sonntag der Woche selbst. Er steht jetzt am Ende.
+const sundayKey = (ws) => { const x = get('shifts', addDays(ws, 6)); return `|So${x ? `${x.type}${x.start || ''}${x.end || ''}` : '-'}`; };
+const planHash = (ws) => shiftHash(ws) + sundayKey(ws);
+
+/** Steht am Sonntag im Plan dieselbe Schicht wie im Schichtplan? */
+function sundayFits(p) {
+  const d = addDays(p.weekStart, 6), x = get('shifts', d), b = p.blocks?.find((o) => o.kind === 'shift' && o.date === d);
+  return isShift(x) ? !!b && hhmm(b.start) === hhmm(toMin(x.start)) && hhmm(b.end) === hhmm(toMin(x.end)) : !b;
+}
+const isShift = (x) => !!(x && x.type !== 'off' && x.start && x.end);
 
 function planningSettingsKey(s) {
   const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, tiles1: _1, tiles2: _2, tiles3: _3, quickAdd: _q, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, ...rest } = s;
@@ -69,7 +94,8 @@ export function getPlan(ws) {
 
 export function planIsStale(ws) {
   const p = getPlan(ws);
-  return !!p && p.hash !== shiftHash(ws);
+  if (!p || p.hash === planHash(ws)) return false;
+  return p.hash?.includes('|So') || p.hash !== shiftHash(ws) || !sundayFits(p); // Pläne von vor v1.31 bleiben gültig, wenn sie stimmen
 }
 
 /** Einzelne Termine, die diese Woche betreffen (inkl. Vor- und Folgetag) */
@@ -120,12 +146,11 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const t = today();
   const notBefore = { date: t, min: Math.ceil((nowMin() + 10) / 15) * 15 };
   const shifts = Object.fromEntries(Object.entries(st.shifts).filter(([, v]) => !v.deleted));
-  const events = eventsBetween(addDays(ws, -1), addDays(ws, 7));
+  const events = eventsBetween(addDays(ws, -1), addDays(ws, 8));
   const evBlocks = events.map(eventBlock);
   const replan = around && old ? new Set(around) : null;
   if (replan) {
-    const span = Array.from({ length: 9 }, (_, i) => addDays(ws, i - 1));
-    const sl = computeSleep(span, shifts, st.settings, evBlocks);
+    const sl = computeSleep(sleepSpan(ws), shifts, st.settings, evBlocks);
     for (const d of weekDates(ws)) {
       const n = old.nights?.[d];
       if (!n || n.bed !== sl[d].bed || n.wake !== sl[d].wake) replan.add(d);
@@ -178,7 +203,7 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
     const k = fixedKey(b);
     if (k && oldIds.has(k)) { b.id = oldIds.get(k); oldIds.delete(k); }
   }
-  const plan = putPlan(ws, { weekStart: ws, ...res, hash: shiftHash(ws), seed });
+  const plan = putPlan(ws, { weekStart: ws, ...res, hash: planHash(ws), seed });
   if (!st.meta.onboarded) setMeta({ onboarded: true });
   return tidyTasks() ? getPlan(ws) : plan;
 }
@@ -235,6 +260,20 @@ export function applyDue(id) {
   return { to: planTask(id) || taskBlocks(id).find(upcoming) || null };
 }
 
+/** Dauer einer Aufgabe geändert: am selben Platz, wenn es passt, sonst in der nächsten Lücke. Gibt { to } zurück, wenn sie umzieht. */
+export function applyDur(id) {
+  const t = get('tasks', id), b = taskBlocks(id).find(upcoming);
+  if (!t || t.deleted || !b || b.end - b.start === t.dur) return null;
+  const end = b.start + t.dur;
+  if (b.locked || windowsOn(b.date, new Set([b.id])).free.some(([x, y]) => b.start >= x && end <= y)) {
+    const ws = weekStart(b.date);
+    putBlocks(ws, getPlan(ws).blocks.map((x) => (x.id === b.id ? { ...x, end } : x)));
+    return null;
+  }
+  dropBlocks(new Set([b.id]));
+  return { to: planTask(id) };
+}
+
 /**
  * Zeit zwischen Arbeit und Schlaf ändern und schon geplante Wochen ab dieser anpassen. Nur Tage mit neuen
  * Schlafzeiten werden neu geplant. Wochen, deren Plan schon vorher veraltet war, behalten ihren Hinweis.
@@ -254,7 +293,7 @@ function changeDays(dates, change) {
   const cur = weekStart(today());
   const home = new Set(dates.map(weekStart));
   // Ein Termin am Rand der Woche kann auch den Schlaf der Nachbarwoche verschieben
-  const weeks = new Set(dates.flatMap((d) => [weekStart(addDays(d, -1)), weekStart(d), weekStart(addDays(d, 1))]));
+  const weeks = new Set(dates.flatMap((d) => [weekStart(addDays(d, -2)), weekStart(d), weekStart(addDays(d, 1))]));
   const stale = new Map([...weeks].map((w) => [w, planIsStale(w)]));
   change();
   let planned = 0;
@@ -345,6 +384,9 @@ export function skipEvent(id, date) {
   const e = get('events', id);
   if (e?.repeat) writeEvents([[id, withSkip(e, date)]]);
 }
+
+/** Gerade gelöschten Termin zurückholen */
+export function restoreEvent(e) { writeEvents([[e.id, { ...e, deleted: false }]]); }
 
 /** Termin löschen. Von einer laufenden Serie bleibt stehen, was schon war. */
 export function removeEvent(id) {
@@ -459,12 +501,20 @@ export function updateBlock(ws, blockId, patch) {
   if (c) { put('checks', checkKey(next.date, blockId), { ...c, date: next.date, deleted: false }); remove('checks', checkKey(cur.date, blockId)); }
 }
 
+/** Block aus dem Plan nehmen. Gibt eine Funktion zurück, die das wieder rückgängig macht. */
 export function removeBlock(ws, blockId) {
   const p = getPlan(ws);
-  if (!p) return;
-  const b = p.blocks.find((x) => x.id === blockId);
-  if (b?.kind === 'routine') remove('checks', checkKey(b.date, blockId));
-  putBlocks(ws, p.blocks.filter((b) => b.id !== blockId && b.parent !== blockId));
+  if (!p) return () => {};
+  const b = p.blocks.find((x) => x.id === blockId), check = b?.kind === 'routine' && getCheck(b.date, blockId);
+  if (check) remove('checks', checkKey(b.date, blockId));
+  const gone = p.blocks.filter((b) => b.id === blockId || b.parent === blockId);
+  putBlocks(ws, p.blocks.filter((b) => !gone.includes(b)));
+  return () => { putBack(ws, gone); if (check) put('checks', checkKey(b.date, blockId), { ...check, deleted: false }); };
+}
+
+function putBack(ws, blocks) {
+  const p = getPlan(ws), have = new Set(p?.blocks.map((b) => b.id));
+  if (p) putBlocks(ws, [...p.blocks, ...blocks.filter((b) => !have.has(b.id))]);
 }
 
 /** Heute reicht die Mini-Version. `on` = false: doch wieder die volle Einheit */
@@ -496,13 +546,43 @@ export function setShower(ws, blockId, on, dur = 20) {
   putBlocks(ws, blocks.map((x) => (x.id === blockId ? { ...x, locked: true } : x)));
 }
 
-/** Gelöschte Gewohnheit oder Aufgabe auch aus den Plänen nehmen: alles ab jetzt, was nicht erledigt ist */
+/** Gelöschte Gewohnheit oder Aufgabe auch aus den Plänen nehmen: alles ab jetzt, was nicht erledigt ist. Gibt „Rückgängig“ zurück. */
 export function unplan(refId) {
-  const t = today(), n = nowMin();
+  const t = today(), n = nowMin(), undo = [];
   for (const p of list('plans')) {
     const gone = new Set(p.blocks.filter((b) => b.refId === refId && (b.date > t || (b.date === t && b.end > n)) && !getCheck(b.date, b.id)?.done).map((b) => b.id));
-    if (gone.size) putBlocks(p.weekStart, p.blocks.filter((b) => !gone.has(b.id) && !gone.has(b.parent)));
+    if (!gone.size) continue;
+    undo.push([p.weekStart, p.blocks.filter((b) => gone.has(b.id) || gone.has(b.parent))]);
+    putBlocks(p.weekStart, p.blocks.filter((b) => !gone.has(b.id) && !gone.has(b.parent)));
   }
+  return () => undo.forEach(([ws, blocks]) => putBack(ws, blocks));
+}
+
+/** Name, Symbol oder Farbe geändert: auch in den Wochenplänen ab dieser Woche */
+export function relabel(refId) {
+  const r = get('routines', refId), t = get('tasks', refId);
+  if (!r && !t) return;
+  for (const p of list('plans')) {
+    if (p.weekStart < weekStart(today()) || !p.blocks.some((b) => b.refId === refId)) continue;
+    putBlocks(p.weekStart, p.blocks.map((b) => {
+      if (b.refId !== refId) return b;
+      if (t) return b.kind === 'task' ? { ...b, title: t.title, important: !!t.important, emoji: t.important ? '⭐' : '•' } : b;
+      if (b.kind !== 'routine') return b;
+      return { ...b, title: b.mini ? r.mini?.name || b.title : r.name, emoji: r.emoji, color: r.color, ...(b.full ? { full: { ...b.full, title: r.name } } : {}) };
+    }));
+  }
+}
+
+const PLAN_FIELDS = ['perWeek', 'minDur', 'maxDur', 'placement', 'days', 'fallback', 'mini', 'shower', 'active'];
+
+/** Gewohnheit gespeichert: Pläne anpassen. `old` = Stand davor, oder null bei einer neuen. */
+export function habitChanged(id, old) {
+  const r = get('routines', id);
+  if (r.placement === 'fixed' || old?.placement === 'fixed') { replanAll(); return; } // feste Zeiten stehen gleich im Plan
+  relabel(id);
+  if (!r.active) { if (old?.active) unplan(id); return; } // pausiert: macht sofort Platz
+  if (old && PLAN_FIELDS.every((k) => JSON.stringify(old[k] ?? null) === JSON.stringify(r[k] ?? null))) return;
+  for (const p of list('plans')) if (p.weekStart >= weekStart(today())) setOutdated(p.weekStart);
 }
 
 /**
@@ -643,12 +723,17 @@ export function openRest() {
   if (!getPlan(weekStart(t))) return [];
   return blocksOn(t).filter((b) => isOpen(b) && !b.spontan && !b.fixed && !rest?.[b.kind])
     .map((b) => ({ b, state: b.end <= n ? 'missed' : b.start <= n ? 'now' : 'next' }))
+    // Verpasste Aufgabe, die schon einen neuen Platz hat: Dort bleibt sie
+    .filter(({ b, state }) => state !== 'missed' || b.kind !== 'task' || !taskBlocks(b.refId).some((x) => x.id !== b.id && upcoming(x)))
     .filter(({ b, state }) => state !== 'next' || (!b.locked && get('routines', b.refId)?.placement !== 'bedtime'));
 }
 
 /** Freie Zeit an einem Tag nach heute, nach Plan */
 function windowsOn(d, except = new Set()) {
-  const s = getState().settings, t = today(), blocks = blocksOn(d).filter((b) => !except.has(b.id) && !except.has(b.parent));
+  const s = getState().settings, t = today();
+  // Ein Termin, der vor 4 Uhr beginnt, steht beim Vortag, kann aber bis in diesen Tag reichen
+  const early = eventsBetween(d, d).map(eventBlock).filter((b) => b.start < DAY_START);
+  const blocks = [...blocksOn(d), ...early].filter((b) => !except.has(b.id) && !except.has(b.parent));
   return { work: workOf(blocks), blocks, free: freeWindows(blocks, nightOf(d), s, d === t ? Math.ceil((nowMin() + 5) / 5) * 5 : null) };
 }
 

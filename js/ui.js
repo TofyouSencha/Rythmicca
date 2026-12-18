@@ -161,7 +161,8 @@ export function openSheet({ title, body, handlers = {}, onClose, wide = false, c
     if (type === 'click' && act === '__restore') { restore(); return; }
     if (type === 'click' && act === '__forget') { writeDraft(draft.key, null); dlg.querySelector('.draft-bar')?.remove(); return; }
     const fn = handlers[type]?.[act];
-    if (fn) { if (type === 'submit') e.preventDefault(); fn(el, e, { close, dlg }); }
+    if (fn && type === 'submit') e.preventDefault();
+    if (fn && !closing) fn(el, e, { close, dlg }); // geht schon zu: kein zweites Speichern durch Doppeltippen
   };
   dlg.addEventListener('click', route('click'));
   dlg.addEventListener('change', route('change'));
@@ -190,8 +191,15 @@ export function confirmSheet(title, text, okLabel = 'OK', danger = false) {
   });
 }
 
+/** Nur das erste Symbol (höchstens zwei). Manche bestehen aus vielen Zeichen: 👨‍👩‍👧 */
+export function emojiOf(text, max = 2) {
+  const s = String(text || '').trim();
+  return (globalThis.Intl?.Segmenter ? [...new Intl.Segmenter('de', { granularity: 'grapheme' }).segment(s)].map((x) => x.segment) : [...s]).slice(0, max).join('');
+}
+
 let toastTimer = null;
-export function toast(msg) {
+/** Kurze Meldung. `action` = { label, run } zeigt dazu einen Knopf, z. B. „Rückgängig“. */
+export function toast(msg, action = null) {
   let el = document.getElementById('toast');
   if (!el) {
     el = document.createElement('div');
@@ -200,9 +208,16 @@ export function toast(msg) {
     document.body.appendChild(el);
   }
   el.textContent = msg;
+  el.classList.toggle('has-act', !!action);
+  const hide = () => el.classList.remove('show', 'has-act');
+  if (action) {
+    const b = Object.assign(document.createElement('button'), { type: 'button', textContent: action.label });
+    b.addEventListener('click', () => { hide(); action.run(); });
+    el.append(' ', b);
+  }
   el.classList.add('show');
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+  toastTimer = setTimeout(hide, action ? 6000 : 2600);
 }
 
 /** Spalten am PC: col('a', …) – auf dem Handy stehen sie einfach untereinander. Leere Spalten fallen weg. */

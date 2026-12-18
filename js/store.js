@@ -62,8 +62,8 @@ let state = load();
 const listeners = new Set();
 
 function load() {
+  const raw = localStorage.getItem(KEY);
   try {
-    const raw = localStorage.getItem(KEY);
     if (raw) {
       const s = JSON.parse(raw);
       s.settings = withDefaults(s.settings);
@@ -79,7 +79,10 @@ function load() {
       if (cleanupSeeds(s) + joinTwins(s) + settleChecks(s)) localStorage.setItem(KEY, JSON.stringify(s));
       return s;
     }
-  } catch (e) { console.warn('Konnte Daten nicht laden', e); }
+  } catch (e) {
+    console.warn('Konnte Daten nicht laden', e);
+    try { localStorage.setItem(`${KEY}-defekt`, raw); } catch { /* kein Platz */ } // nicht überschreiben, was sich vielleicht noch retten lässt
+  }
   return seed();
 }
 
@@ -127,6 +130,12 @@ export function putBlocks(ws, blocks) {
   if (!state.plans[ws]) return;
   state.plans[ws] = patchBlocks(state.plans[ws], blocks);
   emit('plans');
+}
+
+/** Plan passt nicht mehr zu den Gewohnheiten: Die Woche zeigt „Plan aktualisieren“. Nur ein Hinweis, also ohne Zeitstempel. */
+export function setOutdated(ws) {
+  if (state.plans[ws]) state.plans[ws] = { ...state.plans[ws], hash: 'geändert' };
+  emit('meta');
 }
 
 /**
@@ -355,9 +364,24 @@ export function snapshot() {
   return { ...rest, meta: { onboarded: meta?.onboarded } };
 }
 
+/** Nur, womit die App etwas anfangen kann: Ein kaputter Eintrag in einer Datei soll nicht alles lahmlegen */
+function usable(data) {
+  const isObj = (x) => !!x && typeof x === 'object' && !Array.isArray(x), day = /^\d{4}-\d{2}-\d{2}$/;
+  const fits = {
+    shifts: (x, k) => day.test(k) && (x.deleted || ['early', 'late', 'off', 'vacation', 'sick'].includes(x.type)), days: (x, k) => day.test(k),
+    routines: (x) => x.deleted || (typeof x.name === 'string' && x.minDur > 0),
+    tasks: (x) => x.deleted || (typeof x.title === 'string' && x.dur > 0),
+    events: (x) => x.deleted || (day.test(x.date) && !!x.start && !!x.end),
+    checks: (x) => x.deleted || day.test(x.date),
+    plans: (x, k) => x.deleted || (day.test(k) && x.weekStart === k && Array.isArray(x.blocks) && x.blocks.every((b) => isObj(b) && day.test(b.date) && Number.isFinite(b.start) && Number.isFinite(b.end))),
+  };
+  return { ...data, settings: isObj(data.settings) ? data.settings : {}, meta: isObj(data.meta) ? data.meta : {},
+    ...Object.fromEntries(COLLECTIONS.map((c) => [c, Object.fromEntries(Object.entries(isObj(data[c]) ? data[c] : {}).filter(([k, x]) => isObj(x) && fits[c](x, k)))])) };
+}
+
 /** Sicherung laden: wird mit den vorhandenen Daten zusammengeführt, neuere Einträge gewinnen */
 export function importData(data) {
-  take(data, { first: true });
+  take(usable(data), { first: true });
   state.meta = { ...state.meta, onboarded: true };
   emit('import');
 }
