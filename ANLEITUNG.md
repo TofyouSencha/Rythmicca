@@ -155,6 +155,7 @@ Daten überall gleich.
 - **Aufgaben mit Deadline:** Jede Aufgabe steht nur einmal im Plan und nie nach ihrer Deadline. Trägst du die
   Deadline später ein oder ziehst sie vor, rückt die Aufgabe von selbst auf einen Platz davor.
 - **Datum eintippen:** Tag, Monat, Jahr, z. B. 24.12.2026. „24.12.“ reicht auch, die Punkte setzen sich von selbst.
+- **Schlafstunden:** In **Woche** steht bei jeder Nacht unter der Schlafenszeit, wie viele Stunden Schlaf geplant sind.
 - **Vergangenes ist grau:** In **Woche** und im Tagesablauf auf **Heute** wird alles grau, sobald es vorbei ist.
   Farbig bleibt, was noch kommt.
 - **Verschieben per Ziehen:** In **Woche** Gewohnheiten und Aufgaben mit der Maus ziehen – auch auf
