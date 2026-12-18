@@ -645,7 +645,8 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 .g-col { position: relative; background: var(--surface-2); border-radius: 18px; overflow: hidden; }
 .g-col.today { box-shadow: inset 0 0 0 1.5px var(--accent); }
 .g-sleep { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--k-wind) 12%, transparent) 6px 7px); }
-.g-sleep span { position: absolute; top: 4px; left: 6px; font-size: 11px; color: var(--k-wind); font-weight: 600; }
+.g-sleep span { position: absolute; top: 4px; left: 6px; font-size: 11px; line-height: 1.35; color: var(--k-wind); font-weight: 500; white-space: nowrap; }
+.g-sleep b { display: block; font-weight: 700; }
 .g-blk {
   position: absolute; left: 3px; right: 3px; border-radius: 10px; background: var(--kb);
   padding: 2px 6px 2px 11px; overflow: hidden; cursor: pointer;

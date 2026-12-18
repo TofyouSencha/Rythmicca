@@ -179,7 +179,7 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`)}` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.29 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.30 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

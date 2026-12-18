@@ -192,6 +192,12 @@ function eventsCard() {
     </section>`;
 }
 
+/** Geplanter Schlaf in der Nacht nach diesem Tag: "8,5 Std", oder leer */
+function sleepHours(plan, d) {
+  const b = plan.blocks.find((x) => x.kind === 'sleep' && x.date === d);
+  return b ? `${String(Math.round((b.end - b.start) / 6) / 10).replace('.', ',')} Std` : '';
+}
+
 function weekGrid(plan) {
   const dates = weekDates(ws);
   const nights = plan.nights || {};
@@ -200,7 +206,7 @@ function weekGrid(plan) {
   const sp = plan.blocks.filter((b) => b.spontan); // darf auch vor dem Aufstehen oder nach der Schlafenszeit liegen
   const lo = Math.floor(Math.min(Math.min(...wakes, 7 * 60) - 30, ...sp.map((b) => b.start)) / 60) * 60;
   const lates = plan.blocks.filter((b) => b.kind === 'event' || b.spontan).map((b) => b.end);
-  const hi = Math.ceil((Math.max(...beds, ...lates, 23 * 60) + 30) / 60) * 60;
+  const hi = Math.ceil(Math.max(...beds.map((b) => b + 55), ...lates.map((e) => e + 30), 23 * 60 + 30) / 60) * 60;
   // px pro Minute: am PC so hoch, dass die ganze Woche auf den Bildschirm passt
   const k = isWide.matches ? Math.round(100 * Math.min(1.2, Math.max(0.62, (window.innerHeight - 170) / (hi - lo)))) / 100 : 0.62;
   const H = (hi - lo) * k;
@@ -211,7 +217,7 @@ function weekGrid(plan) {
     const bs = plan.blocks.filter((b) => b.date === d && b.kind !== 'sleep');
     const shade = [];
     if (n.wake != null && n.wake > lo) shade.push(`<div class="g-sleep" style="top:0;height:${(n.wake - lo) * k}px"></div>`);
-    if (n.bed != null && n.bed < hi) shade.push(`<div class="g-sleep" style="top:${(n.bed - lo) * k}px;height:${(hi - n.bed) * k}px"><span>${fmt(n.bed)}</span></div>`);
+    if (n.bed != null && n.bed < hi) shade.push(`<div class="g-sleep" style="top:${(n.bed - lo) * k}px;height:${(hi - n.bed) * k}px"><span>${fmt(n.bed)}<b>${sleepHours(plan, d)}</b></span></div>`);
     return `<div class="g-col ${d === today() ? 'today' : ''}" data-date="${d}" style="height:${H}px">
       ${shade.join('')}
       ${bs.map((b) => {
@@ -241,7 +247,7 @@ function dayCards(plan) {
     return `<details class="card day-card ${d === today() ? 'today' : past ? 'past' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
       <summary>
         <span class="dc-title">${WEEKDAYS[i]} ${parseIso(d).getDate()}.</span>
-        <span class="dc-meta">${n.wake != null ? `☀ ${fmt(n.wake)}` : ''} ${n.bed != null ? `· 🌙 ${fmt(n.bed)}` : ''}</span>
+        <span class="dc-meta">${n.wake != null ? `☀ ${fmt(n.wake)}` : ''} ${n.bed != null ? `· 🌙 ${[fmt(n.bed), sleepHours(plan, d)].filter(Boolean).join(' · ')}` : ''}</span>
       </summary>
       <div class="blk-list">${bs.map((b) => blockRow(b, { showNow: true })).join('') || '<p class="muted small">Nichts geplant.</p>'}</div>
     </details>`;
