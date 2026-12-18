@@ -7,6 +7,7 @@ import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setSh
 import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
+import { dateInput } from '../datefield.js';
 import { startTimer, timeable, timerFor } from './timer.js';
 import { FLOWERS, TREES, MINIS, plantOf, sprite, grow, blockOf } from '../garden.js';
 
@@ -474,7 +475,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
   };
   const buffers = [...new Set([0, 15, 30, 45, 60, 90, 120, v.buffer])].sort((a, b) => a - b);
   const nextDay = (f) => { f.querySelector('.ev-next').hidden = !(f.end.value && f.start.value && toMin(f.end.value) <= toMin(f.start.value)); };
-  let lastStart = v.start, lastDate = v.date, single = null;
+  let lastDate = v.date, single = null;
   const body = () => `
       ${r && on ? `<div class="occ">
         <p><strong>${fmtDateLong(on)}</strong><br><span class="muted small">Gehört zu einer Serie: ${esc(repeatText(e))}</span></p>
@@ -487,7 +488,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
         <label class="field"><span>Was?</span><input name="title" value="${esc(v.title)}" placeholder="z. B. Verabredung mit Alex" required autocomplete="off" ${isNew && !instead ? 'autofocus' : ''}></label>
         <div class="chips" role="group" aria-label="Symbol">${[...new Set([v.emoji, ...EVENT_EMOJIS])].map((x) =>
           `<button type="button" class="chip ev-emo ${x === v.emoji ? 'on' : ''}" data-act="evEmoji" data-val="${esc(x)}" aria-pressed="${x === v.emoji}">${esc(x)}</button>`).join('')}</div>
-        <label class="field"><span class="date-label">${v.rep === 'no' ? 'Tag' : 'Beginnt am'}</span><input type="date" name="date" value="${v.date}" data-act="evDate" required></label>
+        <label class="field"><span class="date-label">${v.rep === 'no' ? 'Tag' : 'Beginnt am'}</span>${dateInput('date', v.date, 'data-act="evDate" required')}</label>
         <div class="row gap">
           <label class="field grow"><span>Beginn</span>${timeInput('start', v.start, 'data-act="evStart" required')}</label>
           <label class="field grow"><span>Ende</span>${timeInput('end', v.end, 'data-act="evEnd" required')}</label>
@@ -498,7 +499,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           <div class="field rep-days" ${weekly() ? '' : 'hidden'}><span>An diesen Tagen</span>
             <div class="days">${WEEKDAYS.map((w, i) => `<button type="button" class="day ${v.days.includes(i) ? 'on' : ''}" data-act="evDay" data-i="${i}" aria-pressed="${v.days.includes(i)}">${w}</button>`).join('')}</div>
           </div>
-          <label class="field"><span>Letzter Tag (leer = ohne Ende)</span><input type="date" name="until" value="${r?.until || ''}" data-act="evUntil"></label>
+          <label class="field"><span>Letzter Tag (leer = ohne Ende)</span>${dateInput('until', r?.until, 'data-act="evUntil"')}</label>
           <label class="switch"><input type="checkbox" name="overWork" ${v.overWork ? 'checked' : ''}><span>Auch an Arbeitstagen eintragen</span></label>
           ${v.skip.length ? `<button type="button" class="btn ghost small-btn" data-act="evUnskip">Ausgelassene Termine wieder aufnehmen (${v.skip.length})</button>` : ''}
           <p class="muted small rep-next" role="status"></p>
@@ -521,7 +522,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
       get: () => ({ emoji: v.emoji, rep: v.rep, days: v.days, skip: v.skip }),
       set: (d) => Object.assign(v, d),
       html: body,
-      after: (dlg) => { const f = dlg.querySelector('form'); lastStart = f.start.value || lastStart; lastDate = f.date.value || lastDate; nextDay(f); showRepeat(f); },
+      after: (dlg) => { const f = dlg.querySelector('form'); lastDate = f.date.value || lastDate; nextDay(f); showRepeat(f); },
     },
     handlers: {
       click: {
@@ -565,13 +566,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           showRepeat(el.form);
         },
         evUntil: (el) => preview(el.form),
-        // Beginn verschoben: Das Ende wandert mit, die Dauer bleibt gleich
-        evStart: (el) => {
-          const f = el.form;
-          if (el.value && f.end.value) f.end.value = hhmm(toMin(f.end.value) + toMin(el.value) - toMin(lastStart));
-          if (el.value) lastStart = el.value;
-          nextDay(f);
-        },
+        evStart: (el) => nextDay(el.form), // das Ende bleibt, wie es eingetragen ist
         evEnd: (el) => nextDay(el.form),
       },
       submit: {
@@ -618,7 +613,7 @@ export function shiftSheet(date) {
       return `<p class="muted">${type === 'sick'
         ? 'Gute Besserung! Gewohnheiten und Aufgaben ruhen.'
         : `Schöne Zeit! ${also ? `${also} laufen weiter.` : 'Gewohnheiten und Aufgaben ruhen.'}`}</p>
-        <label class="field"><span>Bis einschließlich</span><input type="date" name="until" value="${date}" min="${date}" max="${addDays(date, 59)}" required></label>`;
+        <label class="field"><span>Bis einschließlich</span>${dateInput('until', date, `min="${date}" max="${addDays(date, 59)}" required`)}</label>`;
     }
     return type === 'off'
       ? '<p class="muted">Frei 🌿</p>'

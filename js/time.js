@@ -118,6 +118,26 @@ export function diffDays(a, b) {
   return Math.round((parseIso(b) - parseIso(a)) / 864e5);
 }
 
+/** "2026-12-24" -> "24.12.2026" */
+export function fmtDateNum(isoStr) { return isoStr.split('-').reverse().join('.'); }
+
+/**
+ * Getipptes Datum in deutscher Reihenfolge lesen: "24.12.2026", "24.12.26", "24.12." oder "24122026".
+ * Ohne Jahr ist das nächste Mal gemeint. Gibt "2026-12-24" zurück, oder null.
+ */
+export function parseDate(text, from = today()) {
+  const s = String(text).trim();
+  const m = /^(\d{1,2})[.\-/ ]+(\d{1,2})(?:[.\-/ ]+(\d{4}|\d{2})?)?$/.exec(s) || /^(\d{2})(\d{2})(\d{4}|\d{2})?$/.exec(s);
+  if (!m) return null;
+  const make = (y) => {
+    const d = new Date(y, m[2] - 1, m[1]);
+    return d.getMonth() === m[2] - 1 && d.getDate() === Number(m[1]) ? iso(d) : null;
+  };
+  if (m[3]) return make(Number(m[3]) + (m[3].length === 2 ? 2000 : 0));
+  const y = parseIso(from).getFullYear(), d = make(y);
+  return d && d >= from ? d : make(y + 1) || d;
+}
+
 /** "Di, 15. Dez" */
 export function fmtDateShort(isoStr) {
   const d = parseIso(isoStr);

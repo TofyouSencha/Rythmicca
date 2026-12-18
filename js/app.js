@@ -1,6 +1,7 @@
 import { subscribe, getState, setExported } from './store.js';
 import { weekStart, today as todayIso, setTimeFormat } from './time.js';
 import './timefield.js';
+import './datefield.js';
 import { importSheet } from './views/import.js';
 import { icon, toast, confirmSheet } from './ui.js';
 import * as google from './google.js';
@@ -14,7 +15,7 @@ import * as settings from './views/settings.js';
 import { initTimer, openTimer, timerRunning } from './views/timer.js';
 import { complete } from './views/common.js';
 import { renderQuickAdd, quickAddOpen } from './views/quickadd.js';
-import { getPlan } from './logic.js';
+import { getPlan, tidyTasks } from './logic.js';
 
 const ROUTES = {
   heute: { view: today, label: 'Heute', icon: 'today' },
@@ -102,7 +103,7 @@ function render() {
   window.scrollTo(0, y);
 }
 
-const typing = () => main.contains(document.activeElement) && document.activeElement.matches('textarea, select, input:not([type=checkbox])');
+const typing = () => main.contains(document.activeElement) && (document.activeElement.matches('textarea, select, input:not([type=checkbox])') || !!document.activeElement.closest('date-field'));
 
 // Mehrere Änderungen hintereinander ergeben ein einziges Neuzeichnen. Tippt gerade jemand in ein Feld
 // der Ansicht, wartet es, bis das Feld verlassen ist – sonst wäre der angefangene Text weg.
@@ -172,6 +173,7 @@ function kickCalendar(delay) {
 }
 
 subscribe((reason) => {
+  if (reason === 'sync' || reason === 'import') tidyTasks(); // zwei Geräte haben dieselbe Aufgabe eingeplant
   refresh(); // auch bei offenem Sheet: Der Hintergrund stimmt dann schon
   if (!['sync', 'meta'].includes(reason)) google.scheduleSync();
   if (['plans', 'settings', 'routines', 'sync', 'import'].includes(reason)) kickCalendar();
@@ -242,6 +244,7 @@ async function startGate() {
   return false;
 }
 
+tidyTasks();
 if (oauth?.silent && oauth.context?.week) week.setWeek(oauth.context.week);
 render();
 if (oauth?.silent) window.scrollTo(0, oauth.context?.y || 0);

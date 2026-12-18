@@ -1,8 +1,9 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateShort, uid, today, weekStart } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { taskSchedule, toggleTask, unplan, planTask, getPlan } from '../logic.js';
+import { taskSchedule, toggleTask, unplan, planTask, applyDue, getPlan } from '../logic.js';
 import { taskPlant } from './common.js';
+import { dateInput } from '../datefield.js';
 
 let showDone = false;
 
@@ -71,7 +72,7 @@ export function render() {
         <select name="dur" aria-label="Dauer">
           ${durOptions()}
         </select>
-        <input type="date" name="due" aria-label="Deadline (optional)">
+        ${dateInput('due', '', 'aria-label="Deadline (optional)"')}
         <label class="switch small"><input type="checkbox" name="important"><span>wichtig</span></label>
         <button class="btn primary">${icon('plus', 16)} Hinzufügen</button>
       </div>
@@ -114,7 +115,7 @@ export function taskSheet() {
         <label class="field"><span>Was?</span><input name="title" required autofocus autocomplete="off"></label>
         <div class="row gap">
           <label class="field grow"><span>Dauer</span><select name="dur">${durOptions()}</select></label>
-          <label class="field grow"><span>Deadline (optional)</span><input type="date" name="due"></label>
+          <label class="field grow"><span>Deadline (optional)</span>${dateInput('due')}</label>
         </div>
         <label class="switch"><input type="checkbox" name="important"><span>Wichtig</span></label>
         ${planned ? '<label class="switch"><input type="checkbox" name="plan" checked><span>Gleich einplanen<br><span class="muted small">in die nächste freie Lücke</span></span></label>' : ''}
@@ -139,7 +140,7 @@ function editor(t) {
         <label class="field"><span>Titel</span><input name="title" value="${esc(t.title)}" required></label>
         <div class="row gap">
           <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" step="5" value="${t.dur}"></label>
-          <label class="field grow"><span>Deadline</span><input type="date" name="due" value="${t.due || ''}"></label>
+          <label class="field grow"><span>Deadline</span>${dateInput('due', t.due)}</label>
         </div>
         <label class="switch"><input type="checkbox" name="important" ${t.important ? 'checked' : ''}><span>Wichtig</span></label>
         <label class="field"><span>Notiz</span><textarea name="note" rows="2">${esc(t.note || '')}</textarea></label>
@@ -157,6 +158,8 @@ function editor(t) {
             due: f.get('due') || null, important: f.get('important') === 'on', note: String(f.get('note') || '').trim(),
           });
           close();
+          const moved = applyDue(t.id);
+          if (moved) toast(moved.to ? `Neu eingeplant: ${dayName(moved.to.date)}, ${fmt(moved.to.start)}` : 'Vor der Deadline ist gerade keine Lücke frei');
         },
       },
       click: { del: (_, __, { close }) => { remove('tasks', t.id); unplan(t.id); close(); toast('Gelöscht'); } },
