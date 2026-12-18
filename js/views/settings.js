@@ -7,7 +7,9 @@ import { widgetHelp } from './widget.js';
 import { fmt, fmtClock, toMin } from '../time.js';
 import { timeInput } from '../timefield.js';
 import { getState, setSettings, snapshot, importData, resetAll } from '../store.js';
-import { applyEmojis } from '../logic.js';
+import { applyEmojis, setWorkToSleep } from '../logic.js';
+import { workToSleep } from '../planner.js';
+import { SHIFT_DEFAULTS } from './common.js';
 import { PLACES, position } from '../astro.js';
 import { BETA } from '../env.js';
 
@@ -110,6 +112,7 @@ export function render() {
   const s = getState().settings;
   const gs = google.getStatus();
   const wake = fmt(toMin(s.bedtime) + s.sleepHours * 60);
+  const lateEnd = toMin(SHIFT_DEFAULTS.late.end);
 
   let googleCard;
   if (BETA) {
@@ -137,7 +140,8 @@ export function render() {
       ${num('sleepHours', 'Schlafdauer', s.sleepHours, 'Std', 0.25, 5, 11)}
       <p class="hint">→ Aufstehen an freien Tagen um ${wake}</p>
       ${num('windDown', 'Abschalten vorher', s.windDown)}
-      ${num('unwindAfterWork', 'Runterkommen nach der Schicht', s.unwindAfterWork)}
+      ${num('workToSleep', 'Zeit zwischen Arbeit und Schlaf', workToSleep(s), 'Min', 15, 0, 240)}
+      <p class="hint">→ Nach Arbeit bis ${fmt(lateEnd)} schläfst du frühestens um ${fmt(lateEnd + Math.max(s.commute, workToSleep(s)))}</p>
       <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>`)}
 
     ${foldCard('arbeit', `💼 Arbeit`, `
@@ -175,14 +179,17 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`)}` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.27 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.28 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {
   change: {
     num: (el) => {
       const v = Number(el.value);
-      if (Number.isFinite(v)) setSettings({ [el.name]: v });
+      if (!Number.isFinite(v)) return;
+      if (el.name === 'workToSleep') {
+        if (setWorkToSleep(Math.max(0, Math.min(240, Math.round(v))))) toast('Plan angepasst ✓');
+      } else setSettings({ [el.name]: v });
     },
     text: (el) => { if (el.value) setSettings({ [el.name]: el.value }); },
     bool: (el) => setSettings({ [el.name]: el.checked }),

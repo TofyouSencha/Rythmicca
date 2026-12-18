@@ -46,6 +46,27 @@ assert.equal(fmt(sl['2026-12-13'].bed), '20:55');
 assert.equal(fmt(res.nights['2026-12-16'].bed), '22:30');
 // Nach Spätschicht bis 22:00: Heim 22:15 + 45 Min -> 23:00
 assert.equal(fmt(res.nights['2026-12-17'].bed), '23:00');
+// Zeit zwischen Arbeit und Schlaf: zählt ab Schichtende, der Heimweg ist drin
+{
+  const bed = (patch, d = '2026-12-17') => computeSleep(['2026-12-16', '2026-12-17', '2026-12-18', '2026-12-19'], shifts, { ...s, ...patch })[d];
+  assert.equal(bed({ workToSleep: 150 }).bed, 24 * 60 + 30);
+  assert.equal(bed({ workToSleep: 60 }).bed, 23 * 60, 'gleich wie bisher');
+  assert.equal(bed({ workToSleep: 60, commute: 40 }).bed, 23 * 60, 'längerer Weg verschiebt nichts, solange er hineinpasst');
+  assert.equal(bed({ workToSleep: 0 }).bed, 22 * 60 + 30, 'nie vor der Ziel-Schlafenszeit');
+  assert.equal(bed({ workToSleep: 150 }, '2026-12-16').bed, 22 * 60 + 30, 'freie Tage bleiben');
+  assert.ok(bed({ workToSleep: 150 }, '2026-12-18').shortBy > bed({}, '2026-12-18').shortBy, 'kurze Nacht wird benannt');
+  // Die gewonnene Zeit bleibt frei: nach der Spätschicht nur Heimweg, Abschalten und die Gewohnheit vor dem Schlafen
+  for (let seed = 1; seed <= 20; seed++) {
+    const many = [...tasks, ...Array.from({ length: 12 }, (_, i) => ({ id: `x${i}`, title: `A${i}`, dur: 30, important: false }))];
+    const rs = [...routines, { id: 'yoga', name: 'Yoga', emoji: '🧘', minDur: 20, maxDur: 30, perWeek: 7, placement: 'lateEvening', mini: null, active: true, days: [] }];
+    const r = planWeek({ weekStart: week, settings: { ...s, workToSleep: 180 }, shifts, routines: rs, tasks: many, seed });
+    for (const d of ['2026-12-17', '2026-12-18']) {
+      const end = r.blocks.find((b) => b.date === d && b.kind === 'shift').end;
+      const after = r.blocks.filter((b) => b.date === d && b.start >= end && !['commute', 'winddown', 'sleep'].includes(b.kind) && b.refId !== 'lesen');
+      assert.deepEqual(after.map((b) => b.title), [], `${d}: Abend nach der Spätschicht bleibt frei`);
+    }
+  }
+}
 // Gewohnheiten
 const count = (id) => res.blocks.filter((b) => b.refId === id).length;
 assert.equal(count('sport'), 2);

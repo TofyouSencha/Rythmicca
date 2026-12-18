@@ -1,6 +1,6 @@
 // Abgeleitete Daten und Aktionen, die mehrere Ansichten brauchen.
 
-import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines } from './store.js';
+import { getState, put, putPlan, putBlocks, remove, list, get, setMeta, joinRoutines, setSettings } from './store.js';
 import { spontanBlock } from './merge.js';
 import { planWeek, goalOf, computeSleep, eventBlock, hitsEvent, restOf, fixedOn, occursOn, occurrences, yieldsToWork, showerFor, fallbackOf } from './planner.js';
 import { freeWindows, workOf, findStart, reorder } from './reorder.js';
@@ -59,8 +59,8 @@ function shiftHash(ws) {
 }
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, tiles1: _1, tiles2: _2, tiles3: _3, quickAdd: _q, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, ...rest } = s;
-  return rest;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, tiles1: _1, tiles2: _2, tiles3: _3, quickAdd: _q, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, ...rest } = s;
+  return workToSleep == null ? rest : { ...rest, workToSleep }; // noch nie eingestellt: Pläne von vor v1.28 bleiben gültig
 }
 
 export function getPlan(ws) {
@@ -177,6 +177,18 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const plan = putPlan(ws, { weekStart: ws, ...res, hash: shiftHash(ws), seed });
   if (!st.meta.onboarded) setMeta({ onboarded: true });
   return plan;
+}
+
+/**
+ * Zeit zwischen Arbeit und Schlaf ändern und schon geplante Wochen ab dieser anpassen. Nur Tage mit neuen
+ * Schlafzeiten werden neu geplant. Wochen, deren Plan schon vorher veraltet war, behalten ihren Hinweis.
+ * Gibt die Zahl der angepassten Wochen zurück.
+ */
+export function setWorkToSleep(min) {
+  const weeks = list('plans').map((p) => p.weekStart).filter((w) => w >= weekStart(today()) && !planIsStale(w));
+  setSettings({ workToSleep: min });
+  for (const w of weeks) generatePlan(w, { around: [] });
+  return weeks.length;
 }
 
 // ---------- Einzelne Termine ----------
