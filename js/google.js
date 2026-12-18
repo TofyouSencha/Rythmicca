@@ -79,19 +79,7 @@ function startRedirect({ silent = false, context = null } = {}) {
   if (silent) q.set('prompt', 'none'); else if (!isLinked()) q.set('prompt', 'consent');
   if (isLinked() && account()) q.set('login_hint', account());
   const url = `https://accounts.google.com/o/oauth2/v2/auth?${q}`;
-  if (silent) {
-    // Während des kurzen Sprungs zu Google steht der Startbildschirm statt einer leeren Seite
-    const el = globalThis.document?.getElementById('splash-msg');
-    const root = globalThis.document?.documentElement;
-    if (el) {
-      el.textContent = 'Anmeldung wird erneuert …';
-      if (root.classList.contains('booted')) root.classList.add('splash-quick'); // schon offen: ohne Sonnenaufgang
-      root.classList.add('splash-wait');
-      root.classList.remove('booted');
-    }
-    location.replace(url);
-    return;
-  }
+  if (silent) { location.replace(url); return; }
   // kurz warten, damit gerade Geändertes sicher gespeichert ist
   setTimeout(() => location.assign(url), 120);
 }
@@ -120,7 +108,7 @@ export function renewDue() {
 /** Ist Google wirklich erreichbar? Sonst landete man statt in der App auf einer Fehlerseite des Browsers. */
 async function reachable() {
   try {
-    await fetch('https://accounts.google.com/gsi/client', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(2000) });
+    await fetch('https://accounts.google.com/gsi/client', { method: 'HEAD', mode: 'no-cors', cache: 'no-store', signal: AbortSignal.timeout(1500) });
     return true;
   } catch { return false; }
 }
@@ -130,12 +118,13 @@ let renewing = false;
  * Anmeldung ohne Zutun erneuern, falls nötig. `calm()` sagt, ob die Seite gerade verlassen werden darf,
  * `context()` liefert, was nach der Rückkehr wiederhergestellt werden soll. Gibt true zurück, wenn es losgeht.
  */
-export async function renewSilently(calm, context = () => null) {
+export async function renewSilently(calm, context = () => null, onGo = () => {}) {
   if (renewing || !renewDue() || !calm()) return false;
   renewing = true;
   try {
     if (!(await reachable()) || !renewDue() || !calm()) return false;
     localStorage.setItem(TRIED_KEY, String(Date.now()));
+    onGo();
     startRedirect({ silent: true, context: context() });
     return true;
   } finally { renewing = false; }

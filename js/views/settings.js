@@ -109,7 +109,7 @@ function geminiCard() {
 }
 
 const autoLoginSwitch = () => `
-      <label class="switch gap-top"><input type="checkbox" data-act="autoLogin" ${google.autoLogin() ? 'checked' : ''}><span>Automatisch angemeldet bleiben<br><span class="muted small">Ist die Anmeldung abgelaufen, springt die App beim Öffnen kurz zu Google und sofort zurück. Gilt nur für dieses Gerät.</span></span></label>`;
+      <label class="switch gap-top"><input type="checkbox" data-act="autoLogin" ${google.autoLogin() ? 'checked' : ''}><span>Automatisch angemeldet bleiben<br><span class="muted small">Ist die Anmeldung abgelaufen, erneuert die App sie beim Öffnen hinter dem Startbild oder wenn du sie verlässt. Gilt nur für dieses Gerät.</span></span></label>`;
 
 export function render() {
   const s = getState().settings;
@@ -194,7 +194,7 @@ export function render() {
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>
     </section>` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.22 · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.23 · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

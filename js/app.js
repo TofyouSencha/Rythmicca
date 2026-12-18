@@ -181,38 +181,35 @@ window.addEventListener('rhythmus:full', () => toast('Der Speicher dieses Gerät
 google.onStatus(() => renderChrome());
 
 // ---------- Abgleich ohne Zutun ----------
-// Beim Öffnen und Zurückkehren: Anmeldung erneuern, falls abgelaufen, sonst gleich abgleichen. Die Seite
-// wird dafür kurz verlassen, deshalb nie, während jemand tippt, ein Fenster offen ist oder ein Timer läuft.
+// Google gibt nur Schlüssel für eine Stunde. Erneuert wird er nie, während du hinschaust (die Seite muss dafür
+// kurz zu Google): beim Öffnen hinter dem Startbild, bevor die App erscheint, und sonst, wenn du die App
+// verlässt. Nie, wenn gerade ein Fenster offen ist, etwas halb getippt ist oder ein Timer läuft.
 
-let touched = Date.now(); // letzte Berührung oder Taste
-for (const type of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(type, () => { touched = Date.now(); }, { capture: true, passive: true });
-let owed = false; // Erneuern stand an, ging aber gerade nicht
+const busy = () => !!document.querySelector('dialog[open]') || quickAddOpen() || typing()
+  || document.body.classList.contains('is-dragging') || timerRunning() || !!location.search;
 
-const free = () => document.visibilityState === 'visible' && !document.querySelector('dialog[open]') && !quickAddOpen() && !typing()
-  && !document.body.classList.contains('is-dragging') && !timerRunning() && !location.search;
+function autoSync() { if (google.hasToken()) google.syncNow(); }
 
-async function autoSync(idle = 0) {
-  const seen = touched;
-  const calm = () => free() && (idle ? Date.now() - touched >= idle : touched === seen);
-  if (await google.renewSilently(calm, () => ({ y: Math.round(scrollY), week: week.shownWeek() }))) return true; // die App ist gleich wieder da
-  owed = google.renewDue();
-  if (google.hasToken() && !idle) google.syncNow();
-  return false;
+/** Beim Verlassen der App: abgelaufene Anmeldung im Hintergrund erneuern. Zurück geht es ohne Startbild. */
+async function renewInBackground() {
+  if (!google.renewDue() || busy()) return;
+  await google.renewSilently(() => document.visibilityState === 'hidden' && !busy(),
+    () => ({ y: Math.round(scrollY), week: week.shownWeek() }),
+    () => { try { sessionStorage.setItem('rhythmus.quickStart', '1'); } catch { /* egal */ } });
 }
 
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') {
-    refresh(); // Datum/Uhrzeit aktualisieren
-    registration?.update().catch(() => {});
-    autoSync();
-    kickCalendar(1500);
-  }
+  if (document.visibilityState === 'hidden') { renewInBackground(); return; }
+  refresh(); // Datum/Uhrzeit aktualisieren
+  registration?.update().catch(() => {});
+  autoSync();
+  kickCalendar(1500);
 });
-// Jede Minute die "Jetzt"-Markierung aktualisieren. Warten Änderungen auf die Anmeldung, wird sie in einer ruhigen Minute erneuert.
+// Jede Minute die "Jetzt"-Markierung aktualisieren und Liegengebliebenes abgleichen
 setInterval(() => {
   if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
   refresh();
-  if (owed || google.syncPending()) autoSync(60_000);
+  if (google.syncPending()) autoSync();
 }, 60_000);
 
 // Beta: deutlich gekennzeichnet, mit einem Knopf, um die Daten der Hauptversion neu zu holen
@@ -231,15 +228,28 @@ if (BETA) {
   document.body.prepend(bar);
 }
 
+// Start: Ist die Anmeldung abgelaufen, geht es zuerst kurz zu Google. Das Startbild wartet so lange mit
+// dem Sonnenaufgang (index.html setzt dafür schon vorab die Klasse "gate"), die App erscheint erst danach.
+if (await startGate()) await new Promise(() => {}); // die Seite geht gleich zu Google
+
+async function startGate() {
+  const root = document.documentElement;
+  if (!oauth && !location.search && google.renewDue()) {
+    root.classList.add('gate');
+    if (await google.renewSilently(() => true)) return true;
+  }
+  root.classList.remove('gate');
+  return false;
+}
+
 if (oauth?.silent && oauth.context?.week) week.setWeek(oauth.context.week);
 render();
 if (oauth?.silent) window.scrollTo(0, oauth.context?.y || 0);
 initTimer((t) => complete(getPlan(weekStart(t.date)), t.id));
 if (oauth && !oauth.silent) toast(oauth.ok ? 'Mit Google verbunden ✓' : oauth.error);
 kickCalendar(3000);
-// Startbildschirm: Ist die Anmeldung abgelaufen, bleibt er stehen, bis die App von Google zurück ist –
-// so sieht man die App nur einmal, fertig. Sonst geht er, sobald die Sonne oben ist.
-autoSync().then((leaving) => { if (!leaving) hideSplash(); });
+autoSync();
+hideSplash(); // sobald die Sonne oben ist
 
 async function hideSplash() {
   const root = document.documentElement, splash = document.getElementById('splash');
