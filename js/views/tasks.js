@@ -2,7 +2,7 @@ import { esc, icon, openSheet, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateShort, uid, today, weekStart } from '../time.js';
 import { list, put, remove, get } from '../store.js';
 import { taskSchedule, toggleTask, unplan, planTask, applyDue, applyDur, relabel, tidyTasks, getPlan } from '../logic.js';
-import { taskPlant } from './common.js';
+import { taskPlant, calField, calOf, followImportant } from './common.js';
 import { dateInput } from '../datefield.js';
 
 let showDone = false;
@@ -95,11 +95,11 @@ export function render() {
 
 const durOptions = () => [15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${fmtDur(m)}</option>`).join('');
 
-function addTask(f) {
-  const id = uid();
+function addTask(form) {
+  const id = uid(), f = new FormData(form), important = f.get('important') === 'on';
   put('tasks', id, {
     id, title: String(f.get('title')).trim(), dur: Number(f.get('dur')) || 30, due: f.get('due') || null,
-    important: f.get('important') === 'on', done: false, createdAt: Date.now(),
+    important, cal: calOf(form, 'task', { important }), done: false, createdAt: Date.now(),
   });
   return id;
 }
@@ -117,14 +117,15 @@ export function taskSheet() {
           <label class="field grow"><span>Dauer</span><select name="dur">${durOptions()}</select></label>
           <label class="field grow"><span>Deadline (optional)</span>${dateInput('due', '', `min="${today()}"`)}</label>
         </div>
-        <label class="switch"><input type="checkbox" name="important"><span>Wichtig</span></label>
+        <label class="switch"><input type="checkbox" name="important" data-act="imp"><span>Wichtig</span></label>
+        ${calField('task', {})}
         ${planned ? '<label class="switch"><input type="checkbox" name="plan" checked><span>Gleich einplanen<br><span class="muted small">in die nächste freie Lücke</span></span></label>' : ''}
         <div class="row end"><button class="btn primary">${icon('plus', 16)} Hinzufügen</button></div>
       </form>`,
-    handlers: { submit: { save: (form, _, { close }) => {
+    handlers: { change: { imp: followImportant }, submit: { save: (form, _, { close }) => {
       const f = new FormData(form);
       if (!String(f.get('title')).trim()) return;
-      const id = addTask(f), b = f.get('plan') === 'on' ? planTask(id) : null;
+      const id = addTask(form), b = f.get('plan') === 'on' ? planTask(id) : null;
       close();
       toast(b ? `Eingeplant: ${dayName(b.date)}, ${fmt(b.start)}` : f.get('plan') === 'on' ? 'Hinzugefügt, kommt beim nächsten Planen dran' : 'Hinzugefügt');
     } } },
@@ -142,7 +143,8 @@ function editor(t) {
           <label class="field grow"><span>Dauer (Min)</span><input type="number" name="dur" min="5" max="720" step="5" value="${t.dur}"></label>
           <label class="field grow"><span>Deadline</span>${dateInput('due', t.due)}</label>
         </div>
-        <label class="switch"><input type="checkbox" name="important" ${t.important ? 'checked' : ''}><span>Wichtig</span></label>
+        <label class="switch"><input type="checkbox" name="important" data-act="imp" ${t.important ? 'checked' : ''}><span>Wichtig</span></label>
+        ${calField('task', t)}
         <label class="field"><span>Notiz</span><textarea name="note" rows="2">${esc(t.note || '')}</textarea></label>
         <div class="row between gap">
           <button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Löschen</button>
@@ -150,12 +152,13 @@ function editor(t) {
         </div>
       </form>`,
     handlers: {
+      change: { imp: followImportant },
       submit: {
         save: (form, _, { close }) => {
-          const f = new FormData(form);
+          const f = new FormData(form), important = f.get('important') === 'on';
           put('tasks', t.id, {
             title: String(f.get('title')).trim(), dur: Math.max(5, Number(f.get('dur')) || 30),
-            due: f.get('due') || null, important: f.get('important') === 'on', note: String(f.get('note') || '').trim(),
+            due: f.get('due') || null, important, cal: calOf(form, 'task', { ...t, important }), note: String(f.get('note') || '').trim(),
           });
           close();
           relabel(t.id);
@@ -178,7 +181,7 @@ export const handlers = {
     add: (form) => {
       const f = new FormData(form);
       if (!String(f.get('title') || '').trim()) return;
-      addTask(f);
+      addTask(form);
       form.dataset.done = '1';
       toast('Hinzugefügt');
       requestAnimationFrame(() => document.querySelector('.quick-add [name=title]')?.focus());

@@ -888,11 +888,14 @@ dialog.sheet.closing { animation: down .16s ease forwards; }
 .gchip-btn:hover { border-color: var(--muted); }
 .cal-title { margin: 16px 0 4px; }
 .cal-rows { display: grid; margin-bottom: 14px; }
-.cal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; border-bottom: 1px solid var(--line); min-height: 46px; }
-.cal-row:last-child { border-bottom: 0; }
+.cal-item { border-bottom: 1px solid var(--line); }
+.cal-item:last-child { border-bottom: 0; }
+.cal-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 0; min-height: 46px; }
+.cal-each { margin: -4px 0 10px 54px; font-size: 14px; }
+.cal-each summary { color: var(--muted); cursor: pointer; padding: 6px 0; }
+.cal-each summary span { margin-left: 4px; font-variant-numeric: tabular-nums; }
+.cal-foot { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--line); }
 .cal-row .switch { flex: 1; }
-.cal-row.sub { padding-left: 50px; }
-.cal-sub { font-size: 14.5px; color: var(--ink-2); }
 
 /* ---------- Jetzt & gleich ---------- */
 .now-next { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 8px; }

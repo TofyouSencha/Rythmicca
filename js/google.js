@@ -513,7 +513,7 @@ export async function exportWeek(plan, onProgress = () => {}) {
     }
     tick();
   });
-  markSynced(plan);
+  markSynced(ws, sigOf(events)); // was wirklich übertragen wurde: Inzwischen Geändertes folgt im nächsten Durchgang
   return { total: events.length, changed: total };
 }
 
@@ -521,9 +521,8 @@ export async function exportWeek(plan, onProgress = () => {}) {
 
 const CAL_SYNC_KEY = `${PREFIX}calSynced`;
 
-function calSig(plan) {
-  return hash(JSON.stringify(planEvents(plan).map((e) => [e.extendedProperties.private.blockId, e.extendedProperties.private.sig])));
-}
+const sigOf = (events) => hash(JSON.stringify(events.map((e) => [e.extendedProperties.private.blockId, e.extendedProperties.private.sig])));
+const calSig = (plan) => sigOf(planEvents(plan));
 
 function readSynced() { try { return JSON.parse(localStorage.getItem(CAL_SYNC_KEY) || '{}'); } catch { return {}; } }
 
@@ -531,10 +530,10 @@ function readSynced() { try { return JSON.parse(localStorage.getItem(CAL_SYNC_KE
 // Änderungen von einem anderen Gerät oder direkt im Kalender wieder geradegerückt.
 const verified = new Set();
 
-function markSynced(plan) {
-  verified.add(plan.weekStart);
+function markSynced(ws, sig) {
+  verified.add(ws);
   const m = readSynced();
-  m[plan.weekStart] = calSig(plan);
+  m[ws] = sig;
   localStorage.setItem(CAL_SYNC_KEY, JSON.stringify(m));
 }
 

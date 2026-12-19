@@ -419,7 +419,7 @@ export function habitToEvent(r) {
   const t = today(), start = toMin(r.time), end = start + r.minDur;
   const doneToday = list('checks').some((c) => c.refId === r.id && c.date === t && c.done);
   const from = end <= nowMin() || doneToday ? addDays(t, 1) : t;
-  const base = { title: r.name, emoji: r.emoji, start: r.time, end: hhmm(end), buffer: 0, note: '', overWork: false, deleted: false };
+  const base = { title: r.name, emoji: r.emoji, start: r.time, end: hhmm(end), buffer: 0, note: '', overWork: false, deleted: false, cal: r.cal == null ? null : calChoice('event', null, r.cal) };
   const writes = [];
   const add = (o) => { const id = uid(); writes.push([id, { ...base, ...o, id }]); };
   const every = Number(r.every ?? 1);
@@ -585,16 +585,51 @@ export function habitChanged(id, old) {
   for (const p of list('plans')) if (p.weekStart >= weekStart(today())) setOutdated(p.weekStart);
 }
 
+// Was in den Kalender kommt: Die Einstellungen legen es je Art fest (`export`). Gewohnheiten, Aufgaben und
+// Termine können davon abweichen (`cal`: true oder false, sonst wie ihre Art).
+const CAL_ITEMS = { routine: 'routines', task: 'tasks', event: 'events' };
+
+/** Grundregel für eine Art. Weniger wichtige Aufgaben haben eine eigene, anfangs dieselbe wie wichtige. */
+export function calDefault(kind, rec = null) {
+  const ex = getState().settings.export;
+  return kind === 'task' && !rec?.important ? ex.taskRest ?? ex.task : ex[kind];
+}
+
+/** Kommt diese Gewohnheit, Aufgabe oder dieser Termin in den Kalender? */
+export const itemInCalendar = (kind, rec) => rec?.cal ?? calDefault(kind, rec);
+
+/** Eine Auswahl, die der Grundregel entspricht, wird nicht eigens gemerkt: Der Eintrag folgt ihr dann weiter */
+export const calChoice = (kind, rec, on) => (on === calDefault(kind, rec) ? null : on);
+
+export function setItemCalendar(kind, id, on) {
+  const rec = get(CAL_ITEMS[kind], id);
+  if (rec) put(CAL_ITEMS[kind], id, { cal: calChoice(kind, rec, on) });
+}
+
+/** Grundregel ändern, `key` = Schlüssel in `export` */
+export function setKindCalendar(key, on) {
+  const ex = getState().settings.export;
+  setSettings({ export: { ...ex, taskRest: ex.taskRest ?? ex.task, [key]: on } });
+}
+
+function inCalendar(b, plan) {
+  if (b.kind === 'shower') { // gehört zu seiner Gewohnheit: nie allein im Kalender
+    const p = plan.blocks.find((x) => x.id === b.parent);
+    return calDefault('shower') && (!p || inCalendar(p, plan));
+  }
+  if (!CAL_ITEMS[b.kind]) return calDefault(b.kind);
+  return itemInCalendar(b.kind, get(CAL_ITEMS[b.kind], b.refId) || b);
+}
+
 /**
  * Was aus einem Plan in den Kalender gehört (Google und .ics), gemäß den Einstellungen.
  * `remind` = Minuten vorher erinnern; bei Terminen rechtzeitig vor der freigehaltenen Zeit.
  */
 export function calendarBlocks(plan) {
-  const ex = getState().settings.export;
   const ahead = { routine: 10, task: 10, winddown: 0 };
   return plan.blocks
     .map((b) => (b.kind === 'sleep' ? { ...b, id: `${b.id}-bed`, kind: 'bedtime', title: 'Schlafenszeit', end: b.start + 15, emoji: '🌙' } : b))
-    .filter((b) => ex[b.kind])
+    .filter((b) => inCalendar(b, plan))
     .map((b) => ({ ...b, remind: b.kind === 'event' ? (b.buffer || 0) + 15 : ahead[b.kind] }));
 }
 

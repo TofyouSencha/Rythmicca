@@ -5,7 +5,7 @@ import { list, put, remove, get, twinOf } from '../store.js';
 import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, unplan, strengths, habitChanged, joinHabits, habitToEvent } from '../logic.js';
 import { fixedActive, fixedOn } from '../planner.js';
 import { timeInput } from '../timefield.js';
-import { feelBar, strengthRow } from './common.js';
+import { feelBar, strengthRow, calField, calOf } from './common.js';
 
 /** Farbe, mit der die Gewohnheit im Google Kalender steht */
 const calHex = (r) => GCAL_COLORS[r.gcalColor || APP_TO_GCAL[r.color] || '2']?.hex || '#33B679';
@@ -205,6 +205,7 @@ function editor(r) {
         <label class="switch"><input type="checkbox" name="showerMini" ${shower.mini ? 'checked' : ''}><span>Nach der Mini-Version</span></label>
         <label class="field set-row"><span>Dauer</span><span class="with-unit"><input type="number" name="showerDur" min="5" max="120" step="5" value="${shower.dur}"><em>Min</em></span></label>
       </fieldset>
+      ${calField('routine', r)}
       <label class="switch"><input type="checkbox" name="active" ${r.active ? 'checked' : ''}><span>Aktiv</span></label>
       <div class="row between gap">
         ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Löschen</button>`}
@@ -243,6 +244,7 @@ function editor(r) {
       mini: miniName ? { name: miniName, dur: Math.max(5, Number(f.get('miniDur')) || 10) } : null,
       active: f.get('active') === 'on',
       gcalColor: st.gcal,
+      cal: calOf(form, 'routine', r),
       shower: { full: f.get('showerFull') === 'on', mini: f.get('showerMini') === 'on', dur: Math.max(5, Number(f.get('showerDur')) || 20) },
       deleted: false,
     };
