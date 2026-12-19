@@ -260,7 +260,9 @@ html:not(.settled) #view .col > *, html:not(.settled) #view > .card { content-vi
 .icon-btn:hover, .icon-btn.on { background: var(--surface); border-color: var(--line); }
 .ok-line.ask { color: var(--ink-2); }
 .ok-line.ask svg { display: none; }
-.to-edit { text-align: center; margin-top: 14px; }
+.done-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-top: 14px; padding-top: 8px; border-top: 1px solid var(--line); }
+.done-foot:empty { display: none; }
+.done-foot .cal-foot { margin: 0; padding: 6px 0; border: 0; }
 .link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .file-btn { cursor: pointer; }
 .sync-badge { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); }

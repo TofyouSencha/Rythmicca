@@ -164,7 +164,7 @@ export function habitDaySheet(refId, date) {
 /** Dasselbe Fenster wie nach dem Abhaken. Noch offen: Erst eine Auswahl oder „Erledigt“ trägt etwas ein. */
 function dayBlockSheet(plan, b) {
   const done = isDone(b);
-  doneSheet(b, { later: done, open: !done, edit: b.spontan ? null : () => blockSheet(plan, b.id, { edit: true }) });
+  doneSheet(b, { later: done, open: !done, cal: true, edit: b.spontan ? null : () => blockSheet(plan, b.id, { edit: true }) });
 }
 
 const pickerHtml = (items, cur) => `
@@ -211,8 +211,9 @@ function weekPlant(ws) {
 }
 
 /** Nach dem Abhaken: volle Einheit oder Mini-Version, Pflanze aussuchen, dann Gefühl und Notiz. Ein Tipp speichert sofort.
- *  `later` = schon länger erledigt, `open` = noch nicht abgehakt, `edit` = öffnet das Fenster zum Verschieben */
-function doneSheet(b, { later = false, open = false, edit = null } = {}) {
+ *  `later` = schon länger erledigt, `open` = noch nicht abgehakt, `edit` = öffnet das Fenster zum Verschieben,
+ *  `cal` = mit Schalter für den Google Kalender */
+function doneSheet(b, { later = false, open = false, edit = null, cal = false } = {}) {
   const c = getCheck(b.date, b.id) || {};
   let feeling = c.feeling || null, flower = c.flower || null, mini = !!(c.done ? c : b).mini;
   const before = flower, wasMini = mini;
@@ -259,7 +260,7 @@ function doneSheet(b, { later = false, open = false, edit = null } = {}) {
       ${b.spontan ? `<button class="btn ghost danger-text" data-act="unSpontan">${icon('trash', 16)} Entfernen</button>` : later ? '<button class="btn ghost" data-act="uncheck">Haken entfernen</button>' : `<button class="btn ghost" data-act="skip">${past ? 'Diesmal' : 'Heute'} nicht – auch okay</button>`}
       <button class="btn primary" data-act="save">${ask() ? 'Erledigt' : 'Fertig'}</button>
     </div>
-    ${edit ? '<p class="to-edit"><button type="button" class="link" data-act="edit">Verschieben oder ändern</button></p>' : ''}`;
+    ${edit || cal ? `<div class="done-foot">${edit ? '<button type="button" class="link" data-act="edit">Bearbeiten</button>' : ''}${cal ? calFoot(b, null, true) : ''}</div>` : ''}`;
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
     body: body(),
@@ -326,6 +327,7 @@ function doneSheet(b, { later = false, open = false, edit = null } = {}) {
         },
       },
       change: {
+        cal: onCalFoot,
         spStart: (el) => {
           if (!el.value) return;
           let start = toMin(el.value);
@@ -396,7 +398,7 @@ export function blockSheet(plan, id, { edit = false } = {}) {
   }
   const b = findBlock(plan, id);
   if (!b) return;
-  if (b.spontan && isDone(b)) { doneSheet(b, { later: true }); return; }
+  if (b.spontan && isDone(b)) { doneSheet(b, { later: true, cal: true }); return; }
   if (b.kind === 'routine' && b.date < today() && !edit) { dayBlockSheet(plan, b); return; }
   const editable = b.kind === 'routine' || b.kind === 'task';
   if (b.kind === 'shower') {
@@ -500,8 +502,8 @@ export function followImportant(el) {
   if (cal && cal.checked === calDefault('task', { important: !el.checked })) cal.checked = calDefault('task', { important: el.checked });
 }
 
-/** Schalter unter dem Fenster eines Blocks: wirkt sofort, für die ganze Gewohnheit bzw. diese Art von Eintrag */
-function calFoot(b, plan) {
+/** Schalter unter dem Fenster eines Blocks: wirkt sofort, für die ganze Gewohnheit bzw. diese Art von Eintrag. `short` = ohne Namen */
+function calFoot(b, plan, short = b.kind === 'task') {
   if (!showCal()) return '';
   const item = b.kind === 'routine' || b.kind === 'task', rec = item && get(b.kind === 'routine' ? 'routines' : 'tasks', b.refId);
   const key = b.kind === 'sleep' ? 'bedtime' : b.kind;
@@ -512,7 +514,7 @@ function calFoot(b, plan) {
   }
   const on = item ? itemInCalendar(b.kind, rec) : calDefault(key);
   return `<label class="switch cal-foot"><input type="checkbox" data-act="cal" data-kind="${key}" data-id="${item ? b.refId : ''}" ${on ? 'checked' : ''}>
-    <span>${b.kind === 'task' ? '' : `${esc(item ? rec.name : CAL_LABEL[key].replace(' (Erinnerung)', ''))}<br>`}${b.kind === 'task' ? 'Im Google Kalender' : '<span class="muted small">im Google Kalender</span>'}</span></label>`;
+    <span>${short ? '' : `${esc(item ? rec.name : CAL_LABEL[key].replace(' (Erinnerung)', ''))}<br>`}${short ? 'Im Google Kalender' : '<span class="muted small">im Google Kalender</span>'}</span></label>`;
 }
 const onCalFoot = (el) => { if (el.dataset.id) setItemCalendar(el.dataset.kind, el.dataset.id, el.checked); else setKindCalendar(el.dataset.kind, el.checked); };
 
