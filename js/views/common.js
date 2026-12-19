@@ -3,7 +3,9 @@
 import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, uid, DAY, DAY_START, WEEKDAYS } from '../time.js';
 import { put, remove, get, getState, list, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, spareFor, usualDur, getPlan } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, spareFor, usualDur, getPlan, calDefault, itemInCalendar, calChoice, setItemCalendar, setKindCalendar } from '../logic.js';
+import * as google from '../google.js';
+import { BETA } from '../env.js';
 import { levelOf } from '../strength.js';
 import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
@@ -403,8 +405,8 @@ export function blockSheet(plan, id, { edit = false } = {}) {
       title: '🚿 Duschen',
       body: `<p class="big-time">${fmt(b.start)} – ${fmt(b.end)}</p>
         <p class="muted">Gehört zu ${parent ? `<strong>${esc(parent.title)}</strong>` : 'der Einheit davor'}.</p>
-        <div class="row end"><button class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Duschen entfernen</button></div>`,
-      handlers: { click: { del: (_, __, { close }) => { const undo = removeBlock(plan.weekStart, b.id); close(); toast('Entfernt', { label: 'Rückgängig', run: undo }); } } },
+        <div class="row end"><button class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Duschen entfernen</button></div>${calFoot(b, plan)}`,
+      handlers: { change: { cal: onCalFoot }, click: { del: (_, __, { close }) => { const undo = removeBlock(plan.weekStart, b.id); close(); toast('Entfernt', { label: 'Rückgängig', run: undo }); } } },
     });
     return;
   }
@@ -418,7 +420,8 @@ export function blockSheet(plan, id, { edit = false } = {}) {
     }[b.kind] || '';
     openSheet({
       title: `${b.emoji || ''} ${b.title}`,
-      body: `<p class="big-time">${fmt(b.start)} – ${fmt(b.end)}</p><p class="muted">${esc(info)}</p>`,
+      body: `<p class="big-time">${fmt(b.start)} – ${fmt(b.end)}</p><p class="muted">${esc(info)}</p>${calFoot(b, plan)}`,
+      handlers: { change: { cal: onCalFoot } },
     });
     return;
   }
@@ -443,12 +446,13 @@ export function blockSheet(plan, id, { edit = false } = {}) {
         <button type="button" class="btn ghost danger-text" data-act="del">${icon('trash', 16)} Aus Plan entfernen</button>
         <button class="btn primary">Speichern</button>
       </div>
-    </form>`;
+    </form>${calFoot(b, plan)}`;
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
     body,
     draft: { key: `block:${b.id}` },
     handlers: {
+      change: { cal: onCalFoot },
       submit: {
         saveBlock: (form, _, { close }) => {
           const f = new FormData(form);
@@ -474,6 +478,43 @@ export function blockSheet(plan, id, { edit = false } = {}) {
     },
   });
 }
+
+// ---------- Im Google Kalender oder nur hier ----------
+
+/** Arten von Einträgen, wie sie in den Einstellungen heißen */
+export const CAL_LABEL = {
+  shift: 'Schichten', event: 'Termine', commute: 'Wege zur Arbeit', prep: 'Fertigmachen & Essen', routine: 'Gewohnheiten', shower: 'Duschen',
+  task: 'Wichtige Aufgaben', taskRest: 'Andere Aufgaben', winddown: 'Abschalten', bedtime: 'Schlafenszeit (Erinnerung)',
+};
+/** Ohne Google braucht es die Schalter in den Fenstern nicht */
+const showCal = () => google.isLinked() || BETA;
+
+/** Schalter in den Formularen von Gewohnheit, Aufgabe und Termin */
+export const calField = (kind, rec) => (showCal()
+  ? `<label class="switch"><input type="checkbox" name="cal" ${itemInCalendar(kind, rec) ? 'checked' : ''}><span>Im Google Kalender</span></label>` : '');
+/** Auswahl aus dem Formular, oder unverändert, wenn es den Schalter nicht gibt. `rec` = Stand nach dem Speichern */
+export const calOf = (form, kind, rec) => (form.elements.cal ? calChoice(kind, rec, form.elements.cal.checked) : rec.cal ?? null);
+/** Wird eine Aufgabe wichtig (oder nicht mehr), folgt der Schalter der passenden Grundregel, außer er stand schon anders */
+export function followImportant(el) {
+  const cal = el.form.elements.cal;
+  if (cal && cal.checked === calDefault('task', { important: !el.checked })) cal.checked = calDefault('task', { important: el.checked });
+}
+
+/** Schalter unter dem Fenster eines Blocks: wirkt sofort, für die ganze Gewohnheit bzw. diese Art von Eintrag */
+function calFoot(b, plan) {
+  if (!showCal()) return '';
+  const item = b.kind === 'routine' || b.kind === 'task', rec = item && get(b.kind === 'routine' ? 'routines' : 'tasks', b.refId);
+  const key = b.kind === 'sleep' ? 'bedtime' : b.kind;
+  if (item ? !rec : !(key in CAL_LABEL)) return '';
+  if (key === 'shower') { // ohne seine Gewohnheit steht auch das Duschen nicht im Kalender
+    const p = plan.blocks.find((x) => x.id === b.parent), r = p && get('routines', p.refId);
+    if (r && !itemInCalendar('routine', r)) return '';
+  }
+  const on = item ? itemInCalendar(b.kind, rec) : calDefault(key);
+  return `<label class="switch cal-foot"><input type="checkbox" data-act="cal" data-kind="${key}" data-id="${item ? b.refId : ''}" ${on ? 'checked' : ''}>
+    <span>${b.kind === 'task' ? '' : `${esc(item ? rec.name : CAL_LABEL[key].replace(' (Erinnerung)', ''))}<br>`}${b.kind === 'task' ? 'Im Google Kalender' : '<span class="muted small">im Google Kalender</span>'}</span></label>`;
+}
+const onCalFoot = (el) => { if (el.dataset.id) setItemCalendar(el.dataset.kind, el.dataset.id, el.checked); else setKindCalendar(el.dataset.kind, el.checked); };
 
 const EVENT_EMOJIS = ['📅', '🥂', '🍽️', '🎂', '🎬', '🩺', '✂️', '☎️'];
 
@@ -550,6 +591,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           <select name="buffer">${buffers.map((m) => `<option value="${m}" ${m === v.buffer ? 'selected' : ''}>${m ? `je ${fmtDur(m)}` : 'nichts extra'}</option>`).join('')}</select>
         </label>
         <label class="field"><span>Notiz (optional)</span><textarea name="note" rows="2">${esc(v.note || '')}</textarea></label>
+        ${calField('event', v)}
         <div class="row between gap">
           ${isNew ? '<span></span>' : `<button type="button" class="btn ghost danger-text" data-act="delEvent">${icon('trash', 16)} ${r ? 'Serie löschen' : 'Löschen'}</button>`}
           <button class="btn primary">${isNew && !instead ? 'Eintragen' : 'Speichern'}</button>
@@ -621,7 +663,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           saveEvent(v.id, {
             title, emoji: v.emoji, date, start: f.get('start'), end: f.get('end'),
             buffer: Number(f.get('buffer')) || 0, note: String(f.get('note') || '').trim(),
-            repeat, overWork: !!repeat && f.get('overWork') === 'on',
+            repeat, overWork: !!repeat && f.get('overWork') === 'on', cal: calOf(form, 'event', v),
           }, { instead });
           close();
           const when = repeat ? repeatText({ repeat }) : fmtDateShort(date);

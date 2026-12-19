@@ -5,12 +5,12 @@ import * as google from '../google.js';
 import { download } from '../ics.js';
 import { clear as clearTimer } from './timer.js';
 import { widgetHelp } from './widget.js';
-import { fmt, fmtClock, toMin, iso } from '../time.js';
+import { fmt, fmtClock, fmtDateShort, today, toMin, iso } from '../time.js';
 import { timeInput } from '../timefield.js';
-import { getState, setSettings, snapshot, importData, resetAll } from '../store.js';
-import { applyEmojis, setWorkToSleep } from '../logic.js';
+import { getState, setSettings, snapshot, importData, resetAll, list } from '../store.js';
+import { applyEmojis, setWorkToSleep, calDefault, itemInCalendar, setItemCalendar, setKindCalendar, nextOf, repeatText } from '../logic.js';
 import { workToSleep } from '../planner.js';
-import { SHIFT_DEFAULTS } from './common.js';
+import { SHIFT_DEFAULTS, CAL_LABEL } from './common.js';
 import { PLACES, position } from '../astro.js';
 import { BETA, PREFIX } from '../env.js';
 
@@ -47,34 +47,45 @@ function num(name, label, value, unit = 'Min', step = 5, min = 0, max = 600) {
 }
 
 // [Export-Schalter, Farbschlüssel, Bezeichnung]
-const CAL_ROWS = [
-  ['shift', 'shift', 'Schichten'],
-  ['event', 'event', 'Termine'],
-  ['commute', 'commute', 'Wege zur Arbeit'],
-  ['prep', 'prep', 'Fertigmachen & Essen'],
-  ['routine', null, 'Gewohnheiten'],
-  ['shower', 'shower', 'Duschen'],
-  ['task', 'taskImportant', 'Wichtige Aufgaben'],
-  [null, 'task', 'Andere Aufgaben'],
-  ['winddown', 'winddown', 'Abschalten'],
-  ['bedtime', 'bedtime', 'Schlafenszeit (Erinnerung)'],
-];
+const COLOR_KEY = { routine: null, task: 'taskImportant', taskRest: 'task' }; // sonst heißen beide gleich
+const CAL_ROWS = Object.entries(CAL_LABEL).map(([key, label]) => [key, key in COLOR_KEY ? COLOR_KEY[key] : key, label]);
 const COLOR_LABEL = Object.fromEntries(CAL_ROWS.filter((r) => r[1]).map((r) => [r[1], r[2]]));
 
+/** Gewohnheiten, Aufgaben und Termine einer Art, die noch anstehen: [Art, Einträge] */
+function calItems(key) {
+  const t = today();
+  if (key === 'routine') return ['routine', list('routines').filter((r) => r.active).map((r) => ({ r, name: `${r.emoji || ''} ${r.name}` }))];
+  if (key === 'event') {
+    return ['event', list('events').map((r) => ({ r, at: r.repeat ? nextOf(r) : r.date >= t && r.date })).filter((x) => x.at)
+      .sort((a, b) => a.at.localeCompare(b.at)).map(({ r, at }) => ({ r, name: `${r.emoji || '📅'} ${r.title}`, sub: r.repeat ? repeatText(r) : fmtDateShort(at) }))];
+  }
+  if (key === 'task' || key === 'taskRest') return ['task', list('tasks').filter((x) => !x.done && !!x.important === (key === 'task')).map((r) => ({ r, name: r.title }))];
+  return [null, []];
+}
+
+/** Aufklappbare Liste unter einer Art: Jeder Eintrag lässt sich einzeln an- oder abwählen */
+function calEach(key) {
+  const [kind, items] = calItems(key);
+  if (!items.length) return '';
+  const on = items.filter((x) => itemInCalendar(kind, x.r)).length;
+  return `<details class="cal-each" data-keep="cal-${key}"><summary>Einzeln auswählen <span>${on} von ${items.length}</span></summary>
+    ${items.map((x) => `<label class="switch"><input type="checkbox" data-act="calOne" data-val="${kind}" data-id="${x.r.id}" ${itemInCalendar(kind, x.r) ? 'checked' : ''}><span>${esc(x.name)}${x.sub ? `<br><span class="muted small">${esc(x.sub)}</span>` : ''}</span></label>`).join('')}
+  </details>`;
+}
+
 function calendarCard(s) {
-  const cc = s.calColors, ex = s.export;
+  const cc = s.calColors;
   const rows = CAL_ROWS.map(([exp, col, label]) => {
-    const left = exp
-      ? `<label class="switch"><input type="checkbox" data-act="exp" name="${exp}" ${ex[exp] ? 'checked' : ''}><span>${label}</span></label>`
-      : `<span class="cal-sub">${label}</span>`;
+    const on = calDefault(exp === 'taskRest' ? 'task' : exp, { important: exp === 'task' });
+    const left = `<label class="switch"><input type="checkbox" data-act="exp" name="${exp}" ${on ? 'checked' : ''}><span>${label}</span></label>`;
     const right = col
       ? `<button type="button" class="gchip-btn" data-act="pickColor" data-key="${col}" aria-label="Farbe für ${label}: ${GCAL_COLORS[cc[col]]?.name || ''}">${gcalChip(cc[col])}</button>`
       : `<a class="small" href="#/gewohnheiten">je Gewohnheit</a>`;
-    return `<div class="cal-row ${exp ? '' : 'sub'}">${left}${right}</div>`;
+    return `<div class="cal-item"><div class="cal-row">${left}${right}</div>${calEach(exp)}</div>`;
   }).join('');
   return foldCard('kalender', `${icon('calendar', 18)} Google Kalender`, `
       <label class="switch"><input type="checkbox" data-act="bool" name="autoCalendar" ${s.autoCalendar ? 'checked' : ''}><span>Änderungen automatisch übertragen</span></label>
-      <p class="small strong cal-title">Einträge und Farben</p>
+      <p class="small strong cal-title">Was in deinen Kalender kommt</p>
       <div class="cal-rows">${rows}</div>
       <button class="btn ghost" data-act="widgetHelp">${icon('widget', 16)} Widget für den Startbildschirm</button>`);
 }
@@ -187,7 +198,7 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`)}` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.33${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.34${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {
@@ -207,7 +218,8 @@ export const handlers = {
       else if (PLACES[el.value]) setSettings({ place: { ...PLACES[el.value] } });
     },
     emoji: (el) => setEmoji(el.name, el.value),
-    exp: (el) => setSettings({ export: { ...getState().settings.export, [el.name]: el.checked } }),
+    exp: (el) => setKindCalendar(el.name, el.checked),
+    calOne: (el) => setItemCalendar(el.dataset.val, el.dataset.id, el.checked),
     importJson: async (el) => {
       const f = el.files?.[0];
       if (!f) return;

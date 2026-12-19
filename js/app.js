@@ -200,7 +200,7 @@ subscribe((reason) => {
   if (reason === 'sync' || reason === 'import') tidyTasks(); // zwei Geräte haben dieselbe Aufgabe eingeplant
   refresh(); // auch bei offenem Sheet: Der Hintergrund stimmt dann schon
   if (!['sync', 'meta'].includes(reason)) google.scheduleSync();
-  if (['plans', 'settings', 'routines', 'sync', 'import'].includes(reason)) kickCalendar();
+  if (['plans', 'settings', 'routines', 'tasks', 'events', 'sync', 'import'].includes(reason)) kickCalendar();
 });
 window.addEventListener('rhythmus:refresh', () => { refresh(); kickCalendar(1500); });
 window.addEventListener('rhythmus:full', () => toast('Der Speicher dieses Geräts ist voll. Deine letzte Änderung ist nicht gesichert.'));

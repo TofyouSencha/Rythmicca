@@ -220,6 +220,10 @@ Daten überall gleich.
 - **Uhrzeitformat:** Einstellungen → Darstellung: 24 Stunden (17:30) oder 12 Stunden (5:30 PM).
 - **Symbole:** Einstellungen → Symbole antippen, die Auswahl klappt auf: z. B. 🚌 statt 🚗 für die Anfahrt.
   Alle Karten in den Einstellungen sind zugeklappt und öffnen sich auf Tipp auf die Überschrift.
+- **Nur Wichtiges im Google Kalender:** Unter Einstellungen → Google Kalender wählst du je Art, was übertragen wird,
+  zum Beispiel keine Wege und kein Duschen. Unter „Einzeln auswählen“ geht das auch für jede Gewohnheit, jede Aufgabe
+  und jeden Termin, in beide Richtungen: Gewohnheiten aus, nur Sport an. Denselben Schalter findest du im Fenster des
+  Eintrags. Was du abwählst, verschwindet ab dieser Woche aus dem Google Kalender und bleibt in Rhythmicca.
 - **Kalenderfarben:** Einstellungen → Google Kalender. Gewohnheiten haben ihre Farbe im
   jeweiligen Gewohnheiten-Editor.
 - **Widget:** Das Listen-Widget „Termine“ der Google-Kalender-App zeigt den Kalender „Rhythmicca“.

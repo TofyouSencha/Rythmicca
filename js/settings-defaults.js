@@ -14,6 +14,7 @@ export const DEFAULT_SETTINGS = {
   taskMinFreeDay: 180,     // max. Aufgabenzeit an freien Tagen
   vacationHabits: true,    // im Urlaub Gewohnheiten einplanen
   vacationTasks: false,    // im Urlaub Aufgaben einplanen
+  // Was in den Google Kalender kommt. `taskRest` = weniger wichtige Aufgaben, fehlt anfangs und gilt dann wie `task`
   export: { shift: true, commute: true, prep: true, routine: true, shower: true, task: true, winddown: true, bedtime: true, event: true },
   // Google-Kalender-Farben (colorId 1–11, '0' = Standardfarbe des Kalenders)
   calColors: { shift: '8', commute: '8', prep: '8', shower: '8', taskImportant: '6', task: '7', winddown: '1', bedtime: '9', event: '3' },
