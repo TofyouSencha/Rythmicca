@@ -148,6 +148,23 @@ export function flowerSheet(key) {
   if (b) doneSheet(b, { later: true });
 }
 
+/** Gewohnheit an einem bestimmten Tag (Punkt im Rückblick): nachtragen oder ansehen, was eingetragen ist */
+export function habitDaySheet(refId, date) {
+  const plan = getPlan(weekStart(date));
+  const all = (plan?.blocks || []).filter((b) => b.kind === 'routine' && b.refId === refId && b.date === date);
+  const b = all.find((x) => !isDone(x)) || all[0];
+  if (b) { dayBlockSheet(plan, b); return; }
+  // Geschafft, aber nicht mehr im Plan
+  const c = list('checks').find((x) => x.kind === 'routine' && x.refId === refId && x.date === date && x.done);
+  if (c) flowerSheet(`${c.date}|${c.blockId}`);
+}
+
+/** Dasselbe Fenster wie nach dem Abhaken. Noch offen: Erst eine Auswahl oder „Erledigt“ trägt etwas ein. */
+function dayBlockSheet(plan, b) {
+  const done = isDone(b);
+  doneSheet(b, { later: done, open: !done, edit: b.spontan ? null : () => blockSheet(plan, b.id, { edit: true }) });
+}
+
 const pickerHtml = (items, cur) => `
     <div class="fl-pick ${items === TREES ? 'trees' : items === MINIS ? 'minis' : ''}" role="group" aria-label="${items === TREES ? 'Baum' : items === MINIS ? 'Mini-Pflanze' : 'Blume'} aussuchen">
       ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, items === MINIS ? 3.4 : 1.5)}</button>`).join('')}
@@ -191,19 +208,32 @@ function weekPlant(ws) {
   });
 }
 
-/** Nach dem Abhaken: volle Einheit oder Mini-Version, Pflanze aussuchen, dann Gefühl und Notiz. Ein Tipp speichert sofort. `later` = aus der Landschaft geöffnet */
-function doneSheet(b, { later = false } = {}) {
+/** Nach dem Abhaken: volle Einheit oder Mini-Version, Pflanze aussuchen, dann Gefühl und Notiz. Ein Tipp speichert sofort.
+ *  `later` = schon länger erledigt, `open` = noch nicht abgehakt, `edit` = öffnet das Fenster zum Verschieben */
+function doneSheet(b, { later = false, open = false, edit = null } = {}) {
   const c = getCheck(b.date, b.id) || {};
   let feeling = c.feeling || null, flower = c.flower || null, mini = !!(c.done ? c : b).mini;
   const before = flower, wasMini = mini;
   let spare = b.spontan && !later ? spareFor(b) : null;
   const picks = { [mini]: flower }; // je Version gemerkt: Umschalten und zurück verliert die Auswahl nicht
-  const line = () => (later ? `Geschafft am ${fmtDateLong(b.date)}` : mini ? 'Auch klein zählt! Such dir etwas aus.' : b.spontan ? 'Spontan geschafft, wie schön! Such dir eine Blume aus.' : 'Geschafft! Such dir eine Blume aus.');
+  const past = b.date < today();
+  const day = b.date === today() ? 'heute' : b.date === addDays(today(), -1) ? 'gestern' : `am ${fmtDateLong(b.date)}`;
+  const ask = () => open && !isDone(b);
+  const mark = (patch) => setCheck(b, { done: true, skipped: false, mini, ...patch });
+  let then = null;
+  const line = () => (ask() ? `${day[0].toUpperCase()}${day.slice(1)} geschafft?` : later ? `Geschafft am ${fmtDateLong(b.date)}` : mini ? 'Auch klein zählt! Such dir etwas aus.' : b.spontan ? 'Spontan geschafft, wie schön! Such dir eine Blume aus.' : 'Geschafft! Such dir eine Blume aus.');
   const chosen = () => (flower ? plantOf(flower).name : 'Noch keine ausgesucht');
   const when = () => `${fmt(b.start)} bis ${fmt(b.end)}`;
   const retime = (el, patch) => { b = changeSpontan(b, patch); el.closest('dialog').querySelector('.sp-when summary span').textContent = when(); };
+  /** Zeile und Knöpfe passend zum Stand: noch offen oder eingetragen */
+  const show = (dlg) => {
+    dlg.querySelector('.ok-line').classList.toggle('ask', ask());
+    dlg.querySelector('.ok-line span').textContent = line();
+    dlg.querySelector('.fl-name').textContent = chosen();
+    dlg.querySelector('[data-act=save]').textContent = ask() ? 'Erledigt' : 'Fertig';
+  };
   const body = () => `
-    <p class="ok-line">${icon('check', 16)} <span>${line()}</span></p>
+    <p class="ok-line ${ask() ? 'ask' : ''}">${icon('check', 16)} <span>${line()}</span></p>
     <div class="how">${segmented('how', { full: 'Volle Einheit', mini: 'Mini-Version' }, mini ? 'mini' : 'full', 'how')}</div>
     <div class="fl-swap ${mini ? 'is-mini' : ''}">${pickerHtml(FLOWERS, flower)}${pickerHtml(MINIS, flower)}</div>
     <p class="fl-name" role="status">${chosen()}</p>
@@ -224,17 +254,19 @@ function doneSheet(b, { later = false } = {}) {
     ${spare ? `<div class="sp-spare"><span><b>${esc(b.title)}</b> ist diese Woche jetzt einmal öfter dabei als gewünscht.</span>
       <button type="button" class="btn small" data-act="spare">${WEEKDAYS[weekdayIdx(spare.date)]}, ${fmt(spare.start)} weglassen</button></div>` : ''}
     <div class="row between gap wrap">
-      ${b.spontan ? `<button class="btn ghost danger-text" data-act="unSpontan">${icon('trash', 16)} Entfernen</button>` : later ? '<span></span>' : '<button class="btn ghost" data-act="skip">Heute nicht – auch okay</button>'}
-      <button class="btn primary" data-act="save">Fertig</button>
-    </div>`;
+      ${b.spontan ? `<button class="btn ghost danger-text" data-act="unSpontan">${icon('trash', 16)} Entfernen</button>` : later ? '<button class="btn ghost" data-act="uncheck">Haken entfernen</button>' : `<button class="btn ghost" data-act="skip">${past ? 'Diesmal' : 'Heute'} nicht – auch okay</button>`}
+      <button class="btn primary" data-act="save">${ask() ? 'Erledigt' : 'Fertig'}</button>
+    </div>
+    ${edit ? '<p class="to-edit"><button type="button" class="link" data-act="edit">Verschieben oder ändern</button></p>' : ''}`;
   openSheet({
     title: `${b.emoji || ''} ${b.title}`,
     body: body(),
     draft: { key: `feel:${b.date}:${b.id}` }, // nur die Notiz; alles andere wird beim Antippen gespeichert
     onClose: () => {
+      if (then) { then(); return; }
       if (flower && flower !== before) {
         grow(`${b.date}|${b.id}`);
-        toast(`${plantOf(flower).name} gepflanzt`);
+        toast(`${plantOf(flower).name} ${past ? `für ${day.replace('am ', '')} ` : ''}gepflanzt`);
       }
       const ws = weekStart(b.date);
       if (!later && isDone(b) && weekDone(ws) && !getDay(ws).weekTree) weekPlant(ws);
@@ -249,17 +281,16 @@ function doneSheet(b, { later = false } = {}) {
             dlg.querySelector('[data-act=spStart]').value = hhmm(b.start);
             dlg.querySelector('[data-act=spDur]').value = b.end - b.start;
           }
-          setCheck(b, { done: true, skipped: false, mini, flower });
+          if (!ask()) mark({ flower }); // noch offen: Die Version allein trägt nichts ein
           pick(el);
           dlg.querySelector('.fl-swap').classList.toggle('is-mini', mini);
-          dlg.querySelector('.ok-line span').textContent = line();
-          dlg.querySelector('.fl-name').textContent = chosen();
+          show(dlg);
         },
         plant: (el, _, { dlg }) => {
           flower = picks[mini] = el.dataset.val;
-          setCheck(b, { done: true, skipped: false, flower });
+          mark({ flower });
           for (const x of el.parentNode.children) { x.classList.toggle('on', x === el); x.setAttribute('aria-pressed', x === el); }
-          dlg.querySelector('.fl-name').textContent = chosen();
+          show(dlg);
         },
         spare: (el) => {
           removeBlock(weekStart(spare.date), spare.id);
@@ -267,13 +298,21 @@ function doneSheet(b, { later = false } = {}) {
           spare = null;
         },
         unSpontan: (_, __, { close }) => { flower = null; removeSpontan(b); close(); toast('Entfernt'); },
-        feel: (el) => {
+        feel: (el, _, { dlg }) => {
           feeling = el.dataset.val;
-          setCheck(b, { done: true, skipped: false, feeling });
+          mark({ feeling });
           pick(el);
+          show(dlg);
+        },
+        edit: (_, __, { close }) => { then = edit; close(); },
+        uncheck: (_, __, { close }) => {
+          flower = null;
+          setCheck(b, { done: false, skipped: false, feeling: null });
+          close();
+          toast('Haken entfernt');
         },
         save: (_, __, { close, dlg }) => {
-          setCheck(b, { done: true, skipped: false, feeling, note: dlg.querySelector('[name=note]').value.trim() });
+          mark({ feeling, note: dlg.querySelector('[name=note]').value.trim() });
           close();
           if (flower === before || !flower) toast(mini && !wasMini ? 'Als Mini-Version gespeichert ✓' : feeling === 'good' ? 'Schön! 🌿' : 'Gespeichert ✓');
         },
@@ -345,8 +384,8 @@ export function spontanSheet() {
   });
 }
 
-/** Block antippen: Gewohnheiten/Aufgaben verschieben, sonst Info */
-export function blockSheet(plan, id) {
+/** Block antippen: Gewohnheiten/Aufgaben verschieben, Gewohnheiten vergangener Tage nachtragen, sonst Info */
+export function blockSheet(plan, id, { edit = false } = {}) {
   if (id?.startsWith('ev-')) { // Serien: `ev-<Serie>@<Tag>`
     const [key, on] = id.slice(3).split('@');
     const e = get('events', key);
@@ -356,6 +395,7 @@ export function blockSheet(plan, id) {
   const b = findBlock(plan, id);
   if (!b) return;
   if (b.spontan && isDone(b)) { doneSheet(b, { later: true }); return; }
+  if (b.kind === 'routine' && b.date < today() && !edit) { dayBlockSheet(plan, b); return; }
   const editable = b.kind === 'routine' || b.kind === 'task';
   if (b.kind === 'shower') {
     const parent = plan.blocks.find((x) => x.id === b.parent);

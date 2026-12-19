@@ -196,6 +196,9 @@ Daten überall gleich.
   Das ist nur ein Vorschlag, mit dem X blendest du ihn für den Tag aus.
 - **Gewohnheit abhaken:** Ein Tipp auf den Kreis genügt, sie wird durchgestrichen. Das Gefühl und eine Notiz
   sind freiwillig. Noch ein Tipp auf den Kreis nimmt das Häkchen zurück.
+- **Gewohnheit nachtragen:** Gestern geschafft, aber nicht abgehakt? Tippe sie in **Woche** an, oder im **Rückblick**
+  (Woche) auf den Punkt des Tages. Version, Pflanze, Gefühl und Notiz gibt es wie sonst auch. Die Pflanze gehört zu
+  dem Tag, an dem du es gemacht hast: Sie steht auf der Wiese unter „Woche“, nicht auf „Heute“.
 - **Nach der Arbeit:** Unter Einstellungen → Schlaf → „Zeit zwischen Arbeit und Schlaf“ legst du fest, wie viel
   Zeit du nach einer Schicht mindestens bis zum Schlafen brauchst, der Heimweg zählt mit. Schon geplante Wochen
   passen sich sofort an. Geht es dadurch später ins Bett, bleibt die zusätzliche Zeit frei.

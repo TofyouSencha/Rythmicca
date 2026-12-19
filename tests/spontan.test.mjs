@@ -132,3 +132,15 @@ habit('sport', { minDur: 45, maxDur: 45, mini: { name: '15 Min Mobility', dur: 1
   assert.equal(L.planIsStale(ws), stale);
 }
 console.log('✓ Spontan Geschafftes und Kacheln: alle Prüfungen bestanden');
+
+// ---------- Nachgetragen: zählt für den Tag, an dem es geplant war, nicht für heute ----------
+{
+  const day = T.addDays(T.today(), -1), w = T.weekStart(day), b = { id: 'nachtrag', date: day, kind: 'routine', refId: 'sport', title: 'sport', start: 600, end: 645 };
+  const p = L.getPlan(w); S.put('plans', w, { ...p, weekStart: w, blocks: [...(p?.blocks || []), b] });
+  const heute = planted([T.today()]).length, woche = planted([day]).length;
+  L.setCheck(b, { done: true, skipped: false, mini: true, flower: 'tulpe' });
+  assert.equal(planted([T.today()]).length, heute, 'auf „Heute“ kommt nichts dazu');
+  assert.equal(planted([day]).length, woche + 1);
+  const x = planted([day]).find((f) => f.key === `${day}|nachtrag`);
+  assert.deepEqual([x.date, x.flower], [day, 'tulpe']); assert.equal(L.getCheck(day, 'nachtrag').mini, true);
+}

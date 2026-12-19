@@ -1,6 +1,6 @@
 // Rückblick: Woche / Monat. Ohne Druck – Wochenziele statt Streaks, freundliche Sprache.
 import { esc, icon, segmented, cols } from '../ui.js';
-import { feelBar, strengthRow, SHIFT_LABEL, ABSENT_EMOJI, isAbsent } from './common.js';
+import { feelBar, strengthRow, habitDaySheet, SHIFT_LABEL, ABSENT_EMOJI, isAbsent } from './common.js';
 import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS } from '../logic.js';
@@ -231,6 +231,15 @@ function insights(S) {
 
 // ---------- Ansicht ----------
 
+/** Punkt für eine Gewohnheit an einem Tag. Was geplant oder geschafft war, lässt sich bis heute antippen. */
+function dot(S, x, d, i) {
+  const done = x.doneDates.has(d), planned = x.plannedDates.has(d);
+  const cls = `rd ${done ? 'on c-' + x.rt.color : planned ? 'planned' : S.resting.has(d) ? 'rest' : ''}`;
+  const tip = `${WEEKDAYS[i]}${done ? ': erledigt' : planned ? ': geplant' : S.resting.has(d) ? `: ${SHIFT_LABEL[get('shifts', d).type]}, ruht` : ''}`;
+  if (d > today() || !(done || planned)) return `<span class="${cls}" title="${tip}">${WEEKDAYS[i][0]}</span>`;
+  return `<button type="button" class="${cls}" data-act="habitDay" data-id="${x.rt.id}" data-date="${d}" title="${tip}" aria-label="${esc(x.rt.name)}, ${tip}">${WEEKDAYS[i][0]}</button>`;
+}
+
 export function render() {
   if (anchor === seenToday) anchor = today();
   seenToday = today();
@@ -282,7 +291,7 @@ export function render() {
           <div class="r-row">
             <div class="r-name"><span>${esc(x.rt.emoji)}</span> ${esc(x.rt.name)}</div>
             <div class="r-count"><b>${x.done}×</b></div>
-            ${mode === 'week' ? `<div class="r-dots">${S.dates.map((d, i) => `<span class="rd ${x.doneDates.has(d) ? 'on c-' + x.rt.color : x.plannedDates.has(d) ? 'planned' : S.resting.has(d) ? 'rest' : ''}" title="${WEEKDAYS[i]}${x.doneDates.has(d) ? ': erledigt' : x.plannedDates.has(d) ? ': geplant' : S.resting.has(d) ? `: ${SHIFT_LABEL[get('shifts', d).type]}, ruht` : ''}">${WEEKDAYS[i][0]}</span>`).join('')}</div>` : ''}
+            ${mode === 'week' ? `<div class="r-dots">${S.dates.map((d, i) => dot(S, x, d, i)).join('')}</div>` : ''}
             <div class="r-feel">${feelBar(x.fe)}</div>
           </div>`).join('')}
       </div>
@@ -332,6 +341,7 @@ export const handlers = {
     mode: (el) => { mode = el.dataset.val; home(); },
     prev: () => move(-1),
     next: () => move(1),
+    habitDay: (el) => habitDaySheet(el.dataset.id, el.dataset.date),
     strengthHelp: () => { strengthHelp = !strengthHelp; },
   },
 };

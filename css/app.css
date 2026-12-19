@@ -258,6 +258,9 @@ html:not(.settled) #view .col > *, html:not(.settled) #view > .card { content-vi
 }
 .icon-btn:disabled { opacity: .3; pointer-events: none; }
 .icon-btn:hover, .icon-btn.on { background: var(--surface); border-color: var(--line); }
+.ok-line.ask { color: var(--ink-2); }
+.ok-line.ask svg { display: none; }
+.to-edit { text-align: center; margin-top: 14px; }
 .link { background: none; border: 0; padding: 0; color: var(--accent); font-weight: 600; text-decoration: underline; text-underline-offset: 3px; }
 .file-btn { cursor: pointer; }
 .sync-badge { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; border: 0; background: transparent; color: var(--muted); }
@@ -804,6 +807,8 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; -webkit-user
 .r-count b { color: var(--ink); font-size: 16px; }
 .r-dots { display: flex; gap: 5px; }
 .rd { width: 24px; height: 24px; border-radius: 50%; display: grid; place-items: center; font-size: 10.5px; font-weight: 700; color: var(--muted); background: var(--surface-2); border: 1px solid var(--line); }
+button.rd { position: relative; padding: 0; }
+button.rd::after { content: ""; position: absolute; inset: -9px -3.5px; } /* größere Tippfläche */
 .rd.planned { border-style: dashed; border-color: var(--muted); }
 .rd.rest { background: none; border-color: transparent; opacity: .55; }
 .rd.on { color: var(--surface); border-color: transparent; background: var(--kc, var(--c-sage)); }
