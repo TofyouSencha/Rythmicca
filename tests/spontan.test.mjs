@@ -125,7 +125,7 @@ habit('sport', { minDur: 45, maxDur: 45, mini: { name: '15 Min Mobility', dur: 1
     }
   }
   const std = (n) => defaultTiles('today', n);
-  assert.deepEqual(tileLayout(std(1), [['evening', 'habits', 'now', 'tasks', 'sky', 'timeline']])[0], ['evening', 'habits', 'now', 'morning', 'tasks', 'sky', 'timeline'], 'Neues steht hinter seinem Nachbarn');
+  assert.deepEqual(tileLayout(std(1), [['evening', 'habits', 'now', 'tasks', 'sky', 'timeline']])[0], ['evening', 'habits', 'now', 'morning', 'tasks', 'sky', 'caffeine', 'timeline'], 'Neues steht hinter seinem Nachbarn');
   const html = Object.fromEntries(std(1)[0].map((k) => [k, 'x']));
   assert.equal(shownColumns(std(3), html).length, 3);
   assert.deepEqual(shownColumns(std(3), { sky: 'x', evening: 'x' }), [['sky'], ['evening']], 'am Anfang ohne Plan zwei Spalten');

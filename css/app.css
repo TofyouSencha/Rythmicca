@@ -498,6 +498,17 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 .sp-spare span { flex: 1; }
 .sp-spare .btn { flex: none; background: var(--surface); border-color: transparent; }
 
+/* ---------- Koffein-Widget ---------- */
+.caf-main { margin-top: 2px; font-size: 16.5px; line-height: 1.45; }
+.caf-main b { font-weight: 600; white-space: nowrap; }
+.caf .fold { margin-top: 12px; }
+.caf-list { display: flex; flex-direction: column; gap: 10px; margin: 10px 0 0; padding: 0; list-style: none; }
+.caf-list li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; font-size: 14.5px; }
+.caf-list small { display: block; font-weight: 450; color: var(--muted); font-size: 13px; }
+.caf-list b { flex: none; font-weight: 600; }
+.caf-list .past, .caf-list .past b { color: var(--muted); font-weight: 450; }
+.caf .seg { margin-top: 14px; }
+
 /* ---------- Kacheln anordnen ---------- */
 .page-head > .icon-btn { align-self: flex-start; flex: none; }
 /* Handy: neben den Pfeilen ist kein Platz mehr, der Kachel-Knopf steht darüber in der Ecke */

@@ -1,7 +1,8 @@
-import { esc, icon, toast } from '../ui.js';
+import { esc, icon, segmented, toast } from '../ui.js';
+import { CAF_MODES, caffeineTimes, caffeineNow } from '../caffeine.js';
 import '../sky.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, DAY, DAY_START } from '../time.js';
-import { get, getState, list } from '../store.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin, DAY, DAY_START } from '../time.js';
+import { get, getState, list, setSettings } from '../store.js';
 import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale, setMini, restOn } from '../logic.js';
 import { dayForm } from '../form.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, spontanSheet, SHIFT_LABEL, isWork } from './common.js';
@@ -27,6 +28,25 @@ function until(mins) {
   if (mins < 60) return `in ${Math.round(mins)} Min`;
   const h = Math.floor(mins / 60), m = Math.round(mins % 60);
   return `in ${h} Std${m ? ` ${m} Min` : ''}`;
+}
+
+/** Zusatz-Widget: bis wann heute noch Koffein, gemessen an der geplanten Schlafenszeit */
+function caffeineCard(bed, mode, n) {
+  const times = caffeineTimes(bed, mode), can = caffeineNow(times, n);
+  return `
+    <section class="card caf">
+      <div class="card-head"><h2>Koffein</h2><span class="muted small">Schlafen ${fmt(bed)}</span></div>
+      <p class="caf-main">${can ? `${can.lead} <b>noch bis ${fmt(can.until)}</b>` : 'Heute besser koffeinfrei 🌿'}</p>
+      <details class="fold" data-keep="caf"><summary>Alle Mengen</summary>
+        <ul class="caf-list">
+          ${times.map((s) => `<li class="${s.until > n ? '' : 'past'}">
+            <span>${s.name} <small>${s.ex}</small></span>
+            <b>${s.until > n ? `bis ${fmt(s.until)}` : 'für heute vorbei'}</b></li>`).join('')}
+        </ul>
+        ${segmented('caffeine', CAF_MODES, mode, 'caf')}
+        <p class="muted small">Richtwerte aus Studien an gesunden Erwachsenen, keine Gesundheitsberatung. Wie schnell jemand Koffein abbaut, ist sehr verschieden – probiere aus, was für dich passt.</p>
+      </details>
+    </section>`;
 }
 
 /** Karte "Jetzt / Als Nächstes" – der laufende und der nächste Block */
@@ -182,6 +202,8 @@ export function render() {
       ${night?.shortBy > 0 ? `<p class="hint">${icon('moon', 14)} Ein ruhiger Abend tut heute gut.</p>` : ''}
     </section>`;
 
+  tile.caffeine = caffeineCard(night?.bed ?? toMin(st.settings.bedtime), st.settings.caffeine, n);
+
   // Tagesablauf
   const timeline = blocks.filter((b) => b.kind !== 'sleep');
   if (timeline.length) {
@@ -218,6 +240,7 @@ export const handlers = {
     spontan: () => spontanSheet(),
     rest: () => restSheet(),
     arrange: () => arrangeSheet('today'),
+    caf: (el) => setSettings({ caffeine: el.dataset.val }),
     flower: (el) => flowerSheet(el.dataset.id),
     mini: (el) => { setMini(weekStart(today()), el.dataset.id, el.dataset.val === '1'); toast(el.dataset.val === '1' ? 'Kleine Version eingeplant' : 'Volle Einheit eingeplant'); },
     formOff: () => setDay(today(), { formOff: true }),

@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = {
   quickAdd: true,          // schwebender Plus-Knopf zum schnellen Eintragen
   weather: true,           // Wetter im Himmel auf „Heute“ zeigen (nur mit eingetragenem Ort)
   tiles1: null, tiles2: null, tiles3: null, // Anordnung der Kacheln auf „Heute“ bei 1, 2 und 3 Spalten (null = Standard). Andere Ansichten und Sichtbarkeit: tiles.js
+  caffeine: 'careful',     // Koffein-Widget: 'careful' (Metaanalyse) oder 'easy' (Einzelexperimente), siehe caffeine.js
   timeFormat: 'h24',       // Uhrzeiten als 17:30 ('h24') oder 5:30 PM ('h12')
 };
 

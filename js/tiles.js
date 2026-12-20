@@ -16,11 +16,12 @@ export const VIEWS = {
       sky: { name: 'Nacht und Himmel' },
       timeline: { name: 'Tagesablauf' },
       evening: { name: 'Wie war dein Tag?' },
+      caffeine: { name: 'Koffein', hint: 'bis wann heute noch', optional: true },
     },
     std: {
-      1: [['now', 'morning', 'tasks', 'habits', 'sky', 'timeline', 'evening']],
-      2: [['now', 'morning', 'tasks', 'habits', 'evening'], ['sky', 'timeline']],
-      3: [['now', 'morning', 'tasks', 'habits'], ['sky', 'evening'], ['timeline']],
+      1: [['now', 'morning', 'tasks', 'habits', 'sky', 'caffeine', 'timeline', 'evening']],
+      2: [['now', 'morning', 'tasks', 'habits', 'evening'], ['sky', 'caffeine', 'timeline']],
+      3: [['now', 'morning', 'tasks', 'habits'], ['sky', 'caffeine', 'evening'], ['timeline']],
     },
   },
   week: {
