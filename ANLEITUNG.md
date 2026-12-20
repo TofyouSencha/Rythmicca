@@ -189,6 +189,10 @@ Daten überall gleich.
   neuer Termin oder Spontan geschafft. Eine neue Aufgabe kommt auf Wunsch gleich in die nächste
   freie Lücke. Gefällt dir der Knopf nicht, schalte ihn unter Einstellungen → Darstellung →
   „Plus-Knopf zum schnellen Eintragen“ aus.
+- **Koffein-Widget:** Unter „Heute“ → Kacheln anordnen → „Weitere Widgets“ einschalten. Es zeigt, bis wann an
+  diesem Tag noch Koffein möglich ist, gerechnet ab deiner geplanten Schlafenszeit – bei Spätschicht also später.
+  Drei Mengen (klein, mittel, groß) und zwei Modi: „Vorsichtig“ folgt einer Metaanalyse, „Locker“ neueren
+  Einzelexperimenten. Richtwerte aus Studien an gesunden Erwachsenen, keine Gesundheitsberatung.
 - **Kacheln anordnen und ausblenden:** In jeder Ansicht oben rechts auf das Kachel-Symbol tippen. Am Griff ziehen oder
   mit den Pfeilen verschieben, mit dem Auge ausblenden. Ausgeblendetes steht darunter und kommt mit einem Tipp an
   seinen Platz zurück, ebenso Zusatz-Widgets. Handy und PC merken sich je eine eigene Anordnung. Eine ausgeblendete
