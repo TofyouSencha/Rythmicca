@@ -270,12 +270,12 @@ const stamp = (ts) => `${new Date(ts).toLocaleDateString('de-DE', { weekday: 'sh
 
 const autoCal = () => getState().settings.autoCalendar && google.isConfigured() && google.hasToken();
 
-/** Wiese mit den Blumen dieser Woche, ganz unten. In kommenden Wochen gibt es noch nichts zu sehen. */
+/** Wiese mit den Pflanzen dieser Woche, ganz unten. In kommenden Wochen gibt es noch nichts zu sehen. */
 function land() {
   const cur = weekStart(today());
   if (ws > cur) return '';
-  return ws === cur ? meadow(weekDates(ws), 'Deine Blumen diese Woche', 'Jedes Abhaken pflanzt eine Blume, wichtige Aufgaben einen Baum.')
-    : meadow(weekDates(ws), `Deine Blumen aus KW ${isoWeek(ws)}`, 'In dieser Woche wurde nichts gepflanzt.');
+  return ws === cur ? meadow(weekDates(ws), 'Deine Wiese diese Woche', 'Jedes Abhaken pflanzt eine Blume, wichtige Aufgaben einen Baum.')
+    : meadow(weekDates(ws), `Deine Wiese aus KW ${isoWeek(ws)}`, 'In dieser Woche wurde nichts gepflanzt.');
 }
 
 export function render() {

@@ -163,9 +163,10 @@ Daten überall gleich.
 - **Danebengetippt?** Schließt sich ein Fenster, bevor du gespeichert hast, merkt sich die App deine
   Eingaben. Öffne es noch einmal und tippe oben auf **Wiederherstellen**. (Pro Gerät, 7 Tage lang.)
 - **Blumen pflanzen:** Hakst du eine Gewohnheit oder Aufgabe ab, suchst du dir eine von zehn Blumen aus. Sie wächst auf
-  „Heute“ in der Landschaft unter Sonne und Mond. Ganz unten in **Woche** stehen alle Blumen der Woche zusammen,
+  „Heute“ in der Landschaft unter Sonne und Mond. Ganz unten in **Woche** stehen alle Pflanzen der Woche zusammen,
   beim Zurückblättern auch die früherer Wochen. Ohne Auswahl steht dort eine kleine Knospe. Tippe eine Blume an,
   um zu sehen, wofür sie steht, oder um sie zu ändern. Nimmst du das Häkchen zurück, verschwindet die Blume.
+- **Deine Pflanzen:** Im **Rückblick** zeigt eine Kachel, was du in der Woche oder im Monat gepflanzt hast und wie oft.
 - **Nur die Mini-Version geschafft?** Stell im Fenster nach dem Abhaken auf „Mini-Version“. Dann suchst du dir statt
   einer Blume einen Glücksklee, einen Fliegenpilz oder eine Heidelbeere aus. Für die Woche und die Stärke zählt sie
   genauso wie die volle Einheit. Ändern kannst du das später, indem du die Pflanze antippst.
