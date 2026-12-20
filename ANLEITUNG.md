@@ -189,8 +189,10 @@ Daten überall gleich.
   neuer Termin oder Spontan geschafft. Eine neue Aufgabe kommt auf Wunsch gleich in die nächste
   freie Lücke. Gefällt dir der Knopf nicht, schalte ihn unter Einstellungen → Darstellung →
   „Plus-Knopf zum schnellen Eintragen“ aus.
-- **Kacheln anordnen:** Auf „Heute“ oben rechts auf das Kachel-Symbol tippen und die Kacheln am Griff ziehen oder mit
-  den Pfeilen verschieben. Handy, schmales und breites PC-Fenster merken sich je eine eigene Anordnung.
+- **Kacheln anordnen und ausblenden:** In jeder Ansicht oben rechts auf das Kachel-Symbol tippen. Am Griff ziehen oder
+  mit den Pfeilen verschieben, mit dem Auge ausblenden. Ausgeblendetes steht darunter und kommt mit einem Tipp an
+  seinen Platz zurück, ebenso Zusatz-Widgets. Handy und PC merken sich je eine eigene Anordnung. Eine ausgeblendete
+  Gewohnheit wird weiter eingeplant; soll sie ruhen, stelle sie auf pausiert.
 - **Tagesform:** Hast du schlecht oder kurz geschlafen, schlägt „Heute“ nach der Schlaf-Frage vor, es ruhiger
   anzugehen, und bietet die kleine Version einer Gewohnheit an. Verglichen wird mit deinem eigenen Durchschnitt.
   Das ist nur ein Vorschlag, mit dem X blendest du ihn für den Tag aus.

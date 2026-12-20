@@ -1,39 +1,91 @@
-// Fenster „Kacheln anordnen“ für die Heute-Ansicht: am Griff ziehen, mit Pfeilknöpfen oder Pfeiltasten verschieben.
+// Fenster „Kacheln anordnen“ für alle Ansichten: am Griff ziehen, mit Pfeilknöpfen oder Pfeiltasten verschieben,
+// mit dem Auge ausblenden. Ausgeblendetes und Zusatz-Widgets warten darunter und kommen mit einem Tipp dazu.
 // Während des Ziehens bleibt die Liste ruhig stehen, nur eine Linie zeigt das Ziel. Umsortiert wird beim Loslassen.
 
-import { icon, openSheet, toast } from '../ui.js';
+import { esc, icon, openSheet, toast } from '../ui.js';
 import { getState, setSettings } from '../store.js';
-import { TILES, DEFAULT_TILES, tileLayout, isDefault } from '../tiles.js';
+import { VIEWS, defaultTiles, tileLayout, fillIn, sameLayout, isShown, shownColumns, flowRows } from '../tiles.js';
 
 // Breiten wie bei .cols in app.css
 const two = matchMedia('(min-width: 1100px)'), three = matchMedia('(min-width: 1560px)');
 export const columnCount = () => (three.matches ? 3 : two.matches ? 2 : 1);
-export const currentTiles = () => { const n = columnCount(); return tileLayout(n, getState().settings[`tiles${n}`]); };
+
+/** Alles zur Anordnung einer Ansicht auf diesem Bildschirm. Handy und PC merken sich je eine eigene. */
+function setup(view, tiles = VIEWS[view].tiles) {
+  const { key, flow } = VIEWS[view], count = columnCount(), s = getState().settings;
+  const layoutKey = `tiles${key}${flow ? Math.min(count, 2) : count}`, onKey = `tilesOn${key}${Math.min(count, 2)}`;
+  const std = defaultTiles(view, count, tiles);
+  return { tiles, n: std.length, std, layoutKey, onKey, layout: tileLayout(std, s[layoutKey]), on: s[onKey] || {} };
+}
+
+/** Sichtbare Kacheln einer Ansicht, Spalte für Spalte. `html`: Inhalt je Kachel, Leeres fällt weg. */
+export function tileColumns(view, html) {
+  const v = setup(view);
+  return shownColumns(v.layout, Object.fromEntries(Object.entries(html).filter(([id]) => isShown(v.tiles, v.on, id))));
+}
+
+/** Reihenfolge der sichtbaren Kacheln einer Ansicht ohne Spalten */
+export function tileOrder(view, tiles) {
+  const v = setup(view, tiles);
+  return v.layout[0].filter((id) => isShown(v.tiles, v.on, id));
+}
+
+const none = () => `<section class="card soft tiles-none"><p class="muted">Hier ist gerade alles ausgeblendet.</p><button class="btn ghost" data-act="arrange">${icon('widget', 16)} Kacheln auswählen</button></section>`;
+
+/** Kacheln in Spalten */
+export function columnsHtml(view, html) {
+  const columns = tileColumns(view, html);
+  return columns.length ? `<div class="cols ${view} n${columns.length}">${columns.map((c) => `<div class="col">${c.map((id) => html[id]).join('')}</div>`).join('')}</div>` : none();
+}
+
+/** Kacheln als Reihen: Kleine stehen am PC nebeneinander */
+export function flowHtml(view, html) {
+  const T = VIEWS[view].tiles, ids = tileOrder(view).filter((id) => html[id]?.trim());
+  return ids.length ? flowRows(ids, T).map((r) => (T[r[0]].wide ? html[r[0]] : `<div class="flow ${view} k${r.length}">${r.map((id) => html[id]).join('')}</div>`)).join('') : none();
+}
+
+/** Knopf oben rechts in jeder Ansicht */
+export const arrangeBtn = () => `<button class="icon-btn" data-act="arrange" aria-label="Kacheln anordnen" title="Kacheln anordnen">${icon('widget')}</button>`;
 
 const still = matchMedia('(prefers-reduced-motion: reduce)');
 
-const row = (id, n) => `
-  <li class="tl" data-tile="${id}">
-    <button type="button" class="tl-grip" aria-label="${TILES[id].name} verschieben, mit Pfeiltasten oder durch Ziehen">${icon('grip', 20)}</button>
-    <span class="tl-name">${TILES[id].name}${TILES[id].hint ? `<small>${TILES[id].hint}</small>` : ''}</span>
+const label = (t) => `<span class="tl-name">${esc(t.name)}${t.hint ? `<small>${esc(t.hint)}</small>` : ''}</span>`;
+
+const row = (id, t, n) => `
+  <li class="tl" data-tile="${esc(id)}">
+    <button type="button" class="tl-grip" aria-label="${esc(t.name)} verschieben, mit Pfeiltasten oder durch Ziehen">${icon('grip', 20)}</button>
+    ${label(t)}
     <span class="tl-moves">
-      ${n > 1 ? `<button type="button" class="icon-btn" data-act="move" data-val="left" aria-label="${TILES[id].name} eine Spalte nach links">${icon('left', 18)}</button>
-      <button type="button" class="icon-btn" data-act="move" data-val="right" aria-label="${TILES[id].name} eine Spalte nach rechts">${icon('right', 18)}</button>` : ''}
-      <button type="button" class="icon-btn" data-act="move" data-val="up" aria-label="${TILES[id].name} nach oben">${icon('up', 18)}</button>
-      <button type="button" class="icon-btn" data-act="move" data-val="down" aria-label="${TILES[id].name} nach unten">${icon('down', 18)}</button>
+      ${n > 1 ? `<button type="button" class="icon-btn" data-act="move" data-val="left" aria-label="${esc(t.name)} eine Spalte nach links">${icon('left', 18)}</button>
+      <button type="button" class="icon-btn" data-act="move" data-val="right" aria-label="${esc(t.name)} eine Spalte nach rechts">${icon('right', 18)}</button>` : ''}
+      <button type="button" class="icon-btn" data-act="move" data-val="up" aria-label="${esc(t.name)} nach oben">${icon('up', 18)}</button>
+      <button type="button" class="icon-btn" data-act="move" data-val="down" aria-label="${esc(t.name)} nach unten">${icon('down', 18)}</button>
+      <button type="button" class="icon-btn" data-act="hide" aria-label="${esc(t.name)} ausblenden" title="Ausblenden">${icon('eye', 18)}</button>
     </span>
   </li>`;
 
-export function arrangeSheet() {
-  const n = columnCount();
-  const lists = (cols) => cols.map((c, i) => `<ul class="tl-col" ${n > 1 ? `aria-label="Spalte ${i + 1}"` : ''}>${c.map((id) => row(id, n)).join('')}</ul>`).join('');
+const spare = (id, t) => `
+  <li><button type="button" class="tl-add" data-act="show" data-id="${esc(id)}" aria-label="${esc(t.name)} einblenden">${icon(t.optional ? 'plus' : 'eyeOff', 18)}${label(t)}</button></li>`;
+
+/** `tiles` nur für Ansichten ohne feste Kacheln, `note` = kurzer Hinweis unter den ausgeblendeten */
+export function arrangeSheet(view, { tiles: own, note = '' } = {}) {
+  const v = setup(view, own), { n, std } = v, T = v.tiles;
+  let full = v.layout, on = { ...v.on }; // `full` enthält auch Ausgeblendetes, damit es an seinen Platz zurückkommt
+  const shown = (id) => isShown(T, on, id);
+  const lists = () => full.map((c, i) => `<ul class="tl-col" ${n > 1 ? `aria-label="Spalte ${i + 1}"` : ''}>${c.filter(shown).map((id) => row(id, T[id], n)).join('')}</ul>`).join('');
+  const spares = () => {
+    const off = full.flat().filter((id) => !shown(id));
+    const part = (title, ids, hint = '') => (ids.length ? `<h3>${title}</h3><ul>${ids.map((id) => spare(id, T[id])).join('')}</ul>${hint ? `<p class="muted small">${hint}</p>` : ''}` : '');
+    return part('Weitere Widgets', off.filter((id) => T[id].optional)) + part('Ausgeblendet', off.filter((id) => !T[id].optional), note);
+  };
   const { dlg } = openSheet({
     title: 'Kacheln anordnen',
     wide: n > 1,
     cls: 'arrange',
     body: `
       <p class="muted">Am Griff ziehen oder die Pfeile nutzen.</p>
-      <div class="tl-board ${n > 1 ? 'multi' : ''}" style="--n:${n}">${lists(currentTiles())}</div>
+      <div class="tl-board ${n > 1 ? 'multi' : ''}" style="--n:${n}">${lists()}</div>
+      <div class="tl-spare">${spares()}</div>
       <p class="sr-only" role="status" aria-live="polite"></p>
       <div class="row between gap">
         <button type="button" class="btn ghost" data-act="reset">${icon('undo', 16)} Standard</button>
@@ -42,10 +94,12 @@ export function arrangeSheet() {
     handlers: {
       click: {
         move: (el) => step(el.closest('.tl'), el.dataset.val, el),
+        hide: (el) => toggle(el.closest('.tl').dataset.tile, false),
+        show: (el) => toggle(el.dataset.id, true),
         reset: () => {
-          board.innerHTML = lists(DEFAULT_TILES[n]);
-          save();
-          limits();
+          full = std;
+          on = {};
+          redraw();
           toast('Wieder wie am Anfang');
         },
         done: (_, __, { close }) => close(),
@@ -57,8 +111,25 @@ export function arrangeSheet() {
   const tiles = () => [...board.querySelectorAll('.tl')];
 
   function save() {
-    const now = cols().map((c) => [...c.children].map((x) => x.dataset.tile));
-    setSettings({ [`tiles${n}`]: isDefault(n, now) ? null : now });
+    setSettings({ [v.layoutKey]: sameLayout(full, std) ? null : full, [v.onKey]: Object.keys(on).length ? on : null });
+  }
+
+  function redraw() {
+    board.innerHTML = lists();
+    dlg.querySelector('.tl-spare').innerHTML = spares();
+    save();
+    limits();
+  }
+
+  /** Kachel aus- oder einblenden. Gemerkt wird nur, was vom Standard abweicht. */
+  function toggle(id, show) {
+    on = { ...on, [id]: show };
+    if (show === !T[id].optional) delete on[id];
+    redraw();
+    const el = [...dlg.querySelectorAll('.tl, .tl-add')].find((x) => (x.dataset.tile || x.dataset.id) === id);
+    (el.querySelector('[data-act=hide]') || el).focus({ preventScroll: true });
+    if (show) el.scrollIntoView({ block: 'nearest', behavior: still.matches ? 'auto' : 'smooth' });
+    say(`${T[id].name} ${show ? 'eingeblendet' : 'ausgeblendet'}`);
   }
 
   /** Pfeile, die nirgendwohin führen, sind aus */
@@ -69,7 +140,7 @@ export function arrangeSheet() {
       const off = { up: !el.previousElementSibling, down: !el.nextElementSibling, left: c === 0, right: c === all.length - 1 };
       for (const b of el.querySelectorAll('[data-act=move]')) b.disabled = off[b.dataset.val];
     }
-    reset.disabled = isDefault(n, all.map((c) => [...c.children].map((x) => x.dataset.tile)));
+    reset.disabled = sameLayout(full, std) && !Object.keys(on).length;
   }
 
   let sayT = null;
@@ -86,6 +157,7 @@ export function arrangeSheet() {
     el.style.translate = '';
     const active = document.activeElement;
     if ('moveBefore' in Element.prototype) col.moveBefore(el, ref); else col.insertBefore(el, ref);
+    full = fillIn(cols().map((c) => [...c.children].map((x) => x.dataset.tile)), full);
     limits();
     if (el.contains(active)) {
       const to = active.disabled ? el.querySelector('.tl-grip') : active;
@@ -100,7 +172,7 @@ export function arrangeSheet() {
     }
     save();
     const spot = [...col.children].indexOf(el) + 1;
-    say(`${TILES[el.dataset.tile].name}: ${n > 1 ? `Spalte ${cols().indexOf(col) + 1}, ` : ''}Platz ${spot} von ${col.children.length}`);
+    say(`${T[el.dataset.tile].name}: ${n > 1 ? `Spalte ${cols().indexOf(col) + 1}, ` : ''}Platz ${spot} von ${col.children.length}`);
   }
 
   function step(el, dir) {

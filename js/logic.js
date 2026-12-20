@@ -84,7 +84,8 @@ function sundayFits(p) {
 const isShift = (x) => !!(x && x.type !== 'off' && x.start && x.end);
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, tiles1: _1, tiles2: _2, tiles3: _3, quickAdd: _q, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, quickAdd: _q, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, ...rest } = s;
+  for (const k of Object.keys(rest)) if (k.startsWith('tiles')) delete rest[k]; // Anordnung der Kacheln
   return workToSleep == null ? rest : { ...rest, workToSleep }; // noch nie eingestellt: Pläne von vor v1.28 bleiben gültig
 }
 

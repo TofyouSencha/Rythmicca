@@ -7,8 +7,7 @@ import { dayForm } from '../form.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, spontanSheet, SHIFT_LABEL, isWork } from './common.js';
 import { timeable, timerFor } from './timer.js';
 import { timeInput } from '../timefield.js';
-import { shownColumns } from '../tiles.js';
-import { arrangeSheet, currentTiles } from './arrange.js';
+import { arrangeSheet, arrangeBtn, columnsHtml } from './arrange.js';
 import { restBar, restSheet } from './rest.js';
 import { taskBoard, handlers as taskHandlers } from './tasks.js';
 
@@ -105,7 +104,7 @@ export function render() {
       <h1>${greeting(n)}</h1>
       ${shiftTxt ? `<p class="lede"><button class="day-pill" data-act="setShift" data-date="${d}" title="Schicht, Urlaub oder Krankheit ändern">${esc(shiftTxt)} ${icon('edit', 14)}</button></p>` : `<p class="lede"><button class="link" data-act="setShift" data-date="${d}">Schicht für heute eintragen</button></p>`}
       </div>
-      <button class="icon-btn" data-act="arrange" aria-label="Kacheln anordnen" title="Kacheln anordnen">${icon('widget')}</button>
+      ${arrangeBtn()}
     </header>`;
 
   // Willkommen / kein Plan
@@ -206,8 +205,7 @@ export function render() {
       </label>
     </section>`;
 
-  const columns = shownColumns(currentTiles(), tile);
-  return `${html}<div class="cols today n${columns.length}">${columns.map((c) => `<div class="col">${c.map((id) => tile[id]).join('')}</div>`).join('')}</div>`;
+  return html + columnsHtml('today', tile);
 }
 
 export const handlers = {
@@ -219,7 +217,7 @@ export const handlers = {
     setShift: (el) => shiftSheet(el.dataset.date),
     spontan: () => spontanSheet(),
     rest: () => restSheet(),
-    arrange: () => arrangeSheet(),
+    arrange: () => arrangeSheet('today'),
     flower: (el) => flowerSheet(el.dataset.id),
     mini: (el) => { setMini(weekStart(today()), el.dataset.id, el.dataset.val === '1'); toast(el.dataset.val === '1' ? 'Kleine Version eingeplant' : 'Volle Einheit eingeplant'); },
     formOff: () => setDay(today(), { formOff: true }),

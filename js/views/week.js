@@ -5,6 +5,7 @@ import { blocksOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetwee
 import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isPast, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
 import { planToIcs, download } from '../ics.js';
+import { arrangeSheet, arrangeBtn, flowHtml, tileOrder } from './arrange.js';
 import { importSheet } from './import.js';
 import { meadow } from '../garden.js';
 import { PREFIX } from '../env.js';
@@ -286,8 +287,8 @@ export function render() {
   const missing = dates.filter((d) => !get('shifts', d)).length;
   const prevHas = weekDates(addDays(ws, -7)).some((d) => get('shifts', d));
 
-  let html = `
-    <header class="page-head row between">
+  const head = `
+    <header class="page-head row between nav-head">
       <div>
         <p class="eyebrow">KW ${isoWeek(ws)}</p>
         <h1>${fmtRange(ws)}</h1>
@@ -296,11 +297,13 @@ export function render() {
         <button class="icon-btn" data-act="prev" aria-label="Vorherige Woche">${icon('left')}</button>
         ${ws !== weekStart(today()) ? `<button class="btn ghost small" data-act="now">Heute</button>` : ''}
         <button class="icon-btn" data-act="next" aria-label="Nächste Woche">${icon('right')}</button>
+        ${arrangeBtn()}
       </div>
-    </header>
+    </header>`;
 
-    <div class="week-top ${plan && !over ? '' : 'no-plan'}">
-    <section class="card">
+  const tile = { events: eventsCard(), meadow: land() };
+  tile.shifts = `
+    <section class="card shifts-card">
       <div class="card-head"><h2>Schichten</h2>
         <div class="row gap-s wrap end">
           ${missing === 7 && prevHas ? `<button class="btn ghost small" data-act="copyPrev">Wie letzte Woche</button>` : ''}
@@ -309,25 +312,24 @@ export function render() {
       </div>
       ${shiftStrip()}
       ${missing && missing < 7 && !over ? `<p class="hint">${missing} ${missing === 1 ? 'Tag' : 'Tage'} ohne Eintrag zählen als frei.</p>` : ''}
-    </section>
-    ${eventsCard()}`;
+    </section>`;
 
-  if (!plan && over) return `${html}</div>${land()}`;
+  if (!plan && over) return head + flowHtml('week', tile);
   if (!plan) {
-    html += `
+    const cta = `
       <section class="card cta">
         <h2>Bereit für deinen Plan?</h2>
         <button class="btn primary" data-act="generate">${icon('sparkle', 18)} Plan vorschlagen</button>
-      </section></div>`;
-    return html + land();
+      </section>`;
+    // Ohne diesen Knopf ginge es nicht weiter: Er steht auch da, wenn seine Kachel ausgeblendet ist
+    return tileOrder('week').includes('plan') ? head + flowHtml('week', { ...tile, plan: cta }) : head + cta + flowHtml('week', tile);
   }
 
   // Aufgaben, die inzwischen einen Platz haben oder erledigt sind, stehen nicht mehr hier
   const unplaced = (plan.unplaced || []).filter((u) => (u.kind === 'routine' ? get('routines', u.refId)?.active : true)).filter((u) => u.kind !== 'task' || (get('tasks', u.refId) && !get('tasks', u.refId).done && !plan.blocks.some((b) => b.refId === u.refId)));
   const warnings = plan.warnings || [];
   const resting = dates.filter((d) => restOn(d)?.routine);
-  html += `
-    ${over ? '' : `<section class="card actions-card">
+  tile.plan = over ? '' : `<section class="card actions-card">
       <div class="row wrap gap">
         <button class="btn ${stale ? 'primary' : 'ghost'}" data-act="regen">${icon('shuffle', 16)} ${stale ? 'Plan aktualisieren' : 'Neu vorschlagen'}</button>
         <button class="btn ${stale ? 'ghost' : 'primary'}" data-act="export">${icon('calendar', 16)} ${plan.exportedAt ? 'Kalender aktualisieren' : 'In Google Kalender übernehmen'}</button>
@@ -336,11 +338,11 @@ export function render() {
       ${autoCal() ? `<p class="hint ok">${icon('sync', 14)} Kalender ist automatisch aktuell</p>` :
         plan.exportedAt ? `<p class="hint ok">${icon('check', 14)} Im Kalender seit ${stamp(plan.exportedAt)}</p>` : ''}
       ${notes(warnings, resting, unplaced)}
-    </section>`}
-    </div>
+    </section>`;
+  tile.calendar = `
     <div class="wk-toggle">${segmented('wkview', { list: 'Liste', grid: 'Raster' }, viewMode(), 'wkview')}</div>
     ${isWide.matches || viewMode() === 'grid' ? weekGrid(plan) : dayCards(plan)}`;
-  return html + land();
+  return head + flowHtml('week', tile);
 }
 
 async function doExport(btn) {
@@ -370,6 +372,7 @@ async function doExport(btn) {
 
 export const handlers = {
   click: {
+    arrange: () => arrangeSheet('week'),
     prev: () => { ws = addDays(ws, -7); },
     next: () => { ws = addDays(ws, 7); },
     now: () => { ws = weekStart(today()); },

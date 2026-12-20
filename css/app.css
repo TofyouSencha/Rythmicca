@@ -156,30 +156,29 @@ html:not(.settled) #view .col > *, html:not(.settled) #view > .card { content-vi
 }
 
 /* ---------- Spalten am PC (Breiten auch in chartW(), review.js) ----------
-   Auf dem Handy stehen a, b, c untereinander; die Reihenfolge im Dokument bleibt immer gleich.
-   „Heute“ hat keine festen Bereiche: Dort bestimmt die Anordnung der Kacheln (arrange.js) die Spalten. */
+   Welche Kachel in welcher Spalte steht, bestimmt die Anordnung (tiles.js, arrange.js). */
 @media (min-width: 1100px) {
   #view, #view[data-view="woche"] { max-width: 2360px; }
-  .cols { display: grid; gap: 0 18px; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto 1fr; }
+  .cols { display: grid; gap: 0 18px; align-items: start; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .cols > .col { min-width: 0; }
-  .cols.today { grid-template-rows: auto; }
-  .cols.today.n1 { grid-template-columns: minmax(0, 1fr); }
-  .cols.settings { grid-template-areas: "a b" "c b"; }
-  .cols.review { grid-template-areas: "a b" "a c"; }
-  .col-a { grid-area: a; } .col-b { grid-area: b; } .col-c { grid-area: c; } .col-t { grid-area: t; }
+  .cols.n1 { grid-template-columns: minmax(0, 1fr); }
+  .cols.n3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .intro, .card.welcome p, .card.soft p { max-width: 75ch; }
   #view .habit-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(360px, 1fr)); gap: 14px; }
   /* Karten einer Reihe gleich hoch, damit ihre Unterkanten bündig sind */
-  .week-top { display: grid; align-items: stretch; gap: 0 18px; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); }
-  .week-top > .actions-card, .week-top > .cta { grid-column: 1 / -1; }
+  .flow { display: flex; flex-wrap: wrap; gap: 0 18px; }
+  .flow > * { flex: 1 1 0; min-width: 0; }
+  .flow.tasks { align-items: start; }
+  .flow.week > .shifts-card { flex-grow: 1.6; }
+  .flow.week.k3 > :last-child, .flow.week > .cta { flex-basis: 100%; }
   #view .shift-strip { gap: 10px; }
 }
 @media (min-width: 1560px) {
-  .cols.settings, .cols.review { grid-template-areas: "a b c"; grid-template-rows: auto; grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .cols.today.n3 { grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr) minmax(0, 1fr); }
   .today sky-view { min-height: 300px; }
-  .week-top:not(.no-plan) { grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr) minmax(0, 1.1fr); }
-  .week-top:not(.no-plan) > .actions-card { grid-column: auto; }
+  .flow.week.k3 > .shifts-card { flex-grow: 1.35; }
+  .flow.week.k3 > .actions-card { flex-grow: 1.1; }
+  .flow.week.k3 > :last-child:not(.cta) { flex-basis: 0; }
 }
 
 /* ---------- Typo & Helfer ---------- */
@@ -501,6 +500,12 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 
 /* ---------- Kacheln anordnen ---------- */
 .page-head > .icon-btn { align-self: flex-start; flex: none; }
+/* Handy: neben den Pfeilen ist kein Platz mehr, der Kachel-Knopf steht darüber in der Ecke */
+@media (max-width: 640px) {
+  .nav-head { position: relative; }
+  .nav-head [data-act="arrange"] { position: absolute; top: -8px; right: 6px; }
+  .nav-head > .row { align-self: flex-end; margin-bottom: -6px; }
+}
 dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 .tl-board { --drop-color: var(--accent); display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); gap: 14px; }
 .tl-col { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; min-height: 72px; list-style: none; border-radius: var(--radius-s); }
@@ -523,6 +528,19 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 .tl-moves { display: flex; }
 .tl-moves .icon-btn { width: 40px; height: 40px; }
 .tl-board.multi .tl-moves .icon-btn { width: 32px; height: 32px; margin-left: 0; }
+.tl-spare h3 { margin: 18px 0 8px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.tl-spare ul { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.tl-spare p { margin-top: 8px; }
+.tl-add {
+  display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 6px 16px 6px 12px; text-align: left; font: inherit; color: inherit; cursor: pointer;
+  border: 1px dashed var(--line); border-radius: var(--radius-s); background: none;
+}
+.tl-add .tl-name { font-weight: 500; }
+.tl-add svg { flex: none; color: var(--muted); }
+.tl-add:is(:hover, :focus-visible) { border-color: var(--accent); background: var(--accent-soft); }
+.tl-add:is(:hover, :focus-visible) svg { color: var(--accent); }
+.tiles-none { text-align: center; }
+.tiles-none .btn { margin-top: 12px; }
 .tl.lifted { position: relative; z-index: 2; scale: 1.02; box-shadow: 0 12px 30px rgb(30 46 42 / .2); }
 .tl-dragging, .tl-dragging * { cursor: grabbing !important; }
 .tl-board[data-drop]::after {
@@ -535,7 +553,7 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 @media (max-height: 800px) { .fl-swap ~ .feel-pick .feel { padding: 10px 6px; } .fl-swap ~ .feel-pick .big { font-size: 26px; } }
 
 /* Wiese am Ende der Woche: reicht bis zum unteren Bildschirmrand, auch hinter die Leiste */
-#view[data-view="woche"]:has(.meadow) { padding-bottom: 0; min-height: calc(100dvh - 60px); }
+#view[data-view="woche"]:has(> .meadow:last-child) { padding-bottom: 0; min-height: calc(100dvh - 60px); }
 .meadow { position: sticky; top: 100dvh; margin: 26px -16px 0; }
 .mw-head { padding: 0 22px; text-align: center; }
 .mw-head h2 { font-family: var(--serif); font-weight: 500; font-size: 22px; }
@@ -552,12 +570,15 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 .tuft { display: block; width: 12px; height: 12px; fill: currentColor; }
 [data-theme="dark"] .mw-land .bed { filter: brightness(.88); }
 @media (min-width: 960px) {
-  #view[data-view="woche"]:has(.meadow) { min-height: 100dvh; }
+  #view[data-view="woche"]:has(> .meadow:last-child) { min-height: 100dvh; }
   .meadow { margin: 34px -40px 0; }
   .mw-land { --under: 0px; --lo: 10px; --hi: 104px; height: 260px; }
   .mw-land i:nth-of-type(n + 13) { display: block; }
   .tuft { width: 16px; height: 16px; }
 }
+/* Weiter oben einsortiert ist die Wiese eine Kachel wie jede andere */
+#view .meadow:not(:last-child) { position: static; margin: 0 0 14px; padding-top: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); overflow: clip; }
+.meadow:not(:last-child) .mw-land { --under: 0px; }
 /* Hinweis zur Tagesform */
 .form-hint .card-head { margin-bottom: 4px; }
 .form-hint .card-head h2 { display: flex; align-items: center; gap: 8px; }

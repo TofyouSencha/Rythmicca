@@ -1,5 +1,6 @@
 // Rückblick: Woche / Monat. Ohne Druck – Wochenziele statt Streaks, freundliche Sprache.
-import { esc, icon, segmented, cols } from '../ui.js';
+import { esc, icon, segmented } from '../ui.js';
+import { arrangeSheet, arrangeBtn, columnsHtml, tileColumns } from './arrange.js';
 import { feelBar, strengthRow, habitDaySheet, SHIFT_LABEL, ABSENT_EMOJI, isAbsent } from './common.js';
 import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
 import { list, get, getState } from '../store.js';
@@ -116,11 +117,12 @@ function labelAt(i, n, step) {
 }
 
 /** Diagrammbreite = echte Pixelbreite, damit Schrift auf dem Handy lesbar bleibt */
+let nCols = 1; // Spalten, die gerade zu sehen sind
 function chartW() {
   const v = document.getElementById('view');
   const cs = v && getComputedStyle(v);
   const inner = v ? v.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) : 680;
-  const n = matchMedia('(min-width: 1560px)').matches ? 3 : matchMedia('(min-width: 1100px)').matches ? 2 : 1; // wie .cols in app.css
+  const n = nCols;
   return Math.round(Math.min(900, Math.max(280, (inner - (n - 1) * 18) / n - 38)));
 }
 
@@ -250,30 +252,32 @@ export function render() {
   const notes = S.dates.map((d) => ({ d, n: S.days[d].note })).filter((x) => x.n);
   const routineNotes = list('checks').filter((c) => c.note && c.date >= S.r.start && c.date <= S.r.end);
 
+  const hasStrength = S.rStats.some((x) => S.strong[x.rt.id]), hasNotes = notes.length || routineNotes.length;
+  nCols = tileColumns('review', { stats: 'x', insights: 'x', mood: 'x', habits: 'x', strength: hasStrength ? 'x' : '', sleep: 'x', notes: hasNotes ? 'x' : '' }).length || 1;
+
   return `
-    <header class="page-head row between wrap">
+    <header class="page-head row between wrap nav-head">
       <div><p class="eyebrow">Rückblick</p><h1>${esc(S.r.label)}</h1></div>
       <div class="row gap-s">
         ${segmented('mode', { week: 'Woche', month: 'Monat' }, mode, 'mode')}
         <button class="icon-btn" data-act="prev" aria-label="Zurück">${icon('left')}</button>
         <button class="icon-btn" data-act="next" aria-label="Weiter" ${S.r.end >= today() ? 'disabled' : ''}>${icon('right')}</button>
+        ${arrangeBtn()}
       </div>
     </header>
 
+    ${columnsHtml('review', { stats: `
     <section class="tiles">
       <div class="tile"><span class="t-lbl">Ø Stimmung</span><span class="t-val">${moodAvg ? MOODS[Math.round(moodAvg) - 1] + ' ' + fmtAvg(moodAvg) : '–'}</span><span class="t-sub">${S.moods.length} ${S.moods.length === 1 ? 'Eintrag' : 'Einträge'}</span></div>
       <div class="tile"><span class="t-lbl">Aufgaben</span><span class="t-val">${S.tasksDone.length}</span><span class="t-sub">erledigt</span></div>
-    </section>
-
-    ${cols('review', { a: `
+    </section>`, insights: `
     ${(I.good.length || I.hard.length || I.patterns.length) ? `
     <section class="card insights">
       ${I.good.length ? `<h2>🌿 Was gut lief</h2><ul>${I.good.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${I.hard.length ? `<h2>🌱 Ideen</h2><ul>${I.hard.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
       ${I.patterns.length ? `<h2>🔍 Muster</h2><ul>${I.patterns.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
     </section>` : `
-    <section class="card soft"><p class="muted">Nach ein paar Tagen Feedback steht hier, was dir guttut.</p></section>`}
-
+    <section class="card soft"><p class="muted">Nach ein paar Tagen Feedback steht hier, was dir guttut.</p></section>`}`, mood: `
     <section class="card">
       <div class="card-head"><h2>Stimmung & Energie</h2></div>
       ${mode === 'month' ? heatmap(S.r, S.days) : ''}
@@ -283,7 +287,7 @@ export function render() {
           <table><thead><tr><th>Tag</th><th>Stimmung</th><th>Energie</th><th>Schlaf</th></tr></thead><tbody>
           ${S.dates.filter((d) => S.days[d].mood || S.days[d].energy).map((d) => `<tr><td>${fmtDay(d)}</td><td>${S.days[d].mood || '–'}</td><td>${S.days[d].energy || '–'}</td><td>${S.days[d].sleep || '–'}</td></tr>`).join('')}
           </tbody></table></details>` : '<p class="muted small">Dein Abend-Check-in unter „Heute“ erscheint hier.</p>'}
-    </section>`, b: `
+    </section>`, habits: `
     <section class="card">
       <div class="card-head"><h2>Gewohnheiten</h2></div>
       <div class="r-rows">
@@ -296,9 +300,7 @@ export function render() {
           </div>`).join('')}
       </div>
       <div class="legend"><span><i class="lg fb-good"></i>😊 gut</span><span><i class="lg fb-ok"></i>😐 okay</span><span><i class="lg fb-bad"></i>😕 nicht so</span></div>
-    </section>
-
-    ${S.rStats.some((x) => S.strong[x.rt.id]) ? `
+    </section>`, strength: hasStrength ? `
     <section class="card">
       <div class="card-head"><h2>So läuft's mit den Gewohnheiten</h2>
         <button type="button" class="help-q" data-act="strengthHelp" aria-expanded="${strengthHelp}" aria-controls="st-help" aria-label="Was zeigt diese Kachel?">?</button></div>
@@ -310,20 +312,18 @@ export function render() {
             ${strengthRow(S.strong[x.rt.id], { name: x.rt.name })}
           </div>`).join('')}
       </div>
-    </section>` : ''}`, c: `
+    </section>` : '', sleep: `
     <section class="card">
       <div class="card-head"><h2>Schlafenszeiten</h2>${S.consistency ? `<span class="muted small" title="Wie stark die ${S.consistency.src === 'geplant' ? 'geplanten' : 'tatsächlichen'} Schlafenszeiten schwanken">± ${S.consistency.v} Min</span>` : ''}</div>
       ${sleepChart(S.sleepRows, target)}
-    </section>
-
-    ${notes.length || routineNotes.length ? `
+    </section>`, notes: hasNotes ? `
     <section class="card">
       <div class="card-head"><h2>Deine Notizen</h2></div>
       <ul class="notes">
         ${notes.map((x) => `<li><span class="muted small">${fmtDay(x.d)}</span> ${esc(x.n)}</li>`).join('')}
         ${routineNotes.map((c) => `<li><span class="muted small">${fmtDay(c.date)} · ${esc(c.title || '')}</span> ${esc(c.note)}</li>`).join('')}
       </ul>
-    </section>` : ''}` })}`;
+    </section>` : '' })}`;
 }
 
 /** Wochen- bzw. monatsweise blättern */
@@ -338,6 +338,7 @@ function home() { const r = range(), t = today(); if (r.start <= t && t <= r.end
 
 export const handlers = {
   click: {
+    arrange: () => arrangeSheet('review'),
     mode: (el) => { mode = el.dataset.val; home(); },
     prev: () => move(-1),
     next: () => move(1),

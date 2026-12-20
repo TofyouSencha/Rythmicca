@@ -11,7 +11,7 @@ globalThis.Date = class extends RealDate { constructor(...a) { super(...(a.lengt
 const S = await import('../js/store.js'), L = await import('../js/logic.js'), T = await import('../js/time.js');
 const { merge } = await import('../js/merge.js');
 const { planted, blockOf } = await import('../js/garden.js');
-const { TILES, DEFAULT_TILES, tileLayout, shownColumns, isDefault } = await import('../js/tiles.js');
+const { VIEWS, defaultTiles, tileLayout, fillIn, shownColumns, flowRows, isShown } = await import('../js/tiles.js');
 
 const t = T.today(), ws = T.weekStart(t);
 for (const r of S.list('routines')) S.remove('routines', r.id);
@@ -111,24 +111,34 @@ habit('sport', { minDur: 45, maxDur: 45, mini: { name: '15 Min Mobility', dur: 1
 
 // ---------- Kacheln ----------
 {
-  const all = Object.keys(TILES).sort();
-  for (const n of [1, 2, 3]) {
-    assert.deepEqual(DEFAULT_TILES[n].flat().sort(), all, `Standard für ${n} Spalten ist vollständig`);
-    for (const saved of [null, [], 'kaputt', [['habits', 'habits', 'gibtsnicht'], 5, ['sky']], [[], [], [], ['now']]]) {
-      const l = tileLayout(n, saved);
-      assert.equal(l.length, n);
-      assert.deepEqual(l.flat().sort(), all, 'nichts fehlt, nichts doppelt');
+  for (const [view, { tiles }] of Object.entries(VIEWS)) {
+    const all = Object.keys(tiles).sort();
+    for (const n of [1, 2, 3]) {
+      const std = defaultTiles(view, n);
+      assert.deepEqual(std.flat().sort(), all, `${view}: Standard für ${n} Spalten ist vollständig`);
+      for (const saved of [null, [], 'kaputt', [['habits', 'habits', 'gibtsnicht'], 5, ['sky']], [[], [], [], ['now']]]) {
+        const l = tileLayout(std, saved);
+        assert.equal(l.length, std.length);
+        assert.deepEqual(l.flat().sort(), all, 'nichts fehlt, nichts doppelt');
+      }
+      assert.deepEqual(tileLayout(std, null), std);
     }
-    assert.ok(isDefault(n, tileLayout(n, null)));
   }
-  assert.deepEqual(tileLayout(1, [['evening', 'habits', 'now', 'tasks', 'sky', 'timeline']])[0], ['evening', 'habits', 'now', 'morning', 'tasks', 'sky', 'timeline'], 'Neues steht hinter seinem Nachbarn');
-  const html = Object.fromEntries(all.map((k) => [k, 'x']));
-  assert.equal(shownColumns(DEFAULT_TILES[3], html).length, 3);
-  assert.deepEqual(shownColumns(DEFAULT_TILES[3], { sky: 'x', evening: 'x' }), [['sky'], ['evening']], 'am Anfang ohne Plan zwei Spalten');
-  assert.equal(shownColumns(DEFAULT_TILES[1], { sky: 'x', evening: 'x' }).length, 1);
+  const std = (n) => defaultTiles('today', n);
+  assert.deepEqual(tileLayout(std(1), [['evening', 'habits', 'now', 'tasks', 'sky', 'timeline']])[0], ['evening', 'habits', 'now', 'morning', 'tasks', 'sky', 'timeline'], 'Neues steht hinter seinem Nachbarn');
+  const html = Object.fromEntries(std(1)[0].map((k) => [k, 'x']));
+  assert.equal(shownColumns(std(3), html).length, 3);
+  assert.deepEqual(shownColumns(std(3), { sky: 'x', evening: 'x' }), [['sky'], ['evening']], 'am Anfang ohne Plan zwei Spalten');
+  assert.equal(shownColumns(std(1), { sky: 'x', evening: 'x' }).length, 1);
+  // Ausgeblendetes behält seinen Platz, auch wenn drumherum umsortiert wird
+  assert.deepEqual(fillIn([['c', 'a']], [['a', 'b', 'c']]), [['c', 'a', 'b']]);
+  assert.deepEqual(fillIn([['a'], ['d']], [['a'], ['b', 'd']]), [['a'], ['b', 'd']]);
+  const T3 = { a: {}, w: { optional: true } };
+  assert.deepEqual([isShown(T3, null, 'a'), isShown(T3, { a: false }, 'a'), isShown(T3, {}, 'w'), isShown(T3, { w: true }, 'w')], [true, false, false, true], 'Zusatz-Widgets sind anfangs aus');
+  assert.deepEqual(flowRows(['shifts', 'events', 'calendar', 'plan', 'meadow'], VIEWS.week.tiles), [['shifts', 'events'], ['calendar'], ['plan'], ['meadow']]);
   // Anordnen macht keinen Plan veraltet
   const stale = L.planIsStale(ws);
-  S.setSettings({ tiles1: [['habits', 'now']] });
+  S.setSettings({ tiles1: [['habits', 'now']], tilesWeek2: [['events']], tilesOnHabits1: { sport: false } });
   assert.equal(L.planIsStale(ws), stale);
 }
 console.log('✓ Spontan Geschafftes und Kacheln: alle Prüfungen bestanden');

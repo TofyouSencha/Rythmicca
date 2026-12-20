@@ -4,6 +4,7 @@ import { fmt, fmtDur, fmtRange, fmtDateShort, WEEKDAYS, MONTHS, uid, today, week
 import { list, put, remove, get, twinOf } from '../store.js';
 import { PLACEMENTS, FALLBACKS, EVERY, COLORS, FEELINGS, unplan, strengths, habitChanged, joinHabits, habitToEvent } from '../logic.js';
 import { fixedActive, fixedOn } from '../planner.js';
+import { arrangeSheet, arrangeBtn, tileOrder } from './arrange.js';
 import { timeInput } from '../timefield.js';
 import { feelBar, strengthRow, calField, calOf } from './common.js';
 
@@ -72,17 +73,22 @@ function twinCards(rs) {
   }).join('');
 }
 
+const sorted = () => list('routines').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+
+/** Jede Gewohnheit ist eine Kachel */
+const tilesOf = (rs) => Object.fromEntries(rs.map((r) => [r.id, { name: `${r.emoji || ''} ${r.name}`.trim(), hint: r.active ? '' : 'pausiert' }]));
+
 export function render() {
-  const rs = list('routines').sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  const rs = sorted(), shown = tileOrder('habits', tilesOf(rs)).map((id) => rs.find((r) => r.id === id));
   const strong = strengths();
   return `
     <header class="page-head row between">
       <div><p class="eyebrow">Was dir guttut</p><h1>Gewohnheiten</h1></div>
-      <button class="btn primary" data-act="new">${icon('plus', 16)} Neu</button>
+      <div class="row gap-s"><button class="btn primary" data-act="new">${icon('plus', 16)} Neu</button>${rs.length ? arrangeBtn() : ''}</div>
     </header>
     ${twinCards(rs)}
     <div class="habit-list">
-      ${rs.map((r) => `
+      ${shown.map((r) => `
         <button class="card habit c-${r.color} ${r.active ? '' : 'inactive'}" data-act="edit" data-id="${r.id}" style="--acc:${calHex(r)}">
           <span class="h-emoji">${esc(r.emoji)}</span>
           <span class="h-main">
@@ -92,7 +98,7 @@ export function render() {
           </span>
           ${icon('right', 18)}
           ${strengthRow(strong[r.id], { name: r.name })}
-        </button>`).join('') || '<p class="muted">Noch keine Gewohnheiten.</p>'}
+        </button>`).join('') || `<p class="muted">${rs.length ? 'Hier ist gerade alles ausgeblendet.' : 'Noch keine Gewohnheiten.'}</p>`}
     </div>`;
 }
 
@@ -373,6 +379,7 @@ function editor(r) {
 
 export const handlers = {
   click: {
+    arrange: () => arrangeSheet('habits', { tiles: tilesOf(sorted()), note: 'Wird weiter eingeplant.' }),
     new: () => editor(null),
     edit: (el) => editor(get('routines', el.dataset.id)),
     join: (el) => { joinHabits(el.dataset.id, el.dataset.val); toast('Zusammengeführt'); },

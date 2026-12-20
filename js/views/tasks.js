@@ -3,6 +3,7 @@ import { fmt, fmtDur, fmtDateShort, uid, today, weekStart } from '../time.js';
 import { list, put, remove, get } from '../store.js';
 import { taskSchedule, toggleTask, unplan, planTask, applyDue, applyDur, relabel, tidyTasks, getPlan } from '../logic.js';
 import { taskPlant, calField, calOf, followImportant } from './common.js';
+import { arrangeSheet, arrangeBtn, flowHtml } from './arrange.js';
 import { dateInput } from '../datefield.js';
 
 let showDone = false;
@@ -65,7 +66,8 @@ export function render() {
   const imp = open.filter((t) => t.important), rest = open.filter((t) => !t.important);
   const done = all.filter((t) => t.done).sort((a, b) => (b.doneAt || 0) - (a.doneAt || 0)).slice(0, 30);
   return `
-    <header class="page-head"><p class="eyebrow">Was ansteht</p><h1>Aufgaben</h1></header>
+    <header class="page-head row between"><div><p class="eyebrow">Was ansteht</p><h1>Aufgaben</h1></div>${arrangeBtn()}</header>
+    ${flowHtml('tasks', { add: `
     <form class="card quick-add" data-act="add" data-keep="neu">
       <input name="title" placeholder="Neue Aufgabe…" required autocomplete="off">
       <div class="row gap wrap">
@@ -76,21 +78,18 @@ export function render() {
         <label class="switch small"><input type="checkbox" name="important"><span>wichtig</span></label>
         <button class="btn primary">${icon('plus', 16)} Hinzufügen</button>
       </div>
-    </form>
-    <div class="cols two">
+    </form>`, important: `
     <section class="card">
       <div class="card-head"><h2>${icon('star', 16)} Wichtig</h2><span class="count">${imp.length}</span></div>
       <div class="task-list">${imp.map(row).join('') || '<p class="muted small">Nichts Dringendes. 🌿</p>'}</div>
-    </section>
+    </section>`, someday: `
     <section class="card">
       <div class="card-head"><h2>Irgendwann</h2><span class="count">${rest.length}</span></div>
       <div class="task-list">${rest.map(row).join('') || '<p class="muted small">Leer.</p>'}</div>
-    </section>
-    </div>
-    <p class="hint">Neue Aufgaben kommen beim nächsten Planen in deine Woche, wichtige zuerst.</p>
-    ${done.length ? `
+    </section>`, done: done.length ? `
       <button class="btn ghost small gap-top" data-act="showDone">${showDone ? 'Erledigte ausblenden' : `Erledigte anzeigen (${done.length})`}</button>
-      ${showDone ? `<section class="card"><div class="task-list">${done.map(row).join('')}</div></section>` : ''}` : ''}`;
+      ${showDone ? `<section class="card"><div class="task-list">${done.map(row).join('')}</div></section>` : ''}` : '' })}
+    <p class="hint">Neue Aufgaben kommen beim nächsten Planen in deine Woche, wichtige zuerst.</p>`;
 }
 
 const durOptions = () => [15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${fmtDur(m)}</option>`).join('');
@@ -188,6 +187,7 @@ export const handlers = {
     },
   },
   click: {
+    arrange: () => arrangeSheet('tasks'),
     toggle: (el, e) => {
       e.stopPropagation();
       const t = get('tasks', el.dataset.id);
