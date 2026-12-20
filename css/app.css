@@ -697,6 +697,13 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 .g-sleep { position: absolute; left: 0; right: 0; background: repeating-linear-gradient(135deg, transparent 0 6px, color-mix(in srgb, var(--k-wind) 12%, transparent) 6px 7px); }
 .g-sleep span { position: absolute; top: 4px; left: 6px; font-size: 11px; line-height: 1.35; color: var(--k-wind); font-weight: 500; white-space: nowrap; }
 .g-sleep b { display: block; font-weight: 700; }
+button.g-sleep { display: block; padding: 0; border: 0; border-radius: 0; font: inherit; text-align: left; cursor: pointer; }
+button.g-sleep:hover { background-color: color-mix(in srgb, var(--k-wind) 6%, transparent); }
+button.g-sleep:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.dc-night { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 8px 6px; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--k-wind); text-align: left; cursor: pointer; }
+.dc-night span { margin-left: auto; font-size: 12.5px; color: var(--muted); }
+.night-form .scale { margin: 4px 0 18px; }
+.night-form .field-lbl { margin: 18px 0 8px; font-size: 14px; }
 .g-blk {
   position: absolute; left: 3px; right: 3px; border-radius: 10px; background: var(--kb);
   padding: 2px 6px 2px 11px; overflow: hidden; cursor: pointer;

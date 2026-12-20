@@ -155,6 +155,8 @@ Daten überall gleich.
   Deadline später ein oder ziehst sie vor, rückt die Aufgabe von selbst auf einen Platz davor.
 - **Datum eintippen:** Tag, Monat, Jahr, z. B. 24.12.2026. „24.12.“ reicht auch, die Punkte setzen sich von selbst.
 - **Schlafstunden:** In **Woche** steht bei jeder Nacht unter der Schlafenszeit, wie viele Stunden Schlaf geplant sind.
+- **Später ins Bett als geplant?** Tippe in **Woche** auf den Schlaf der Nacht (in der Liste: „Ins Bett um …“) und
+  trag ein, wann du wirklich ins Bett gegangen bist. „Wie geplant“ nimmt es wieder zurück.
 - **Vergangenes ist grau:** In **Woche** und im Tagesablauf auf **Heute** wird alles grau, sobald es vorbei ist.
   Farbig bleibt, was noch kommt.
 - **Verschieben per Ziehen:** In **Woche** Gewohnheiten und Aufgaben mit der Maus ziehen – auch auf
