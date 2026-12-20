@@ -257,12 +257,17 @@ export function nightSheet(d) {
 
 /** Nächte, die schon angefangen haben, lassen sich antippen */
 const nightOpen = (d) => d <= today();
+/**
+ * Bettzeit, wie die Woche sie zeigt: die tatsächliche, sobald die Nacht angefangen hat und eine eingetragen ist,
+ * sonst die geplante. Bewusst mit ?: statt &&: `false ?? x` bliebe false und zählte als Mitternacht.
+ */
+const shownBed = (d, n) => (nightOpen(d) ? actualBed(d) : null) ?? n?.bed ?? null;
 
 function weekGrid(plan) {
   const dates = weekDates(ws);
   const nights = plan.nights || {};
   const wakes = dates.map((d) => nights[d]?.wake).filter((x) => x != null);
-  const beds = dates.flatMap((d) => [nights[d]?.bed, nightOpen(d) ? actualBed(d) : null]).filter((x) => x != null);
+  const beds = dates.flatMap((d) => [nights[d]?.bed, shownBed(d, nights[d])]).filter((x) => x != null);
   // Termine, Spontanes und von Hand Verschobenes dürfen auch vor dem Aufstehen oder nach der Schlafenszeit liegen
   const shown = new Map(dates.map((d) => [d, blocksOn(d).filter((b) => b.kind !== 'sleep')]));
   const all = [...shown.values()].flat();
@@ -279,7 +284,7 @@ function weekGrid(plan) {
     const bs = shown.get(d);
     const shade = [];
     if (n.wake != null && n.wake > lo) shade.push(`<div class="g-sleep" style="top:0;height:${(n.wake - lo) * k}px"></div>`);
-    const bed = (nightOpen(d) && actualBed(d)) ?? n.bed;
+    const bed = shownBed(d, n);
     if (bed != null && bed < hi) {
       const inner = `<span>${fmt(bed)}<b>${sleepHours(plan, d)}</b></span>`, pos = `top:${(bed - lo) * k}px;height:${(hi - bed) * k}px`;
       shade.push(nightOpen(d)
@@ -311,7 +316,7 @@ function dayCards(plan) {
   return `<div class="day-cards">${weekDates(ws).map((d, i) => {
     const n = plan.nights?.[d] || {};
     const bs = blocksOn(d).filter((b) => b.kind !== 'sleep');
-    const past = d < today(), bed = (nightOpen(d) && actualBed(d)) ?? n.bed;
+    const past = d < today(), bed = shownBed(d, n);
     return `<details class="card day-card ${d === today() ? 'today' : past ? 'past' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
       <summary>
         <span class="dc-title">${WEEKDAYS[i]} ${parseIso(d).getDate()}.</span>
