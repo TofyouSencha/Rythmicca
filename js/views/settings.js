@@ -1,9 +1,10 @@
-import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts, cols, emojiOf } from '../ui.js';
+import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts, emojiOf } from '../ui.js';
 import { GCAL_COLORS } from '../settings-defaults.js';
 import * as gemini from '../gemini.js';
 import * as google from '../google.js';
 import { download } from '../ics.js';
 import { clear as clearTimer } from './timer.js';
+import { arrangeSheet, arrangeBtn, columnsHtml } from './arrange.js';
 import { widgetHelp } from './widget.js';
 import { fmt, fmtClock, fmtDateShort, today, toMin, iso } from '../time.js';
 import { timeInput } from '../timefield.js';
@@ -152,53 +153,49 @@ export function render() {
   }
 
   return `
-    <header class="page-head"><p class="eyebrow">Rhythmicca</p><h1>Einstellungen</h1></header>
-    ${cols('settings', { a: `
-    ${foldCard('schlaf', `${icon('moon', 18)} Schlaf`, `
+    <header class="page-head row between"><div><p class="eyebrow">Rhythmicca</p><h1>Einstellungen</h1></div>${arrangeBtn()}</header>
+    ${columnsHtml('settings', { sleep: foldCard('schlaf', `${icon('moon', 18)} Schlaf`, `
       <label class="field set-row"><span>Ziel-Schlafenszeit</span>${timeInput('bedtime', s.bedtime, 'data-act="text"')}</label>
       ${num('sleepHours', 'Schlafdauer', s.sleepHours, 'Std', 0.25, 5, 11)}
       <p class="hint">→ Aufstehen an freien Tagen um ${wake}</p>
       ${num('windDown', 'Abschalten vorher', s.windDown)}
       ${num('workToSleep', 'Zeit zwischen Arbeit und Schlaf', workToSleep(s), 'Min', 15, 0, 240)}
       <p class="hint">→ Nach Arbeit bis ${fmt(lateEnd)} schläfst du frühestens um ${fmt(lateEnd + Math.max(s.commute, workToSleep(s)))}</p>
-      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>`)}
+      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>`),
 
-    ${foldCard('arbeit', `💼 Arbeit`, `
+    work: foldCard('arbeit', `💼 Arbeit`, `
       ${num('commute', 'Fahrzeit (eine Strecke)', s.commute)}
       ${num('workBuffer', 'Puffer vor Schichtbeginn', s.workBuffer)}
-      ${num('prep', 'Fertigmachen & Essen', s.prep)}`)}
+      ${num('prep', 'Fertigmachen & Essen', s.prep)}`),
 
-    ${foldCard('tag', `🌤 Tagesgestaltung`, `
+    day: foldCard('tag', `🌤 Tagesgestaltung`, `
       ${num('morningSlack', 'Ruhiger Start nach dem Aufstehen', s.morningSlack)}
       ${num('gap', 'Luft zwischen Blöcken', s.gap)}
       ${num('taskMinShiftDay', 'Max. Aufgaben an Arbeitstagen', s.taskMinShiftDay, 'Min', 15)}
       ${num('taskMinFreeDay', 'Max. Aufgaben an freien Tagen', s.taskMinFreeDay, 'Min', 15)}
       <p class="small strong cal-title">Im Urlaub</p>
       <label class="switch"><input type="checkbox" data-act="bool" name="vacationHabits" ${s.vacationHabits ? 'checked' : ''}><span>Gewohnheiten einplanen</span></label>
-      <label class="switch"><input type="checkbox" data-act="bool" name="vacationTasks" ${s.vacationTasks ? 'checked' : ''}><span>Aufgaben einplanen</span></label>`)}`, b: `
-    ${foldCard('google', `${icon('cloud', 18)} Google (Sync & Kalender)`, `
-      ${googleCard}`, google.isConfigured() && !BETA && !google.hasToken())}
+      <label class="switch"><input type="checkbox" data-act="bool" name="vacationTasks" ${s.vacationTasks ? 'checked' : ''}><span>Aufgaben einplanen</span></label>`),
 
-    ${emojiCard(s)}
-    ${calendarCard(s)}`, c: `
-    ${geminiCard()}
+    google: foldCard('google', `${icon('cloud', 18)} Google (Sync & Kalender)`, `
+      ${googleCard}`, google.isConfigured() && !BETA && !google.hasToken()),
 
-    ${foldCard('darstellung', `Darstellung`, `
+    emojis: emojiCard(s), calendar: calendarCard(s), gemini: geminiCard(), place: placeCard(s),
+
+    look: foldCard('darstellung', `Darstellung`, `
       ${segmented('theme', { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }, s.theme, 'theme')}
       <p class="small strong cal-title">Uhrzeiten</p>
       ${segmented('timeFormat', { h24: '24 Stunden (17:30)', h12: '12 Stunden (5:30 PM)' }, s.timeFormat, 'timeFormat')}
-      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen</span></label>`)}
+      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen</span></label>`),
 
-    ${placeCard(s)}
-
-    ${foldCard('daten', `Daten`, `
+    data: foldCard('daten', `Daten`, `
       <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff.</p>
       <div class="row gap wrap">
         <button class="btn ghost" data-act="exportJson">Sicherung herunterladen</button>
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
-      </div>`)}` })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.35${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
+      </div>`) })}
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.36${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {
@@ -234,6 +231,7 @@ export const handlers = {
     },
   },
   click: {
+    arrange: () => arrangeSheet('settings'),
     theme: (el) => setSettings({ theme: el.dataset.val }),
     timeFormat: (el) => setSettings({ timeFormat: el.dataset.val }),
     locate: async (el) => {
