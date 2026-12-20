@@ -5,7 +5,7 @@ import { FLOWERS, TREES, MINIS, BUD, SAPLING } from '../flowers/flowers.js';
 import { list, get, getState } from './store.js';
 import { getPlan, getCheck, getDay, weekDone } from './logic.js';
 import { spontanBlock } from './merge.js';
-import { fmtDateShort, today, weekStart } from './time.js';
+import { addDays, fmtDateShort, today, weekDates, weekStart } from './time.js';
 import { esc } from './ui.js';
 
 export { FLOWERS, TREES, MINIS };
@@ -50,6 +50,19 @@ export function planted(dates) {
     out.push({ key: `week|${ws}`, kind: 'week', tree: true, flower: getDay(ws).weekTree, title: 'Alle Gewohnheiten der Woche geschafft', date: null, at: at + 0.5 });
   }
   return out.sort((a, b) => a.at - b.at || String(a.date).localeCompare(String(b.date)) || a.key.localeCompare(b.key));
+}
+
+/**
+ * Wie oft welche Pflanze in diesen Tagen gepflanzt wurde: [{ plant, n }], Häufiges zuerst, noch Unausgesuchtes
+ * zuletzt. Der Baum einer ganz geschafften Woche zählt dort, wo ihr Sonntag liegt, also in genau einem Monat.
+ */
+export function harvest(dates) {
+  const on = new Set(dates), n = new Map();
+  const trees = dates.filter((d) => addDays(weekStart(d), 6) === d && !(on.size === 7 && on.has(weekStart(d))))
+    .flatMap((d) => planted(weekDates(weekStart(d))).filter((c) => c.kind === 'week'));
+  for (const c of [...planted(dates), ...trees]) { const f = plantOf(c.flower, c.tree); n.set(f, (n.get(f) || 0) + 1); }
+  const open = (f) => f === BUD || f === SAPLING, order = [...TREES, ...FLOWERS, ...MINIS, SAPLING, BUD];
+  return [...n].map(([plant, k]) => ({ plant, n: k })).sort((a, b) => open(a.plant) - open(b.plant) || b.n - a.n || order.indexOf(a.plant) - order.indexOf(b.plant));
 }
 
 const frac = (v) => v - Math.floor(v);

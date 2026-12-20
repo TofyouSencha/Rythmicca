@@ -6,6 +6,7 @@ import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS } from '../logic.js';
 import { spread } from '../planner.js';
+import { harvest, sprite } from '../garden.js';
 import { highlights } from '../highlights.js';
 
 let mode = 'week';
@@ -252,8 +253,8 @@ export function render() {
   const notes = S.dates.map((d) => ({ d, n: S.days[d].note })).filter((x) => x.n);
   const routineNotes = list('checks').filter((c) => c.note && c.date >= S.r.start && c.date <= S.r.end);
 
-  const hasStrength = S.rStats.some((x) => S.strong[x.rt.id]), hasNotes = notes.length || routineNotes.length;
-  nCols = tileColumns('review', { stats: 'x', insights: 'x', mood: 'x', habits: 'x', strength: hasStrength ? 'x' : '', sleep: 'x', notes: hasNotes ? 'x' : '' }).length || 1;
+  const hasStrength = S.rStats.some((x) => S.strong[x.rt.id]), hasNotes = notes.length || routineNotes.length, plants = harvest(S.dates);
+  nCols = tileColumns('review', { stats: 'x', insights: 'x', plants: plants.length ? 'x' : '', mood: 'x', habits: 'x', strength: hasStrength ? 'x' : '', sleep: 'x', notes: hasNotes ? 'x' : '' }).length || 1;
 
   return `
     <header class="page-head row between wrap nav-head">
@@ -312,6 +313,10 @@ export function render() {
             ${strengthRow(S.strong[x.rt.id], { name: x.rt.name })}
           </div>`).join('')}
       </div>
+    </section>` : '', plants: plants.length ? `
+    <section class="card">
+      <div class="card-head"><h2>Deine Pflanzen</h2><span class="count">${plants.reduce((s, x) => s + x.n, 0)}</span></div>
+      <ul class="pl-list">${plants.map((x) => `<li><i>${sprite(x.plant, 1.5)}</i><b>${x.n}×</b><span>${x.plant.name}</span></li>`).join('')}</ul>
     </section>` : '', sleep: `
     <section class="card">
       <div class="card-head"><h2>Schlafenszeiten</h2>${S.consistency ? `<span class="muted small" title="Wie stark die ${S.consistency.src === 'geplant' ? 'geplanten' : 'tatsächlichen'} Schlafenszeiten schwanken">± ${S.consistency.v} Min</span>` : ''}</div>

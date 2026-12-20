@@ -588,6 +588,13 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
   .tuft { width: 16px; height: 16px; }
 }
 /* Weiter oben einsortiert ist die Wiese eine Kachel wie jede andere */
+/* Rückblick: was gepflanzt wurde, alle Pflanzen stehen auf einer Linie */
+.pl-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 16px 8px; margin: 0; padding: 0; list-style: none; }
+.pl-list li { display: flex; flex-direction: column; text-align: center; }
+/* Himmel und Wiese dahinter: Auf der hellen Karte wären weiße Blüten kaum zu sehen */
+.pl-list i { display: grid; place-items: end center; height: 112px; padding-bottom: 8px; overflow: hidden; border-radius: 20px; background: linear-gradient(var(--mw-sky) 62%, var(--mw-2) 62%); }
+.pl-list b { margin-top: 6px; font-size: 15px; font-weight: 600; }
+.pl-list span { font-size: 12.5px; line-height: 1.3; color: var(--muted); }
 #view .meadow:not(:last-child) { position: static; margin: 0 0 14px; padding-top: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); overflow: clip; }
 .meadow:not(:last-child) .mw-land { --under: 0px; }
 /* Hinweis zur Tagesform */

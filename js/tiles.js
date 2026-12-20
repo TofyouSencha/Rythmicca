@@ -31,7 +31,7 @@ export const VIEWS = {
       events: { name: 'Termine' },
       plan: { name: 'Planen und übertragen' },
       calendar: { name: 'Wochenplan', wide: true },
-      meadow: { name: 'Blumenwiese', wide: true },
+      meadow: { name: 'Deine Wiese', wide: true },
     },
   },
   habits: { key: 'Habits', flow: true, tiles: {} }, // jede Gewohnheit ist eine Kachel, siehe habits.js
@@ -52,13 +52,14 @@ export const VIEWS = {
       mood: { name: 'Stimmung & Energie' },
       habits: { name: 'Gewohnheiten' },
       strength: { name: 'So läuft’s mit den Gewohnheiten' },
+      plants: { name: 'Deine Pflanzen' },
       sleep: { name: 'Schlafenszeiten' },
       notes: { name: 'Deine Notizen' },
     },
     std: {
-      1: [['stats', 'insights', 'mood', 'habits', 'strength', 'sleep', 'notes']],
-      2: [['stats', 'insights', 'mood'], ['habits', 'strength', 'sleep', 'notes']],
-      3: [['stats', 'insights', 'mood'], ['habits', 'strength'], ['sleep', 'notes']],
+      1: [['stats', 'insights', 'plants', 'mood', 'habits', 'strength', 'sleep', 'notes']],
+      2: [['stats', 'insights', 'plants', 'mood'], ['habits', 'strength', 'sleep', 'notes']],
+      3: [['stats', 'insights', 'mood'], ['habits', 'strength', 'plants'], ['sleep', 'notes']],
     },
   },
   settings: {

@@ -122,4 +122,21 @@ for (const [i, [x, y]] of spots.entries()) {
   for (const [u, v] of spots.slice(0, i)) assert.ok(Math.hypot(x - u, y - v) > 0.05);
 }
 
+// Rückblick: gezählt wird genau das Gepflanzte, der Wochenbaum im Monat seines Sonntags
+{
+  const { harvest, planted, plantOf } = await import('../js/garden.js'), L = await import('../js/logic.js'), S = await import('../js/store.js'), T = await import('../js/time.js');
+  const sum = (l) => l.reduce((s, x) => s + x.n, 0), days = (a, n) => Array.from({ length: n }, (_, i) => T.addDays(a, i));
+  for (const id of Object.keys(S.getState().plans)) S.remove('plans', id);
+  for (const c of S.list('checks')) S.remove('checks', `${c.date}|${c.blockId}`);
+  for (const x of S.list('tasks')) S.put('tasks', x.id, { done: false });
+  const put = (date, flower) => { const ws = T.weekStart(date), b = { id: `h-${date}`, date, kind: 'routine', refId: 'lesen', title: 'Lesen', start: 600, end: 630 }; const p = S.get('plans', ws); S.put('plans', ws, { weekStart: ws, nights: {}, deleted: false, ...p, blocks: [...(p?.blocks || []), b] }); L.setCheck(b, { done: true, flower }); };
+  put('2026-06-29', 'tulpe'); put('2026-07-01', 'tulpe'); put('2026-07-02', null); // Woche 29.6.–5.7. liegt in zwei Monaten
+  const week = harvest(days('2026-06-29', 7)), juni = harvest(days('2026-06-01', 30)), juli = harvest(days('2026-07-01', 31));
+  assert.equal(sum(week), planted(days('2026-06-29', 7)).length, 'Woche: so viel wie auf der Wiese');
+  assert.deepEqual(week.map((x) => [x.plant.id, x.n]).slice(0, 1), [['tulpe', 2]], 'Häufiges zuerst');
+  assert.equal(week.at(-1).plant, plantOf(null), 'Unausgesuchtes zuletzt');
+  const tree = L.weekDone('2026-06-29') ? 1 : 0; assert.equal(tree, 1, 'die Woche ist ganz geschafft');
+  assert.deepEqual([sum(juni), sum(juli)], [1, 2 + tree], 'der Wochenbaum zählt nur einmal, im Juli');
+  assert.deepEqual(harvest(days('2026-03-01', 31)), []);
+}
 console.log('✓ Blumen und Bäume: alle Prüfungen bestanden');
