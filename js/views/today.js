@@ -36,7 +36,7 @@ function caffeineCard(bed, mode, n) {
   return `
     <section class="card caf">
       <div class="card-head"><h2>Koffein</h2><span class="muted small">Schlafen ${fmt(bed)}</span></div>
-      <p class="caf-main">${can ? `${can.lead} <b>noch bis ${fmt(can.until)}</b>` : 'Heute besser koffeinfrei 🌿'}</p>
+      <p class="caf-main">${can ? `${can.lead} <b>noch bis ${fmt(can.until)}</b>` : 'Ab jetzt besser koffeinfrei 🌿'}</p>
       <details class="fold" data-keep="caf"><summary>Alle Mengen</summary>
         <ul class="caf-list">
           ${times.map((s) => `<li class="${s.until > n ? '' : 'past'}">

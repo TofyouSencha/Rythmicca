@@ -1,7 +1,7 @@
 // Service Worker: Die App startet sofort und auch offline, weil alle Dateien auf dem Gerät liegen.
 // VERSION ist ein Fingerabdruck der Dateien unten. Nur wenn er sich ändert, holen sich die Geräte die neue
 // Fassung. Nach jeder Änderung: node tests/version.test.mjs --write
-const VERSION = 'rhythmus-059c8901';
+const VERSION = 'rhythmus-252f9906';
 // Die Beta (Ordner /beta/) hat ihren eigenen Speicher, damit sich die beiden nie gegenseitig aufräumen
 const BETA = new URL(self.registration.scope).pathname.endsWith('/beta/');
 const CACHE = (BETA ? 'beta-' : '') + VERSION;
