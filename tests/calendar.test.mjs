@@ -55,6 +55,7 @@ S.put('routines', 'essen', { id: 'essen', name: 'Essen', active: true, placement
 L.habitToEvent(S.get('routines', 'essen')); assert.equal(S.list('events').find((e) => e.title === 'Essen').cal, false);
 // Während der Übertragung umgeschaltet: Die Änderung kommt im nächsten Durchgang an
 {
+  S.put('plans', ws, { blocks: JSON.parse(hash).blocks }); // liegt der Tag noch vor uns, wurde er oben neu geplant
   mem['rhythmus.googleLinked'] = '1'; mem['rhythmus.token'] = JSON.stringify({ access: 'x', exp: Date.now() + 9e6 });
   globalThis.addEventListener ||= () => {}; globalThis.location ||= { origin: 'https://x', pathname: '/', hash: '', search: '' };
   const G = await import('../js/google.js'), cal = new Map(); let during = null;

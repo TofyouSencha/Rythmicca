@@ -49,10 +49,13 @@ jobs:
             "https://api.github.com/repos/${{ github.repository }}/pages" | python3 -c 'import json,sys; print(json.load(sys.stdin).get("build_type",""))')
           echo "build_type=$type"
           if [ "$type" = "workflow" ]; then echo "go=1" >> "$GITHUB_OUTPUT"; else echo "::notice::Settings → Pages → Source steht noch nicht auf „GitHub Actions“. Nichts veröffentlicht."; fi
+      # Immer der neueste Stand des Zweigs, nicht der beim Start: Ein Lauf, der lange in der Warteschlange hing,
+      # hat sonst eine schon veröffentlichte neuere Version mit seiner alten überschrieben (v1.39 über v1.40).
       - name: Hauptversion holen
         if: steps.check.outputs.go
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: main
           path: site
           persist-credentials: false
       - name: Beta holen
@@ -68,7 +71,10 @@ jobs:
           persist-credentials: false
       - name: Seite zusammensetzen
         if: steps.check.outputs.go
+        id: stand
         run: |
+          echo "main=$(git -C site rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+          if [ -d beta-src ]; then echo "beta=$(git -C beta-src rev-parse HEAD)" >> "$GITHUB_OUTPUT"; fi
           rm -rf site/.git site/.github site/beta
           if [ -d beta-src ]; then
             rm -rf beta-src/.git beta-src/.github beta-src/beta
@@ -79,6 +85,19 @@ jobs:
         uses: actions/upload-pages-artifact@184611a949513b20f61dfa428290541c8711cfdf # v5.0.1
         with:
           path: site
-      - if: steps.check.outputs.go
+      # Kam inzwischen etwas Neueres dazu, veröffentlicht das dessen eigener Lauf
+      - name: Ist das noch der neueste Stand?
+        if: steps.check.outputs.go
+        id: neu
+        env:
+          REPO: https://github.com/${{ github.repository }}.git
+          HAUPT: ${{ steps.stand.outputs.main }}
+          TEST: ${{ steps.stand.outputs.beta }}
+        run: |
+          refs=$(git ls-remote --heads "$REPO")
+          tip() { echo "$refs" | awk -v r="refs/heads/$1" '$2 == r { print $1 }'; }
+          if [ "$(tip main)" = "$HAUPT" ] && [ "$(tip beta)" = "$TEST" ]; then echo "go=1" >> "$GITHUB_OUTPUT"
+          else echo "::notice::Es gibt schon einen neueren Stand. Dieser Lauf veröffentlicht nichts."; fi
+      - if: steps.neu.outputs.go
         id: deploy
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
