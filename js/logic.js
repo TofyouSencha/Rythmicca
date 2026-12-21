@@ -652,6 +652,30 @@ export function nightOf(date) {
   return p?.nights?.[date] || null;
 }
 
+/** Eingetragene Bettzeit "HH:MM" in Minuten ab Mitternacht des Abends (vormittags zählt als nach Mitternacht) */
+export const bedMinutes = (v) => { const m = v ? toMin(v) : NaN; return Number.isFinite(m) ? (m < DAY / 2 ? m + DAY : m) : null; };
+
+/**
+ * Schlaf in der Nacht nach diesem Tag, wie die Woche ihn zeigt: { planned, bed, end, wake, fits }, ohne Plan null.
+ * bed ist die eingetragene Zeit, sobald die Nacht angefangen hat, sonst die geplante. Was keine Bettzeit sein kann
+ * (leer, keine Zahl, mitten am Tag), wird nie gezeigt, sonst sähe der ganze Tag nach Schlaf aus: Dann gilt die
+ * nächste brauchbare Angabe, zuletzt die Schlafenszeit aus den Einstellungen.
+ */
+export function shownNight(plan, date) {
+  const n = plan?.nights?.[date];
+  if (!n) return null;
+  const num = (x) => typeof x === 'number' && Number.isFinite(x);
+  const block = plan.blocks.find((b) => b.kind === 'sleep' && b.date === date);
+  const wake = num(n.wake) ? n.wake : null;
+  const planned = [n.bed, block?.start, bedMinutes(getState().settings.bedtime), 22.5 * 60]
+    .find((x) => num(x) && x >= DAY / 2 && x < 1.5 * DAY && x > (wake ?? 0));
+  if (planned == null) return null;
+  const end = num(block?.end) && block.end > planned ? block.end : null;
+  const fits = (m) => num(m) && m >= Math.max(DAY / 2, planned - 6 * 60) && m <= (end ?? planned + 9 * 60) + 3 * 60;
+  const actual = date <= today() ? bedMinutes(getDay(addDays(date, 1)).bedActual) : null;
+  return { planned, bed: fits(actual) ? actual : planned, end, wake, fits };
+}
+
 // ---------- Check-ins ----------
 
 const checkKey = (date, blockId) => `${date}|${blockId}`;

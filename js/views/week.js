@@ -1,7 +1,7 @@
 import { esc, icon, toast, confirmSheet, openSheet, pick, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, hhmm, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso, toMin, DAY } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
-import { blocksOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn, getDay, setDay } from '../logic.js';
+import { blocksOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn, getDay, setDay, shownNight, bedMinutes } from '../logic.js';
 import { timeInput } from '../timefield.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isPast, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
@@ -202,25 +202,13 @@ function eventsCard() {
     </section>`;
 }
 
-/** Schlaf in der Nacht nach diesem Tag: "8,5 Std", oder leer. Ab der tatsächlichen Bettzeit, wenn eingetragen. */
-function sleepHours(plan, d) {
-  const b = plan.blocks.find((x) => x.kind === 'sleep' && x.date === d);
-  const from = actualBed(d) ?? b?.start;
-  return b && b.end > from ? `${String(Math.round((b.end - from) / 6) / 10).replace('.', ',')} Std` : '';
-}
-
-/** Tatsächlich ins Bett gegangen in der Nacht nach diesem Tag, in Minuten (nach Mitternacht über 24 Std), sonst null */
-export function actualBed(d) {
-  const v = getDay(addDays(d, 1)).bedActual;
-  if (!v) return null;
-  const m = toMin(v);
-  return m < 12 * 60 ? m + DAY : m;
-}
+/** Stunden Schlaf einer Nacht (shownNight): "8,5 Std", oder leer */
+const sleepHours = (s) => (s?.end > s?.bed ? `${String(Math.round((s.end - s.bed) / 6) / 10).replace('.', ',')} Std` : '');
 
 /** Nacht nach diesem Tag: Bettzeit nachtragen, wenn es anders kam als geplant, und wie der Schlaf war */
 const SLEEP_FACES = ['😴', '🥱', '😐', '🙂', '✨'];
 export function nightSheet(d) {
-  const next = addDays(d, 1), log = getDay(next), planned = getPlan(weekStart(d))?.nights?.[d]?.bed;
+  const next = addDays(d, 1), log = getDay(next), night = shownNight(getPlan(weekStart(d)), d), planned = night?.planned;
   let q = log.sleep || null;
   openSheet({
     title: `Nacht von ${WEEKDAYS[weekdayIdx(d)]} auf ${WEEKDAYS[weekdayIdx(next)]}`,
@@ -229,6 +217,7 @@ export function nightSheet(d) {
       <label class="field inline"><span>Ins Bett gegangen um</span>
         ${timeInput('bed', log.bedActual || (planned != null ? hhmm(planned) : getState().settings.bedtime))}
       </label>
+      <p class="hint" role="alert" hidden></p>
       <p class="field-lbl">Wie hast du geschlafen?</p>
       <div class="scale" role="radiogroup" aria-label="Schlaf">${SLEEP_FACES.map((l, i) =>
         `<button type="button" class="${q === i + 1 ? 'on' : ''}" data-act="q" data-val="${i + 1}" role="radio" aria-checked="${q === i + 1}">${l}</button>`).join('')}</div>
@@ -246,6 +235,13 @@ export function nightSheet(d) {
         save: (form, _, { close }) => {
           const bed = form.elements.bed.value;
           if (!bed) return;
+          const m = bedMinutes(bed);
+          if (night && !night.fits(m)) { // 12:00 statt 0:00 oder 10:30 statt 22:30 ist schnell vertippt
+            const other = [m - DAY / 2, m + DAY / 2].find(night.fits), hint = form.querySelector('.hint');
+            hint.textContent = `${fmt(m)} passt nicht zu dieser Nacht.${other ? ` Meintest du ${fmt(other)}?` : ''}`;
+            hint.hidden = false;
+            return;
+          }
           setDay(next, { bedActual: bed, sleep: q });
           close();
           toast('Eingetragen');
@@ -257,17 +253,11 @@ export function nightSheet(d) {
 
 /** Nächte, die schon angefangen haben, lassen sich antippen */
 const nightOpen = (d) => d <= today();
-/**
- * Bettzeit, wie die Woche sie zeigt: die tatsächliche, sobald die Nacht angefangen hat und eine eingetragen ist,
- * sonst die geplante. Bewusst mit ?: statt &&: `false ?? x` bliebe false und zählte als Mitternacht.
- */
-const shownBed = (d, n) => (nightOpen(d) ? actualBed(d) : null) ?? n?.bed ?? null;
-
 function weekGrid(plan) {
   const dates = weekDates(ws);
-  const nights = plan.nights || {};
-  const wakes = dates.map((d) => nights[d]?.wake).filter((x) => x != null);
-  const beds = dates.flatMap((d) => [nights[d]?.bed, shownBed(d, nights[d])]).filter((x) => x != null);
+  const sleeps = new Map(dates.map((d) => [d, shownNight(plan, d)]).filter(([, s]) => s));
+  const wakes = [...sleeps.values()].map((s) => s.wake).filter((x) => x != null);
+  const beds = [...sleeps.values()].map((s) => s.bed);
   // Termine, Spontanes und von Hand Verschobenes dürfen auch vor dem Aufstehen oder nach der Schlafenszeit liegen
   const shown = new Map(dates.map((d) => [d, blocksOn(d).filter((b) => b.kind !== 'sleep')]));
   const all = [...shown.values()].flat();
@@ -280,13 +270,13 @@ function weekGrid(plan) {
   const hours = [];
   for (let m = lo; m <= hi; m += 120) hours.push(`<div class="gh" style="top:${(m - lo) * k}px">${fmtAxis(m)}</div>`);
   const col = (d) => {
-    const n = nights[d] || {};
+    const s = sleeps.get(d);
     const bs = shown.get(d);
     const shade = [];
-    if (n.wake != null && n.wake > lo) shade.push(`<div class="g-sleep" style="top:0;height:${(n.wake - lo) * k}px"></div>`);
-    const bed = shownBed(d, n);
-    if (bed != null && bed < hi) {
-      const inner = `<span>${fmt(bed)}<b>${sleepHours(plan, d)}</b></span>`, pos = `top:${(bed - lo) * k}px;height:${(hi - bed) * k}px`;
+    if (s?.wake > lo) shade.push(`<div class="g-sleep" style="top:0;height:${(s.wake - lo) * k}px"></div>`);
+    if (s) {
+      const { bed } = s;
+      const inner = `<span>${fmt(bed)}<b>${sleepHours(s)}</b></span>`, pos = `top:${(bed - lo) * k}px;height:${(hi - bed) * k}px`;
       shade.push(nightOpen(d)
         ? `<button type="button" class="g-sleep open" data-act="night" data-date="${d}" style="${pos}" aria-label="Schlaf ${fmtDay(d)}: ${fmt(bed)}, ändern">${inner}</button>`
         : `<div class="g-sleep" style="${pos}">${inner}</div>`);
@@ -314,16 +304,16 @@ function weekGrid(plan) {
 
 function dayCards(plan) {
   return `<div class="day-cards">${weekDates(ws).map((d, i) => {
-    const n = plan.nights?.[d] || {};
+    const s = shownNight(plan, d);
     const bs = blocksOn(d).filter((b) => b.kind !== 'sleep');
-    const past = d < today(), bed = shownBed(d, n);
+    const past = d < today();
     return `<details class="card day-card ${d === today() ? 'today' : past ? 'past' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
       <summary>
         <span class="dc-title">${WEEKDAYS[i]} ${parseIso(d).getDate()}.</span>
-        <span class="dc-meta">${n.wake != null ? `☀ ${fmt(n.wake)}` : ''} ${bed != null ? `· 🌙 ${[fmt(bed), sleepHours(plan, d)].filter(Boolean).join(' · ')}` : ''}</span>
+        <span class="dc-meta">${s?.wake != null ? `☀ ${fmt(s.wake)}` : ''} ${s ? `· 🌙 ${[fmt(s.bed), sleepHours(s)].filter(Boolean).join(' · ')}` : ''}</span>
       </summary>
       <div class="blk-list">${bs.map((b) => blockRow(b, { showNow: true })).join('') || '<p class="muted small">Nichts geplant.</p>'}
-        ${nightOpen(d) && bed != null ? `<button type="button" class="dc-night" data-act="night" data-date="${d}">${icon('moon', 15)} Ins Bett um ${fmt(bed)}<span>ändern</span></button>` : ''}</div>
+        ${nightOpen(d) && s ? `<button type="button" class="dc-night" data-act="night" data-date="${d}">${icon('moon', 15)} Ins Bett um ${fmt(s.bed)}<span>ändern</span></button>` : ''}</div>
     </details>`;
   }).join('')}</div>`;
 }
