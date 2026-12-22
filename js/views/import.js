@@ -74,6 +74,7 @@ export function importSheet(initial = null, onDone = () => {}) {
       <p class="muted small">Kurz prüfen und übernehmen.</p>
       ${note ? `<p class="hint">${icon('alert', 14)} ${esc(note)}</p>` : ''}
       <div class="imp-list">${days.map(rowHtml).join('')}</div>
+      <p class="hint warn same-time" role="alert" hidden></p>
       <label class="switch"><input type="checkbox" name="replan" checked><span>Danach gleich neu planen</span></label>
       <div class="row between gap">
         <button type="button" class="btn ghost" data-act="again">Anderes Bild</button>
@@ -144,6 +145,15 @@ export function importSheet(initial = null, onDone = () => {}) {
       submit: {
         apply: (form) => {
           const f = new FormData(form);
+          // Beginn gleich Ende ergäbe eine Schicht von 24 Stunden
+          const same = days.findIndex((_, i) => f.get(`on${i}`) === 'on' && isWork(f.get(`type${i}`)) && f.get(`start${i}`) && f.get(`start${i}`) === f.get(`end${i}`));
+          const warn = form.querySelector('.same-time');
+          warn.hidden = same < 0;
+          if (same >= 0) {
+            warn.textContent = `${fmtDateShort(days[same].date)}: Beginn und Ende sind gleich. Bitte eine der Zeiten ändern.`;
+            warn.scrollIntoView({ block: 'nearest' });
+            return;
+          }
           let n = 0;
           const weeks = new Set();
           days.forEach((d, i) => {

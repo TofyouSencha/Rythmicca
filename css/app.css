@@ -681,6 +681,11 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
   .g-headrow, .g-body { grid-template-columns: 40px repeat(7, 1fr) !important; gap: 4px !important; }
   .g-blk { font-size: 11px !important; padding: 2px 4px 2px 9px !important; }
   .g-blk::before { left: 3px; }
+  /* Halbe Spalte auf dem Handy: ohne Symbol und mit Umbruch bleibt der Name lesbar */
+  .g-blk.half { padding: 2px 1px 2px 7px !important; font-size: 10px !important; line-height: 1.2; }
+  .g-blk.half::before { left: 2px; width: 2px; }
+  .g-blk.half .gt { white-space: normal; text-overflow: clip; flex-shrink: 0; hyphens: auto; overflow-wrap: anywhere; }
+  .g-blk.half .gt i { display: none; }
   /* Uhrzeiten bleiben beim seitlichen Wischen stehen */
   .g-axis, .g-headrow > div:first-child { position: sticky !important; left: 0; z-index: 4; background: var(--surface); }
   .gh { right: 4px !important; font-size: 10.5px !important; }
@@ -718,6 +723,7 @@ button.g-sleep:focus-visible { outline: 2px solid var(--accent); outline-offset:
 .g-head.past b, .day-card.past .dc-title, .shift-day.past .dt { color: var(--muted); }
 .shift-day.past .st { filter: grayscale(1); color: var(--muted); }
 .g-blk .gt { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.g-blk .gt i { font-style: normal; }
 .g-blk .gs { color: var(--muted); font-variant-numeric: tabular-nums; }
 .g-blk.drag { cursor: grab; touch-action: pan-x pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 .g-blk.dragging { opacity: .35; }

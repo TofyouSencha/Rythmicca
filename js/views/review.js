@@ -2,9 +2,9 @@
 import { esc, icon, segmented } from '../ui.js';
 import { arrangeSheet, arrangeBtn, columnsHtml, tileColumns } from './arrange.js';
 import { feelBar, strengthRow, habitDaySheet, SHIFT_LABEL, ABSENT_EMOJI, isAbsent } from './common.js';
-import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, toMin, diffDays, DAY } from '../time.js';
+import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays, today, WEEKDAYS, MONTHS, parseIso, iso, diffDays } from '../time.js';
 import { list, get, getState } from '../store.js';
-import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS } from '../logic.js';
+import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS, actualBed, bedMinutes } from '../logic.js';
 import { spread } from '../planner.js';
 import { harvest, sprite } from '../garden.js';
 import { highlights } from '../highlights.js';
@@ -49,7 +49,6 @@ const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
 const fmtAvg = (v) => (v == null ? '–' : v.toFixed(1).replace('.', ','));
 
 /** Bett-Zeit für Statistik: nach Mitternacht als > 24 h zählen */
-const bedMin = (hhmm) => { let m = toMin(hhmm); if (m < 12 * 60) m += DAY; return m; };
 
 function compute() {
   const r = range();
@@ -92,7 +91,7 @@ function compute() {
   // Schlaf: geplant = nights[d].bed, tatsächlich = bedActual am Folgetag
   const sleepRows = dates.map((d) => ({
     d, planned: nights[d]?.bed ?? null,
-    actual: get('days', addDays(d, 1))?.bedActual ? bedMin(get('days', addDays(d, 1)).bedActual) : null,
+    actual: actualBed(d),
     quality: get('days', addDays(d, 1))?.sleep || null,
   }));
   const actualBeds = sleepRows.map((x) => x.actual).filter((x) => x != null);
@@ -247,7 +246,7 @@ export function render() {
   if (anchor === seenToday) anchor = today();
   seenToday = today();
   const S = compute();
-  const target = bedMin(getState().settings.bedtime);
+  const target = bedMinutes(getState().settings.bedtime);
   const I = insights(S);
   const moodAvg = avg(S.moods);
   const notes = S.dates.map((d) => ({ d, n: S.days[d].note })).filter((x) => x.n);
