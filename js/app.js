@@ -46,7 +46,8 @@ function navHtml(kind, current) {
 function syncBadge() {
   const s = google.getStatus();
   if (!google.isConfigured() || (!google.isLinked() && !google.hasToken())) return '';
-  const cls = s.state === 'syncing' ? 'syncing' : !google.hasToken() ? 'stale' : s.state === 'error' ? 'err' : 'ok';
+  // Abgelaufen, aber gleich von selbst erneuert: kein Grund zu tippen
+  const cls = s.state === 'syncing' || (!google.hasToken() && google.renewable()) ? 'syncing' : !google.hasToken() ? 'stale' : s.state === 'error' ? 'err' : 'ok';
   const title = cls === 'ok' ? 'Synchronisiert' : cls === 'syncing' ? 'Synchronisiere…' : cls === 'err' ? 'Sync-Fehler' : 'Tippen zum Synchronisieren';
   return `<button class="sync-badge ${cls}" data-global="sync" title="${title}" aria-label="${title}">${icon(cls === 'syncing' ? 'sync' : 'cloud', 18)}</button>`;
 }
@@ -240,13 +241,13 @@ document.addEventListener('visibilitychange', () => {
   autoSync();
   kickCalendar(1500);
 });
-// Jede Minute die "Jetzt"-Markierung aktualisieren und Liegengebliebenes abgleichen
+// Jede Minute die "Jetzt"-Markierung aktualisieren, Liegengebliebenes abgleichen und die Anmeldung vor dem Ablauf erneuern
 setInterval(() => {
   if (document.visibilityState !== 'visible' || document.querySelector('dialog[open]')) return;
   refresh();
-  if (google.syncPending()) autoSync();
+  if (google.syncPending() || google.renewable()) autoSync();
 }, 60_000);
-window.addEventListener('online', () => { if (google.syncPending()) { autoSync(); kickCalendar(1500); } });
+window.addEventListener('online', () => { if (google.syncPending() || google.renewable()) { autoSync(); kickCalendar(1500); } });
 
 // Beta: deutlich gekennzeichnet, mit einem Knopf, um die Daten der Hauptversion neu zu holen
 if (BETA) {

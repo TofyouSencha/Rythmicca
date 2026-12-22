@@ -384,9 +384,21 @@ export function saveEvent(id, data, { instead = null } = {}) {
     if (old.repeat) writes.push([id, endBefore(old, from)]);
     const k = uid();
     writes.push([k, { ...rec, id: k }]);
+    if (old.repeat) for (const c of list('checks')) if (c.kind === 'event' && c.refId === id && c.date >= from) moveCheck(c.blockId, c.date, `ev-${rec.repeat ? `${k}@${c.date}` : k}`, c.date, { refId: k });
   } else writes.push([key, rec]);
   const planned = writeEvents(writes);
+  // Schon abgehakt: Haken und Blume bleiben beim Termin, auch an einem anderen Tag
+  const was = instead ? [`${instead.id}@${instead.date}`, instead.date] : old && !old.repeat && writes[0][0] === key ? [key, old.date] : null;
+  if (was) moveCheck(`ev-${was[0]}`, was[1], `ev-${rec.repeat ? `${key}@${rec.date}` : key}`, rec.date, rec.repeat ? {} : { refId: key });
   return rec.repeat ? planned > 0 : !!getPlan(weekStart(data.date));
+}
+
+/** Haken eines Termins mitnehmen, wenn er den Tag oder seine Kennung wechselt */
+function moveCheck(id, date, toId, toDate, patch = {}) {
+  const c = getCheck(date, id);
+  if (!c || (id === toId && date === toDate)) return;
+  put('checks', checkKey(toDate, toId), { ...c, ...patch, date: toDate, blockId: toId, deleted: false });
+  remove('checks', checkKey(date, id));
 }
 
 const withSkip = (e, date) => ({ ...e, repeat: { ...e.repeat, skip: [...new Set([...(e.repeat.skip || []), date])].sort() } });
@@ -395,17 +407,24 @@ const withSkip = (e, date) => ({ ...e, repeat: { ...e.repeat, skip: [...new Set(
 export function skipEvent(id, date) {
   const e = get('events', id);
   if (e?.repeat) writeEvents([[id, withSkip(e, date)]]);
+  if (getCheck(date, `ev-${id}@${date}`)) remove('checks', checkKey(date, `ev-${id}@${date}`));
 }
 
-/** Gerade gelöschten Termin zurückholen */
-export function restoreEvent(e) { writeEvents([[e.id, { ...e, deleted: false }]]); }
+/** Gerade gelöschten Termin zurückholen, samt Haken und Blume */
+export function restoreEvent(e, check = null) {
+  writeEvents([[e.id, { ...e, deleted: false }]]);
+  if (check) put('checks', checkKey(check.date, check.blockId), { ...check, deleted: false });
+}
 
-/** Termin löschen. Von einer laufenden Serie bleibt stehen, was schon war. */
+/** Termin löschen. Von einer laufenden Serie bleibt stehen, was schon war. Gibt den Haken zurück, der mit wegfiel. */
 export function removeEvent(id) {
   const e = get('events', id);
   if (!e) return;
   const from = e.repeat && openFrom(e);
   writeEvents([[id, e.repeat && e.date < from ? endBefore(e, from) : { ...e, deleted: true }]]);
+  const check = !e.repeat && getCheck(e.date, `ev-${id}`);
+  if (check) remove('checks', checkKey(e.date, `ev-${id}`));
+  return check || null;
 }
 
 // ---------- Gewohnheiten mit fester Uhrzeit, Doppelte ----------

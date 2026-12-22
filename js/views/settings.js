@@ -118,7 +118,15 @@ function geminiCard() {
         : `<button class="btn primary" data-act="geminiKey">${icon('key', 16)} Gemini-Schlüssel eintragen</button>`}`)}`;
 }
 
-const autoLoginSwitch = () => `
+/** Eine Zeile dazu, ob sich die Anmeldung von selbst erneuert. Bei einer Absage steht dort Googles Grund. */
+function renewLine() {
+  const r = google.autoLogin() && google.lastRenewal();
+  if (!r) return '';
+  const at = `${today(r.t) === today() ? 'heute' : fmtDateShort(today(r.t))}, ${fmtClock(r.t)}`;
+  return `<p class="muted small gap-top">${!r.error ? `Von selbst erneuert: ${at}` : r.error === 'timeout' ? `Google hat nicht geantwortet: ${at}` : `Google hat das Erneuern abgelehnt: ${at} (${esc(r.error)})`}</p>`;
+}
+
+const autoLoginSwitch = () => `${renewLine()}
       <label class="switch gap-top"><input type="checkbox" data-act="autoLogin" ${google.autoLogin() ? 'checked' : ''}><span>Automatisch angemeldet bleiben<br><span class="muted small">auf diesem Gerät</span></span></label>`;
 
 /** Mittlere Zeit bis zum ersten Bild bei den letzten Starts (js/app.js noteStart) */
@@ -195,7 +203,7 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`) })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.45${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.46${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

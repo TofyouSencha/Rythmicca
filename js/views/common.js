@@ -3,7 +3,7 @@
 import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, uid, DAY, DAY_START, WEEKDAYS } from '../time.js';
 import { put, remove, get, getState, list, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, spareFor, usualDur, getPlan, calDefault, itemInCalendar, calChoice, setItemCalendar, setKindCalendar } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, toggleTask, spareFor, usualDur, getPlan, calDefault, itemInCalendar, calChoice, setItemCalendar, setKindCalendar } from '../logic.js';
 import * as google from '../google.js';
 import { BETA } from '../env.js';
 import { levelOf } from '../strength.js';
@@ -12,6 +12,7 @@ import { timeInput } from '../timefield.js';
 import { dateInput } from '../datefield.js';
 import { startTimer, timeable, timerFor } from './timer.js';
 import { FLOWERS, TREES, MINIS, plantOf, sprite, grow, blockOf } from '../garden.js';
+import { eventBlock } from '../planner.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei', vacation: 'Urlaub', sick: 'Krank' };
 export const ABSENT_EMOJI = { vacation: '🌴', sick: '🤒' };
@@ -130,6 +131,19 @@ export function onCheck(plan, id) {
   doneSheet(b);
 }
 
+/** Knopf „Geschafft“ im Fenster eines Eintrags. Schon abgehakt: führt zur Pflanze. */
+const tickBtn = (b) => {
+  if (!isDone(b)) return `<button type="button" class="btn soft" data-act="tick">${icon('check', 17)} Geschafft</button>`;
+  const tree = b.kind === 'task' && !!b.important, f = (b.kind === 'task' ? get('tasks', b.refId) : getCheck(b.date, b.id))?.flower;
+  return `<button type="button" class="btn soft ticked" data-act="tick">${sprite(plantOf(f, tree), 0.75)} Geschafft <span class="muted small">· Pflanze ändern</span></button>`;
+};
+/** Eintrag im Fenster abhaken oder, wenn er es schon ist, seine Pflanze zeigen */
+function tick(plan, b) {
+  const later = isDone(b);
+  if (b.kind === 'event') { if (!later) setCheck(b, { done: true }); eventPlant(b, { later }); return; }
+  if (!later) onCheck(plan, b.id); else if (b.kind === 'task') taskPlant(b.refId, { later }); else doneSheet(b, { later });
+}
+
 /** „Geschafft“ im Timer: abhaken, dann wie beim Häkchen. Wurde inzwischen neu geplant, zählt der heutige Platz oder sonst spontan. */
 export function complete(plan, { id, refId }) {
   const b = findBlock(plan, id) || (refId && (openToday(refId) || addSpontan(refId)));
@@ -147,7 +161,7 @@ export function flowerSheet(key) {
   if (kind === 'task') { taskPlant(id, { later: true }); return; }
   if (kind === 'week') { weekPlant(id); return; }
   const b = blockOf(key);
-  if (b) doneSheet(b, { later: true });
+  if (b?.kind === 'event') eventPlant(b, { later: true }); else if (b) doneSheet(b, { later: true });
 }
 
 /** Gewohnheit an einem bestimmten Tag (Punkt im Rückblick): nachtragen oder ansehen, was eingetragen ist */
@@ -172,19 +186,25 @@ const pickerHtml = (items, cur) => `
       ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, items === MINIS ? 3.4 : 1.5)}</button>`).join('')}
     </div>`;
 
-/** Nur aussuchen: Ein Tipp pflanzt und schließt das Fenster */
-function plantSheet({ title, line, tree, cur, save, key, where = '' }) {
+/** Nur aussuchen: Ein Tipp pflanzt und schließt das Fenster. `undo` = nimmt den Haken zurück */
+function plantSheet({ title, line, tree, cur, save, key, where = '', undo = null }) {
   let now = cur;
   openSheet({
     title,
     body: `<p class="ok-line">${icon('check', 16)} <span>${line}</span></p>${pickerHtml(tree ? TREES : FLOWERS, cur)}
-      <p class="fl-name muted">${cur ? `Gepflanzt: ${plantOf(cur, tree).name}` : `Ohne Auswahl wächst hier ${tree ? 'ein Setzling' : 'eine Knospe'}.`}</p>`,
+      <p class="fl-name muted">${cur ? `Gepflanzt: ${plantOf(cur, tree).name}` : `Ohne Auswahl wächst hier ${tree ? 'ein Setzling' : 'eine Knospe'}.`}</p>
+      ${undo ? '<div class="row"><button type="button" class="btn ghost" data-act="undo">Haken entfernen</button></div>' : ''}`,
     onClose: () => {
       if (!now || now === cur) return;
       grow(key);
       toast(`${plantOf(now, tree).name} gepflanzt${where}`);
     },
-    handlers: { click: { plant: (el, _, { close }) => { now = el.dataset.val; save(now); pick(el); close(); } } },
+    handlers: {
+      click: {
+        plant: (el, _, { close }) => { now = el.dataset.val; save(now); pick(el); close(); },
+        undo: (_, __, { close }) => { undo(); close(); toast('Haken entfernt'); },
+      },
+    },
   });
 }
 
@@ -196,7 +216,18 @@ export function taskPlant(id, { later = false } = {}) {
   plantSheet({
     title: t.title, tree, cur: plantOf(t.flower, tree).id === t.flower ? t.flower : null, key: `task|${id}`,
     line: later ? `${tree ? 'Wichtige Aufgabe, erledigt' : 'Erledigt'} am ${fmtDateLong(today(t.doneAt))}` : tree ? 'Wichtiges geschafft! Dafür darfst du einen Baum pflanzen.' : 'Erledigt! Such dir eine Blume aus.',
-    save: (flower) => put('tasks', id, { flower }),
+    save: (flower) => put('tasks', id, { flower }), undo: later ? () => toggleTask(id, false) : null,
+  });
+}
+
+/** Termin geschafft: Blume aussuchen */
+function eventPlant(b, { later = false } = {}) {
+  const c = getCheck(b.date, b.id);
+  if (!c?.done) return;
+  plantSheet({
+    title: `${b.emoji || ''} ${b.title}`, cur: plantOf(c.flower).id === c.flower ? c.flower : null, key: `${b.date}|${b.id}`,
+    line: later ? `Geschafft am ${fmtDateLong(b.date)}` : 'Geschafft! Such dir eine Blume aus.',
+    save: (flower) => setCheck(b, { flower }), undo: later ? () => setCheck(b, { done: false }) : null,
   });
 }
 
@@ -388,7 +419,7 @@ export function spontanSheet() {
   });
 }
 
-/** Block antippen: Gewohnheiten/Aufgaben verschieben, Gewohnheiten vergangener Tage nachtragen, sonst Info */
+/** Block antippen: Gewohnheiten/Aufgaben abhaken oder verschieben, Gewohnheiten vergangener Tage nachtragen, sonst Info */
 export function blockSheet(plan, id, { edit = false } = {}) {
   if (id?.startsWith('ev-')) { // Serien: `ev-<Serie>@<Tag>`
     const [key, on] = id.slice(3).split('@');
@@ -433,7 +464,7 @@ export function blockSheet(plan, id, { edit = false } = {}) {
   const r = b.kind === 'routine' ? get('routines', b.refId) : null;
   const showerDur = existing ? existing.end - existing.start : (r?.shower?.dur || DEFAULT_SHOWER.dur);
   const body = `
-    ${timeable(b, isDone(b)) ? `<button type="button" class="btn soft" data-act="timer">${icon('timer', 17)} ${timerFor(b) ? `Timer öffnen (${timerFor(b)})` : 'Timer starten'}</button>` : ''}
+    <div class="row gap wrap tick-row">${tickBtn(b)}${timeable(b, isDone(b)) ? `<button type="button" class="btn soft" data-act="timer">${icon('timer', 17)} ${timerFor(b) ? `Timer öffnen (${timerFor(b)})` : 'Timer starten'}</button>` : ''}</div>
     <form data-act="saveBlock" class="stack">
       <label class="field"><span>Tag</span>
         <select name="date">${days.map((d) => `<option value="${d}" ${d === b.date ? 'selected' : ''}>${fmtDateShort(d)}</option>`).join('')}</select>
@@ -475,6 +506,7 @@ export function blockSheet(plan, id, { edit = false } = {}) {
       },
       click: {
         del: (_, __, { close }) => { const undo = removeBlock(plan.weekStart, b.id); close(); toast('Aus dem Plan entfernt', { label: 'Rückgängig', run: undo }); },
+        tick: (_, __, { close }) => { close(); tick(plan, b); },
         timer: (_, __, { close }) => { close(); startTimer(b); },
       },
     },
@@ -557,10 +589,14 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
     });
     preview(f);
   };
+  // Abhaken lässt sich ein bestimmter Termin, sobald sein Tag da ist (bei einer Serie der angetippte)
+  const day = r ? on : e.date;
+  const done = !isNew && !instead && day && day <= today() ? eventBlock({ ...e, date: day, ...(r ? { id: `${e.id}@${day}`, series: e.id } : {}) }) : null;
   const buffers = [...new Set([0, 15, 30, 45, 60, 90, 120, v.buffer])].sort((a, b) => a - b);
   const nextDay = (f) => { f.querySelector('.ev-next').hidden = !(f.end.value && f.start.value && toMin(f.end.value) <= toMin(f.start.value)); };
   let lastDate = v.date, single = null;
   const body = () => `
+      ${done ? `<div class="row gap wrap tick-row">${tickBtn(done)}</div>` : ''}
       ${r && on ? `<div class="occ">
         <p><strong>${fmtDateLong(on)}</strong><br><span class="muted small">Gehört zu einer Serie: ${esc(repeatText(e))}</span></p>
         <div class="row gap wrap">
@@ -629,6 +665,7 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
           showRepeat(el.closest('form'));
         },
         evUnskip: (el) => { v.skip = []; const f = el.closest('form'); el.remove(); preview(f); },
+        tick: (_, __, { close }) => { close(); tick(null, done); },
         onlyThis: (_, __, { close }) => {
           close();
           const { id, repeat: _r, ...one } = e;
@@ -638,8 +675,8 @@ export function eventSheet(e = {}, { on = null, instead = null } = {}) {
         delEvent: async (_, __, { close }) => {
           close();
           if (r && !(await confirmSheet('Serie löschen?', `Vergangene Termine von „${e.title}“ bleiben.`, 'Serie löschen', true))) return;
-          removeEvent(v.id);
-          if (r) toast('Serie gelöscht'); else toast('Termin gelöscht', { label: 'Rückgängig', run: () => restoreEvent(e) });
+          const check = removeEvent(v.id);
+          if (r) toast('Serie gelöscht'); else toast('Termin gelöscht', { label: 'Rückgängig', run: () => restoreEvent(e, check) });
         },
       },
       change: {

@@ -1,4 +1,4 @@
-// Landschaft (Heute und Woche): Jede erledigte Gewohnheit und Aufgabe ist eine Blume (als Mini-Version eine
+// Landschaft (Heute und Woche): Jede erledigte Gewohnheit, Aufgabe und jeder abgehakte Termin ist eine Blume (als Mini-Version eine
 // Mini-Pflanze), jede wichtige Aufgabe und jede vollständig geschaffte Woche ein Baum. Die Bilder und ihre Listen liegen in flowers/ und lassen sich dort austauschen.
 
 import { FLOWERS, TREES, MINIS, BUD, SAPLING } from '../flowers/flowers.js';
@@ -25,7 +25,7 @@ export const sprite = (f, scale) => `<img class="px" src="${src(f)}" alt="" styl
 
 /**
  * Alles Geschaffte an diesen Tagen, in der Reihenfolge, in der es gepflanzt wurde:
- * { key, kind: 'routine' | 'task' | 'week', tree, flower, title, date, at }
+ * { key, kind: 'routine' | 'event' | 'task' | 'week', tree, flower, title, date, at }
  * Bei Gewohnheiten zählt genau das, was auch in der Tagesliste abgehakt ist.
  */
 export function planted(dates) {
@@ -39,6 +39,7 @@ export function planted(dates) {
   }
   // Geschafft und ausgesucht, aber inzwischen nicht mehr im Plan: Die Blume bleibt
   for (const c of list('checks')) if (c.kind === 'routine' && c.done && (c.flower || c.spontan) && on.has(c.date) && !seen.has(same(c))) add(c, c);
+  for (const c of list('checks')) if (c.kind === 'event' && c.done && on.has(c.date)) out.push({ key: `${c.date}|${c.blockId}`, kind: 'event', tree: false, flower: c.flower, title: c.title, date: c.date, at: c.doneAt || 0 });
   for (const t of Object.values(getState().tasks)) {
     const date = t.done && t.doneAt && today(t.doneAt);
     if (!date || !on.has(date) || (t.deleted && !t.flower)) continue; // aufgeräumte Aufgaben behalten ihre Blume
@@ -85,8 +86,8 @@ const TUFTS = Array.from({ length: 26 }, (_, i) => [frac(0.13 + i * 0.618034), f
 export function meadow(dates, title, empty) {
   const all = planted(dates);
   const n = all.length, days = new Set(all.map((c) => c.date).filter(Boolean)).size;
-  const count = (kind, one, many) => { const k = all.filter((c) => c.kind === kind).length; return k ? [k === 1 ? `eine ${one}` : `${k} ${many}`] : []; };
-  const what = [...count('routine', 'Gewohnheit', 'Gewohnheiten'), ...count('task', 'Aufgabe', 'Aufgaben')].join(' und ');
+  const count = (kind, one, many) => { const k = all.filter((c) => c.kind === kind).length; return k ? [k === 1 ? one : `${k} ${many}`] : []; };
+  const what = [...count('routine', 'eine Gewohnheit', 'Gewohnheiten'), ...count('task', 'eine Aufgabe', 'Aufgaben'), ...count('event', 'ein Termin', 'Termine')].join(', ').replace(/, ([^,]*)$/, ' und $1');
   const sum = `${what[0]?.toUpperCase()}${what.slice(1)} an ${days === 1 ? 'einem Tag' : `${days} Tagen`} geschafft${all.some((c) => c.kind === 'week') ? '. Alle geplanten Gewohnheiten sind dabei: Dafür steht ein Baum.' : ''}`;
   return `
     <section class="meadow" aria-label="${esc(title)}">
@@ -115,5 +116,5 @@ export function grow(key) {
 export function blockOf(key) {
   const c = get('checks', key);
   if (c?.spontan) return spontanBlock(c);
-  return c && { id: c.blockId, date: c.date, kind: c.kind, refId: c.refId, title: c.title, mini: c.mini, emoji: get('routines', c.refId)?.emoji };
+  return c && { id: c.blockId, date: c.date, kind: c.kind, refId: c.refId, title: c.title, mini: c.mini, emoji: get(c.kind === 'event' ? 'events' : 'routines', c.refId)?.emoji };
 }
