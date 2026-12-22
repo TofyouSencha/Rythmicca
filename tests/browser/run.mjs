@@ -20,10 +20,10 @@ await Promise.all(Array.from({ length: lanes }, async () => {
 let failed = 0;
 for (const [n, first] of again) {
   const r = await run(n); line(n, r, r.ok ? ' (erst beim zweiten Versuch)' : '');
-  console.log((r.ok ? first : r).out.split('\n').filter((l) => r.ok ? l.includes('✗') : true).join('\n'));
+  console.log((r.ok ? first : r).out.split('\n').filter((l) => !r.ok || /✗|###/.test(l)).join('\n'));
   if (!r.ok) failed++;
   // Auf GitHub gleich oben beim Ergebnis anzeigen, woran es lag
-  const why = (r.ok ? first : r).out.split('\n').filter((l) => /✗|Error|abgelaufen/.test(l)).slice(0, 8).join('%0A').slice(0, 1500);
+  const why = (r.ok ? first : r).out.split('\n').filter((l, i, all) => /✗|Error|abgelaufen|^###/.test(l) || /^###/.test(all[i - 1] || '')).slice(0, 8).join('%0A').slice(0, 1500);
   if (process.env.GITHUB_ACTIONS) console.log(`::${r.ok ? 'warning' : 'error'} title=${n}::${why || 'Abgebrochen'}`);
 }
 console.log(failed ? `\n${failed} von ${names.length} Browserprüfungen fehlgeschlagen` : `\nAlle ${names.length} Browserprüfungen bestanden`);

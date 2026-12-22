@@ -21,6 +21,10 @@ const run = async ([w, h, mob, theme, tf]) => {
   ok(r.btn.join() === 'true,true,true,true,true,false,false', t('vergangene Nächte und heute antippbar, kommende nicht'), r.btn);
   const plan = r.plan, top0 = r.top, lbl0 = r.lbl;
 
+  // Das gewählte Gesicht am Rand ragt nicht aus dem Fenster
+  r = await p.ev(H + `night('2026-12-16').click(); await w(350); const o=[]; for(const v of [1,5]){dlg().querySelector('[data-act=q][data-val="'+v+'"]').click(); await w(300); const b=dlg().querySelector('.sheet-body'); o.push(b.scrollWidth-b.clientWidth)} dlg().querySelector('[data-act=__close]').click(); await w(400); return o`);
+  ok(r.every((x) => x <= 0), t('Schlafgesichter passen ins Fenster'), r);
+
   // Mittwoch: später ins Bett
   r = await p.ev(H + `night('2026-12-16').click(); await w(350); const title=dlg().querySelector('h2').textContent, txt=dlg().innerText;
     setT('${tf === 'h12' ? '23:40' : '23:40'}'); dlg().querySelector('[data-act=q][data-val="4"]').click(); await w(50); await save();

@@ -702,7 +702,7 @@ button.g-sleep:hover { background-color: color-mix(in srgb, var(--k-wind) 6%, tr
 button.g-sleep:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 .dc-night { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 6px; padding: 8px 6px; border: 0; background: none; font: inherit; font-size: 13.5px; color: var(--k-wind); text-align: left; cursor: pointer; }
 .dc-night span { margin-left: auto; font-size: 12.5px; color: var(--muted); }
-.night-form .scale { margin: 4px 0 18px; }
+.night-form .scale { margin: 4px 3px 18px; } /* Platz für das etwas größere, gewählte Gesicht am Rand */
 .night-form .field-lbl { margin: 18px 0 8px; font-size: 14px; }
 .g-blk {
   position: absolute; left: 3px; right: 3px; border-radius: 10px; background: var(--kb);
