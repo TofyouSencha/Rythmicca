@@ -94,19 +94,25 @@ const allGranted = (p) => { const granted = (p.get('scope') || '').split(' '); r
 // ---------- Anmeldung still erneuern ----------
 // Google gibt Webseiten nur Schlüssel für eine Stunde. Ist er abgelaufen, fragt die App von selbst kurz
 // bei Google nach (prompt=none: Google zeigt dabei nie eine Seite, sondern antwortet sofort mit
-// Schlüssel oder Absage). Klappt es nicht, bleibt es 12 Stunden beim Knopf, damit nichts im Kreis läuft.
+// Schlüssel oder Absage). Lehnt Google ab, bleibt es 12 Stunden beim Knopf, damit nichts im Kreis läuft.
+// Kommt nur keine Antwort (Funkloch, App im Hintergrund angehalten), geht es bald von selbst weiter.
 
-const TRIED_KEY = `${PREFIX}silentTry`;   // Zeitpunkt des letzten Versuchs, der noch nicht geklappt hat
+const TRIED_KEY = `${PREFIX}silentTry`;   // bis dahin kein neuer Sprung zu Google
+const LAST_KEY = `${PREFIX}renewed`;      // { t, error }: wie das letzte stille Erneuern ausging
 const AUTO_KEY = `${PREFIX}autoLogin`;    // '0' = ausgeschaltet, nur auf diesem Gerät
 const ACCOUNT_KEY = `${PREFIX}googleAccount`; // welches Konto, falls im Browser mehrere angemeldet sind
 const RETRY = 12 * 3600_000;
+const SOON = 10 * 60_000;                 // unterwegs verloren gegangen: bald noch einmal
 const EARLY = 10 * 60_000;                // so kurz vor dem Ablauf lohnt sich schon ein neuer
 
 const account = () => localStorage.getItem(ACCOUNT_KEY);
 export const autoLogin = () => localStorage.getItem(AUTO_KEY) !== '0';
 export function setAutoLogin(on) { if (on) localStorage.removeItem(AUTO_KEY); else localStorage.setItem(AUTO_KEY, '0'); }
-/** Hat das stille Erneuern zuletzt nicht geklappt? */
-export const silentFailed = () => Date.now() - Number(localStorage.getItem(TRIED_KEY) || 0) < RETRY;
+/** Ist der Sprung zu Google gerade gesperrt, weil er zuletzt nicht geklappt hat? */
+export const silentFailed = () => Date.now() < Number(localStorage.getItem(TRIED_KEY) || 0);
+/** Wie das letzte stille Erneuern ausging: { t, error } oder null. Steht in den Einstellungen. */
+export function lastRenewal() { try { return JSON.parse(localStorage.getItem(LAST_KEY) || 'null'); } catch { return null; } }
+const noteRenewal = (error = null) => localStorage.setItem(LAST_KEY, JSON.stringify({ t: Date.now(), error }));
 
 export function renewDue() {
   return isConfigured() && isLinked() && autoLogin() && navigator.onLine && !syncing && !silentFailed() && !(token?.exp > Date.now() + EARLY);
@@ -130,7 +136,7 @@ export async function renewSilently(calm, context = () => null, onGo = () => {})
   renewing = true;
   try {
     if (!(await reachable()) || !renewDue() || !calm()) return false;
-    localStorage.setItem(TRIED_KEY, String(Date.now()));
+    localStorage.setItem(TRIED_KEY, String(Date.now() + SOON)); // eine Absage verlängert das (handleRedirect)
     onGo();
     startRedirect({ silent: true, context: context() });
     return true;
@@ -143,16 +149,21 @@ const FRAME_KEY = `${PREFIX}frameWait`; // bis dahin kein neuer Versuch im Rahme
 /** Geht es im Rahmen gerade nicht? */
 export const frameBlocked = () => Date.now() < Number(localStorage.getItem(FRAME_KEY) || 0);
 
-let framing = null;
+/** Lohnt sich jetzt ein Versuch im Rahmen? Nur sichtbar: Im Hintergrund hält das Handy die Seite an, die Antwort käme nie. */
+export const renewable = () => isConfigured() && isLinked() && autoLogin() && navigator.onLine && document.visibilityState !== 'hidden'
+  && !frameBlocked() && !(token?.exp > Date.now() + EARLY);
+
+let framing = null, silence = 0; // silence = wie oft hintereinander gar keine Antwort kam
 /** Anmeldung im unsichtbaren Rahmen erneuern, falls nötig. Gibt true zurück, wenn ein neuer Schlüssel da ist. */
 export function renewInFrame() {
   if (framing) return framing;
-  if (!isConfigured() || !isLinked() || !autoLogin() || !navigator.onLine || frameBlocked() || token?.exp > Date.now() + EARLY) return Promise.resolve(false);
+  if (!renewable()) return Promise.resolve(false);
   return (framing = new Promise((done) => {
     const state = crypto.randomUUID(), frame = document.createElement('iframe');
     const end = (ok, wait) => {
       clearTimeout(timer);
       removeEventListener('message', hear);
+      document.removeEventListener('visibilitychange', leave);
       frame.remove();
       framing = null;
       if (wait) localStorage.setItem(FRAME_KEY, String(Date.now() + wait)); else localStorage.removeItem(FRAME_KEY);
@@ -163,12 +174,16 @@ export function renewInFrame() {
       if (e.source !== frame.contentWindow || e.origin !== location.origin || typeof e.data?.rhythmusLogin !== 'string') return;
       const p = new URLSearchParams(e.data.rhythmusLogin.slice(1));
       if (p.get('state') !== state) return;
-      if (p.get('error') || !allGranted(p)) { end(false, RETRY); return; }
+      silence = 0;
+      if (p.get('error') || !allGranted(p)) { noteRenewal(p.get('error') || 'scope'); end(false, 3600_000); return; }
+      noteRenewal();
       saveToken(p.get('access_token'), p.get('expires_in'));
       end(true);
     };
-    const timer = setTimeout(() => end(false, 30 * 60_000), 12_000); // keine Antwort: Funkloch oder gesperrt
+    const leave = () => { if (document.visibilityState === 'hidden') end(false); }; // beim Zurückkommen von vorn
+    const timer = setTimeout(() => { noteRenewal('timeout'); end(false, ++silence < 3 ? 45_000 : 30 * 60_000); }, 12_000); // Funkloch oder gesperrt
     addEventListener('message', hear);
+    document.addEventListener('visibilitychange', leave);
     frame.hidden = true;
     frame.src = authUrl(state, true);
     if (!hasToken()) setStatus({ state: 'syncing' });
@@ -199,6 +214,11 @@ export function handleRedirect() {
   history.replaceState(null, '', location.pathname + location.search + (saved?.back || '#/einstellungen'));
   if (!saved || saved.state !== p.get('state')) return { ok: false, error: 'Anmeldung konnte nicht zugeordnet werden – bitte nochmal versuchen.' };
   const extra = saved.silent ? { silent: true, context: saved.context } : {};
+  if (saved.silent) {
+    const no = p.get('error') || (allGranted(p) ? null : 'scope');
+    noteRenewal(no);
+    if (no) localStorage.setItem(TRIED_KEY, String(Date.now() + RETRY));
+  }
   if (p.get('error')) return { ok: false, ...extra, error: p.get('error') === 'access_denied' ? 'Anmeldung abgebrochen.' : `Google meldet: ${p.get('error')}` };
   if (!allGranted(p)) {
     return { ok: false, ...extra, error: 'Bitte beide Berechtigungen (Drive-App-Ordner und Kalender) erlauben.' };
@@ -242,7 +262,7 @@ export function disconnect() {
   if (token && window.google?.accounts?.oauth2) window.google.accounts.oauth2.revoke(token.access, () => {});
   token = null;
   localStorage.removeItem(TOKEN_KEY);
-  for (const k of [LINKED_KEY, ACCOUNT_KEY, TRIED_KEY, FRAME_KEY]) localStorage.removeItem(k);
+  for (const k of [LINKED_KEY, ACCOUNT_KEY, TRIED_KEY, FRAME_KEY, LAST_KEY]) localStorage.removeItem(k);
   forget();
   pending = false;
   clearTimeout(debounce);

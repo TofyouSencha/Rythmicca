@@ -18,6 +18,7 @@ const L = await import('../js/logic.js');
 const P = await import('../js/planner.js');
 const G = await import('../js/google.js');
 
+const { planted } = await import('../js/garden.js');
 for (const r of S.list('routines')) S.remove('routines', r.id);
 const ws = '2026-12-14', next = '2026-12-21', day = (i) => T.addDays(ws, i);
 for (let i = 0; i < 14; i++) S.put('shifts', day(i), { type: 'off', start: null, end: null });
@@ -174,6 +175,34 @@ now += 2e6;
 S.setSettings({ calendarId: 'weg' });
 await Promise.all([G.exportWeek(plan), G.exportWeek(plan)]);
 assert.deepEqual([calls, S.getState().settings.calendarId], [['neu'], 'neu1'], 'wirklich gelöscht: genau einer neu');
+
+// Abgehakte Termine: Haken und Blume gehören zu genau diesem Tag und gehen mit, wenn der Termin wandert
+{
+  clock(16, 20);
+  const flowers = (d) => planted([d]).filter((c) => c.kind === 'event').map((c) => c.flower);
+  L.saveEvent(null, { title: 'Zahnarzt', emoji: '📅', date: day(2), start: '09:00', end: '10:00', buffer: 0, note: '', repeat: null });
+  const z = S.list('events').find((e) => e.title === 'Zahnarzt'), zb = P.eventBlock(z);
+  L.setCheck(zb, { done: true }); L.setCheck(zb, { flower: 'rose' });
+  assert.deepEqual(flowers(day(2)), ['rose']); assert.equal(planted([day(1)]).some((c) => c.title === 'Zahnarzt'), false);
+  L.saveEvent(z.id, { ...z, start: '09:30' }); assert.deepEqual(flowers(day(2)), ['rose'], 'andere Uhrzeit: bleibt');
+  L.saveEvent(z.id, { ...S.get('events', z.id), date: day(1) });
+  assert.deepEqual([flowers(day(1)), flowers(day(2))], [['rose'], []], 'anderer Tag: Die Blume geht mit');
+  const e = S.get('events', z.id), check = L.removeEvent(z.id); assert.deepEqual(flowers(day(1)), [], 'gelöscht'); assert.equal(check.flower, 'rose');
+  L.restoreEvent(e, check); assert.deepEqual(flowers(day(1)), ['rose'], 'Rückgängig bringt auch die Blume zurück');
+  L.removeEvent(z.id);
+
+  // Serie: jeder Tag für sich
+  L.saveEvent(null, { title: 'Yoga', emoji: '📅', date: day(0), start: '08:00', end: '08:30', buffer: 0, note: '', overWork: true, repeat: { every: 1, days: [], until: null, skip: [] } });
+  const y = S.list('events').find((x) => x.title === 'Yoga'), on = (d) => P.eventBlock({ ...y, id: `${y.id}@${d}`, series: y.id, date: d });
+  for (const d of [day(1), day(2)]) L.setCheck(on(d), { done: true, flower: 'rose' });
+  assert.ok(!L.getCheck(day(0), on(day(0)).id)); assert.equal(flowers(day(1)).length + flowers(day(2)).length, 2);
+  L.saveEvent(null, { ...y, title: 'Yoga im Park', date: day(2), repeat: null }, { instead: { id: y.id, date: day(2) } });
+  const one = S.list('events').find((x) => x.title === 'Yoga im Park');
+  assert.ok(L.getCheck(day(2), `ev-${one.id}`)?.done && !L.getCheck(day(2), on(day(2)).id), 'nur diesen geändert: Haken geht mit'); assert.equal(flowers(day(2)).length, 1);
+  L.skipEvent(y.id, day(1)); assert.deepEqual(flowers(day(1)), [], 'ausgelassen: auch der Haken ist weg');
+  assert.equal(L.weekDone(ws), false, 'Termine zählen nicht als Gewohnheit');
+  assert.equal(S.list('checks').filter((c) => c.kind === 'event').every((c) => c.refId), true);
+}
 
 console.log('✓ Serientermine, Doppelte und Kalender: alle Prüfungen bestanden');
 process.exit(0);

@@ -46,7 +46,7 @@ hash = '#access_token=boese&expires_in=3600&state=x'; assert.equal(G.handleRedir
 // Abschaltbar, und Trennen räumt alles weg
 skip += 13 * 3600_000; G.setAutoLogin(false); assert.equal(await G.renewSilently(yes), false); G.setAutoLogin(true); assert.equal(G.renewDue(), true);
 G.scheduleSync(); assert.equal(G.syncPending(), true, 'Änderung wartet auf die Anmeldung');
-G.disconnect(); assert.equal(G.renewDue(), false); assert.deepEqual(Object.keys(mem).filter((k) => /google|silent|token/i.test(k)), []);
+G.disconnect(); assert.equal(G.renewDue(), false); assert.deepEqual(Object.keys(mem).filter((k) => /google|silent|token|renewed/i.test(k)), []);
 
 // Die App wartet beim Öffnen nie auf Google: Vor dem ersten Zeichnen geht nichts ins Netz, und die Seite wird nur
 // verlassen, wenn sie nicht zu sehen ist
@@ -59,10 +59,11 @@ G.disconnect(); assert.equal(G.renewDue(), false); assert.deepEqual(Object.keys(
   assert.doesNotMatch(html, /opacity|visibility/, 'index.html versteckt die App nicht');
 }
 
-// Im unsichtbaren Rahmen: Nur Googles Antwort auf die eigene Frage zählt, eine Absage gilt 12 Stunden
+// Im unsichtbaren Rahmen: Nur Googles Antwort auf die eigene Frage zählt, eine Absage gilt eine Stunde
 {
   const frames = []; let hear = null;
-  globalThis.document = { createElement: () => ({ contentWindow: {}, remove() { this.gone = true; } }), body: { append: (f) => frames.push(f) } };
+  const seen = new Set(); let see = 'visible'; const show = (v) => { see = v; for (const f of [...seen]) f(); };
+  globalThis.document = { get visibilityState() { return see; }, addEventListener: (n, f) => seen.add(f), removeEventListener: (n, f) => seen.delete(f), createElement: () => ({ contentWindow: {}, remove() { this.gone = true; } }), body: { append: (f) => frames.push(f) } };
   globalThis.addEventListener = (n, f) => { if (n === 'message') hear = f; }; globalThis.removeEventListener = () => { hear = null; };
   assert.equal(await G.renewInFrame(), false, 'nicht verbunden'); assert.equal(frames.length, 0);
   mem['rhythmus.googleLinked'] = '1'; went = null;
@@ -75,6 +76,28 @@ G.disconnect(); assert.equal(G.renewDue(), false); assert.deepEqual(Object.keys(
   p = G.renewInFrame(); say(frames[1], { error: 'interaction_required' }); assert.equal(await p, false); assert.ok(G.frameBlocked() && frames[1].gone);
   assert.equal(await G.renewInFrame(), false); assert.equal(frames.length, 2, 'kein neuer Versuch'); assert.equal(G.renewDue(), true, 'der Weg beim Verlassen bleibt');
   skip += 13 * 3600_000; assert.equal(G.frameBlocked(), false); p = G.renewInFrame(); say(frames[2], good); assert.equal(await p, true);
+  assert.equal(G.lastRenewal().error, null);
+
+  // Im Hintergrund hält das Handy die Seite an: gar nicht erst anfangen, Angefangenes verwerfen, beides ohne Sperre
+  skip += 3600_000; show('hidden'); assert.equal(G.renewable(), false); assert.equal(await G.renewInFrame(), false); assert.equal(frames.length, 3, 'verdeckt: kein Versuch');
+  show('visible'); p = G.renewInFrame(); assert.equal(frames.length, 4); show('hidden'); assert.equal(await p, false);
+  assert.ok(frames[3].gone); assert.equal(G.frameBlocked(), false, 'weggewischt: keine Sperre'); assert.equal(seen.size, 0, 'nichts bleibt hängen');
+  show('visible'); p = G.renewInFrame(); say(frames[4], good); assert.equal(await p, true, 'beim Zurückkommen klappt es sofort');
+
+  // Keine Antwort (Funkloch): nach einer Minute noch einmal, erst beim dritten Mal in Folge eine längere Pause
+  const real = globalThis.setTimeout; let ring = null; globalThis.setTimeout = (f) => { ring = f; return 0; };
+  skip += 3600_000;
+  for (const [n, min] of [[1, 1], [2, 1], [3, 30]]) {
+    p = G.renewInFrame(); ring(); assert.equal(await p, false); assert.equal(G.lastRenewal().error, 'timeout'); assert.equal(G.frameBlocked(), true);
+    skip += min * 60_000 - 1000; if (min > 1) { skip -= 5 * 60_000; assert.equal(G.frameBlocked(), true, `Versuch ${n}: noch Pause`); skip += 5 * 60_000 + 1000; }
+    assert.equal(G.frameBlocked(), false, `Versuch ${n}: wieder frei`);
+  }
+  globalThis.setTimeout = real;
+  p = G.renewInFrame(); say(frames.at(-1), good); assert.equal(await p, true);
+  skip += 45 * 60_000; assert.equal(G.renewable(), false); skip += 6 * 60_000; assert.ok(G.hasToken() && G.renewable(), 'schon vor dem Ablauf erneuern');
+
+  // Der Sprung zu Google ging unterwegs verloren: zehn Minuten Pause statt zwölf Stunden
+  skip += 3600_000; assert.equal(await G.renewSilently(yes), true); assert.ok(G.silentFailed()); skip += 11 * 60_000; assert.equal(G.silentFailed(), false);
 }
 
 console.log('✓ Stille Anmeldung: alle Prüfungen bestanden');
