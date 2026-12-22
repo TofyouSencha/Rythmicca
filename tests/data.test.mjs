@@ -53,10 +53,10 @@ assert.ok(of('lesen').every((b) => b.id === done.id));
 let drive = null, uploads = 0, changes = 0;
 S.subscribe((why) => { if (why === 'sync') changes++; });
 globalThis.fetch = async (url, o = {}) => {
-  if (/calendar/.test(url)) return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => ({ id: 'cal', items: [] }) };
+  if (/calendar/.test(url)) return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify({ id: 'cal', items: [] }) };
   if (o.method === 'PATCH' || o.method === 'POST') { uploads++; drive = JSON.parse(o.method === 'PATCH' ? o.body : o.body.split('\r\n\r\n')[2].split('\r\n--')[0]); }
   const data = /alt=media/.test(url) ? drive : o.method ? { id: 'f' } : { files: drive ? [{ id: 'f' }] : [] };
-  return { ok: true, status: 200, headers: { get: () => 'application/json' }, json: async () => structuredClone(data), text: async () => JSON.stringify(data) };
+  return { ok: true, status: 200, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(data) };
 };
 assert.ok(await G.syncNow()); assert.equal(uploads, 1); // erster Abgleich
 changes = 0;

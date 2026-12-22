@@ -104,7 +104,7 @@ Daten überall gleich.
    Fertigmachen, Anfahrt mit Puffer und Heimweg, dann deine Gewohnheiten und zuletzt die
    Aufgaben (wichtige zuerst, vor ihrer Deadline).
 3. **Anpassen**: Block antippen, dann Tag, Uhrzeit oder Dauer ändern. Angepasste Blöcke bleiben
-   beim „Neu vorschlagen“ an ihrem Platz.
+   beim „Neu vorschlagen“ an ihrem Platz. Nicht geschaffte Aufgaben bekommen dabei einen neuen.
 4. **In Google Kalender übernehmen**: schreibt alles in den Kalender „Rhythmicca“, mit
    Erinnerungen für Gewohnheiten, Aufgaben und das Abschalten. Was übertragen wird, stellst
    du in den Einstellungen ein.
@@ -267,4 +267,7 @@ von „Deploy from a branch“ auf **„GitHub Actions“** stellen. Ab dann ver
   <http://localhost:8765> öffnen.
 - **Tests:** Laufen bei jedem Hochladen von selbst (auf GitHub unter „Actions“). Schlägt einer fehl, schickt GitHub
   eine E-Mail. Die Seite wird trotzdem veröffentlicht. Von Hand: z. B. `node tests/planner.test.mjs`
+- **Browserprüfungen:** Laufen ebenfalls bei jedem Hochladen. Ein unsichtbares Chrome öffnet die App in Handy- und
+  PC-Größe, tippt und klickt und prüft, was zu sehen ist. Von Hand: `node tests/browser/run.mjs` (alle) oder z. B.
+  `node tests/browser/run.mjs notiz`. Jede Datei im Ordner `tests/browser` ist eine Prüfung.
 - **Sicherung:** Einstellungen → „Sicherung herunterladen“ (JSON-Datei).

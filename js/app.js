@@ -132,6 +132,7 @@ const typing = () => main.contains(document.activeElement) && (document.activeEl
 // Mehrere Änderungen hintereinander ergeben ein einziges Neuzeichnen. Tippt gerade jemand in ein Feld
 // der Ansicht, wartet es, bis das Feld verlassen ist – sonst wäre der angefangene Text weg.
 let queued = false;
+let waits = false; // wartet schon darauf, dass das Feld verlassen wird
 function refresh() {
   if (queued) return;
   queued = true;
@@ -139,7 +140,11 @@ function refresh() {
     if (!queued) return;
     queued = false;
     if (document.body.classList.contains('is-dragging')) setTimeout(refresh, 400); // Block wird gerade gezogen
-    else if (typing()) main.addEventListener('focusout', () => setTimeout(refresh, 250), { once: true }); else render();
+    else if (!typing()) render();
+    else if (!waits) {
+      waits = true;
+      main.addEventListener('focusout', () => { waits = false; setTimeout(refresh, 250); }, { once: true });
+    }
   });
 }
 
@@ -173,6 +178,8 @@ async function globalAction(a) {
 document.addEventListener('click', dispatch('click'));
 main.addEventListener('change', dispatch('change'));
 main.addEventListener('submit', dispatch('submit'));
+// Beim Tippen nur sichern, nicht neu zeichnen
+main.addEventListener('input', (e) => { const el = e.target.closest('[data-act]'); ROUTES[current].view.handlers?.input?.[el?.dataset.act]?.(el, e); });
 main.addEventListener('keydown', (e) => {
   if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[role=button]')) { e.preventDefault(); e.target.click(); }
 });
@@ -239,6 +246,7 @@ setInterval(() => {
   refresh();
   if (google.syncPending()) autoSync();
 }, 60_000);
+window.addEventListener('online', () => { if (google.syncPending()) { autoSync(); kickCalendar(1500); } });
 
 // Beta: deutlich gekennzeichnet, mit einem Knopf, um die Daten der Hauptversion neu zu holen
 if (BETA) {

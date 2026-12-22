@@ -228,6 +228,7 @@ export async function connect() {
           return;
         }
         localStorage.removeItem(ACCOUNT_KEY);
+        forget(); // vielleicht ein anderes Konto
         saveToken(r.access_token, r.expires_in);
         resolve(token);
       },
@@ -242,7 +243,28 @@ export function disconnect() {
   token = null;
   localStorage.removeItem(TOKEN_KEY);
   for (const k of [LINKED_KEY, ACCOUNT_KEY, TRIED_KEY, FRAME_KEY]) localStorage.removeItem(k);
+  forget();
+  pending = false;
+  clearTimeout(debounce);
   setStatus({ state: 'off', message: '' });
+}
+
+/** Was nur zum bisherigen Konto gehört */
+function forget() {
+  accounts++;
+  fileId = null;
+  verified.clear();
+}
+
+/** Anfrage mit Zeitlimit: Eine, die nie antwortet, würde sonst jeden weiteren Abgleich aufhalten */
+async function ask(url, { wait = 30_000, ...opts }) {
+  try {
+    const res = await fetch(url, { ...opts, signal: AbortSignal.timeout(wait) });
+    return { res, text: res.status === 204 ? '' : await res.text() };
+  } catch (e) {
+    const slow = e.name === 'TimeoutError' || e.name === 'AbortError';
+    throw new Error(slow ? 'Google antwortet gerade nicht. Es geht gleich automatisch weiter.' : 'Keine Verbindung zu Google. Es geht gleich automatisch weiter.');
+  }
 }
 
 async function api(url, opts = {}) {
@@ -250,7 +272,7 @@ async function api(url, opts = {}) {
     setStatus({ state: 'needsLogin', message: 'Anmeldung abgelaufen' });
     throw new Error('needsLogin');
   }
-  const res = await fetch(url, {
+  const { res, text } = await ask(url, {
     ...opts,
     headers: { Authorization: `Bearer ${token.access}`, ...(opts.headers || {}) },
   });
@@ -260,23 +282,24 @@ async function api(url, opts = {}) {
     throw new Error('needsLogin');
   }
   if (!res.ok) {
-    const txt = await res.text().catch(() => '');
-    const err = new Error(res.status === 403 && /rate|limit|quota/i.test(txt)
+    const err = new Error(res.status === 403 && /rate|limit|quota/i.test(text)
       ? 'Google bremst gerade (zu viele Einträge auf einmal). Es geht gleich automatisch weiter.'
       : `Google meldet Fehler ${res.status}`);
-    err.status = res.status; err.body = txt;
+    err.status = res.status; err.body = text;
     throw err;
   }
   if (res.status === 204) return null;
   const ct = res.headers.get('content-type') || '';
-  return ct.includes('json') ? res.json() : res.text();
+  return ct.includes('json') ? JSON.parse(text) : text;
 }
 
-const apiJson = (method, url, data) => api(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
+const apiJson = (method, url, data, opts) => api(url, { ...opts, method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(data) });
 
 // ---------- Drive-Sync ----------
 
 let fileId = null;
+let accounts = 0; // zählt die Kontowechsel
+const UPLOAD = 120_000; // Hochladen darf bei schwachem Netz länger dauern
 
 async function findFile() {
   if (fileId) return fileId;
@@ -286,23 +309,29 @@ async function findFile() {
   return fileId;
 }
 
-async function pull() {
+async function pull(again = false) {
   const id = await findFile();
   if (!id) return null;
-  const txt = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`);
+  let txt;
+  try { txt = await api(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, { wait: 60_000 }); }
+  catch (e) {
+    if (e.status !== 404 || again) throw e;
+    fileId = null; // Datei gelöscht oder anderes Konto: neu suchen
+    return pull(true);
+  }
   return typeof txt === 'string' ? JSON.parse(txt) : txt;
 }
 
 async function push(data) {
   const id = await findFile();
-  if (id) return apiJson('PATCH', `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, data);
+  if (id) return apiJson('PATCH', `https://www.googleapis.com/upload/drive/v3/files/${id}?uploadType=media`, data, { wait: UPLOAD });
   const boundary = 'rhythmus' + Math.random().toString(36).slice(2);
   const multipart =
     `--${boundary}\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n` +
     JSON.stringify({ name: FILE_NAME, parents: ['appDataFolder'] }) +
     `\r\n--${boundary}\r\nContent-Type: application/json\r\n\r\n${JSON.stringify(data)}\r\n--${boundary}--`;
   const r = await api('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id', {
-    method: 'POST', headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: multipart,
+    method: 'POST', wait: UPLOAD, headers: { 'Content-Type': `multipart/related; boundary=${boundary}` }, body: multipart,
   });
   fileId = r.id;
 }
@@ -317,15 +346,18 @@ export function syncNow() {
   setStatus({ state: 'syncing' });
   syncing = (async () => {
     try {
-      const remote = await pull();
+      const who = accounts, remote = await pull();
+      if (who !== accounts) throw new Error('Konto gewechselt. Es geht gleich automatisch weiter.'); // sonst landete der Stand ungesehen beim anderen
       if (remote) absorb(remote); else if (!getState().meta?.synced) setMeta({ synced: true });
-      const mine = snapshot();
+      const mine = snapshot(), at = changes;
       if (!remote || !sameData(mine, remote)) await push(mine); // nur hochladen, wenn es etwas Neues gibt
-      pending = false;
+      pending = changes !== at; // während des Hochladens weitergemacht: Das folgt gleich
+      if (pending) uploadSoon();
       setStatus({ state: 'ok', last: Date.now(), message: '' });
       rememberAccount();
       return true;
     } catch (e) {
+      pending = isLinked(); // beim nächsten Minutentakt noch einmal
       if (e.message !== 'needsLogin') setStatus({ state: 'error', message: e.message });
       return false;
     } finally {
@@ -336,10 +368,15 @@ export function syncNow() {
 }
 
 let debounce = null;
-let pending = false; // Änderungen, die wegen abgelaufener Anmeldung noch nicht übertragen sind
+let pending = false; // Es gibt etwas, das noch nicht übertragen ist (keine Anmeldung, kein Netz, gerade erst geändert)
+let changes = 0;
 export const syncPending = () => pending;
 export function scheduleSync() {
-  if (!hasToken()) { pending = isLinked(); return; }
+  changes++;
+  pending = isLinked();
+  if (hasToken()) uploadSoon();
+}
+function uploadSoon() {
   clearTimeout(debounce);
   debounce = setTimeout(syncNow, 2500);
 }
@@ -376,7 +413,9 @@ async function findOrCreateCalendar(missing = null) {
   if (!(await syncNow())) throw new Error('Bitte zuerst mit Google synchronisieren.');
   const now = getState().settings.calendarId;
   if (now && now !== id) return findOrCreateCalendar(missing);
-  const cal = await apiJson('POST', `${CAL}/calendars`, { ...CAL_INFO, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone });
+  // Bleibt die Antwort aus, gibt es ihn vielleicht trotzdem schon: nicht jede Minute einen weiteren anlegen
+  const cal = await apiJson('POST', `${CAL}/calendars`, { ...CAL_INFO, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone }, { wait: UPLOAD })
+    .catch((e) => { e.once = !e.status; throw e; });
   setSettings({ calendarId: cal.id });
   return cal.id;
 }
@@ -572,8 +611,8 @@ export function scheduleCalendarSync(currentWeek, onDone = () => {}, delay = 400
     } catch (e) {
       if (e.message !== 'needsLogin') {
         setStatus({ state: 'error', message: `Kalender: ${e.message}` });
-        // Was schon übertragen ist, bleibt; der Rest folgt in einer Minute
-        if (isRateLimit(e) || e.status === 403) setTimeout(() => scheduleCalendarSync(currentWeek, onDone, 0), 60_000);
+        // Was schon übertragen ist, bleibt; der Rest folgt in einer Minute (ohne `status`: keine Antwort von Google)
+        if (!e.once && (!e.status || isRateLimit(e) || e.status === 403)) setTimeout(() => scheduleCalendarSync(currentWeek, onDone, 0), 60_000);
       }
     } finally {
       calRunning = false;
