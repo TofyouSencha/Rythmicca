@@ -33,9 +33,10 @@ export function taskBoard() {
   const IMP_MAX = 5, REST_MAX = 3;
   const t0 = today();
   // Dringendes zuerst: frühester Tag aus Deadline und eingeplantem Termin
-  const all = list('tasks').map((t) => {
-    const day = taskSchedule(t.id)?.date;
-    return { t, key: [t.due, day].filter(Boolean).sort()[0] || '9', doneToday: t.done && t.doneAt && today(t.doneAt) === t0 };
+  // Früher Erledigtes steht hier nicht. Es sammelt sich über Jahre an und bleibt deshalb gleich außen vor.
+  const all = list('tasks').map((t) => ({ t, doneToday: t.done && t.doneAt && today(t.doneAt) === t0 })).filter((x) => !x.t.done || x.doneToday).map((x) => {
+    const day = taskSchedule(x.t.id)?.date;
+    return { ...x, key: [x.t.due, day].filter(Boolean).sort()[0] || '9' };
   }).sort((a, b) => a.key.localeCompare(b.key) || (a.t.createdAt || 0) - (b.t.createdAt || 0));
   const group = (important, max) => {
     const mine = all.filter((x) => !!x.t.important === important);

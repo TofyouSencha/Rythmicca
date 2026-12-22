@@ -183,7 +183,8 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const keepBlocks = [...kept, ...(old?.blocks || []).filter((b) => b.kind === 'shower' && keptIds.has(b.parent))];
   // Jede Aufgabe steht nur einmal im Plan: Was schon in einer anderen Woche liegt, bleibt dort. Nur beim Planen
   // der ganzen Woche rückt eine Aufgabe aus einer späteren Woche hierher vor (tidyTasks nimmt sie dann dort heraus).
-  const heldElsewhere = (id) => taskBlocks(id).some((b) => upcoming(b) && !pastDue(b) && weekStart(b.date) !== ws && (replan || b.locked || b.date < ws));
+  const coming = comingPlans();
+  const heldElsewhere = (id) => taskBlocks(id, coming).some((b) => upcoming(b) && !pastDue(b) && weekStart(b.date) !== ws && (replan || b.locked || b.date < ws));
   const seed = reshuffle ? Math.floor(Math.random() * 1e9) : (old?.seed ?? 1);
   const res = planWeek({
     weekStart: ws,
@@ -223,9 +224,15 @@ function pastDue(b) {
   return !!t?.due && !t.done && b.date > t.due;
 }
 
+/** Wochenpläne ab dieser Woche. Vergangene bleiben für immer gespeichert: Wer viele Aufgaben durchgeht, holt sie nur einmal. */
+function comingPlans() {
+  const from = weekStart(today());
+  return list('plans').filter((p) => p.weekStart >= from);
+}
+
 /** Alle Blöcke einer Aufgabe ab dieser Woche, der früheste zuerst */
-function taskBlocks(id) {
-  return list('plans').filter((p) => p.weekStart >= weekStart(today())).flatMap((p) => p.blocks.filter((b) => b.kind === 'task' && b.refId === id))
+function taskBlocks(id, plans = comingPlans()) {
+  return plans.flatMap((p) => p.blocks.filter((b) => b.kind === 'task' && b.refId === id))
     .sort((a, b) => a.date.localeCompare(b.date) || a.start - b.start);
 }
 
@@ -238,9 +245,9 @@ function dropBlocks(ids) {
  * Deadline gelegt wurde, bleibt. Wer dadurch gar keinen Platz mehr hat, bekommt einen neuen. Gibt zurück, ob sich etwas geändert hat.
  */
 export function tidyTasks() {
-  const drop = new Set(), again = [];
+  const drop = new Set(), again = [], plans = comingPlans();
   for (const t of list('tasks')) {
-    const all = taskBlocks(t.id);
+    const all = taskBlocks(t.id, plans);
     if (t.done) {
       const day = today(t.doneAt || Date.now()), later = all.filter((b) => b.date > day);
       for (const b of later.length < all.length ? later : later.slice(1)) drop.add(b.id);
@@ -285,7 +292,7 @@ export function applyDur(id) {
  * Gibt die Zahl der angepassten Wochen zurück.
  */
 export function setWorkToSleep(min) {
-  const weeks = list('plans').map((p) => p.weekStart).filter((w) => w >= weekStart(today()) && !planIsStale(w));
+  const weeks = comingPlans().map((p) => p.weekStart).filter((w) => !planIsStale(w));
   setSettings({ workToSleep: min });
   for (const w of weeks) generatePlan(w, { around: [] });
   return weeks.length;
@@ -314,7 +321,7 @@ function changeDays(dates, change) {
 /** Mehrere Termine auf einmal schreiben: [[id, Datensatz], …]. Neu geplant werden nur Tage, an denen sich etwas ändert. */
 function writeEvents(writes) {
   const dates = new Set();
-  const days = list('plans').filter((p) => p.weekStart >= weekStart(today())).flatMap((p) => weekDates(p.weekStart));
+  const days = comingPlans().flatMap((p) => weekDates(p.weekStart));
   const at = (e, d) => (e && !e.deleted && occursOn(e, d) ? JSON.stringify([e.start, e.end, e.buffer, e.title, e.emoji, e.note, !!e.overWork]) : '');
   for (const [id, next] of writes) {
     const old = get('events', id);
@@ -405,7 +412,7 @@ export function removeEvent(id) {
 
 /** Wochenpläne ab dieser Woche neu planen. Gibt ihre Anzahl zurück. */
 export function replanAll() {
-  const weeks = list('plans').map((p) => p.weekStart).filter((w) => w && w >= weekStart(today())).sort();
+  const weeks = comingPlans().map((p) => p.weekStart).sort();
   for (const w of weeks) generatePlan(w);
   return weeks.length;
 }
@@ -584,7 +591,7 @@ const PLAN_FIELDS = ['perWeek', 'minDur', 'maxDur', 'placement', 'days', 'fallba
 function sameFixed(a, b) {
   if (a?.placement !== 'fixed' || b.placement !== 'fixed' || !a.active !== !b.active) return false;
   if (a.time !== b.time || a.minDur !== b.minDur || showerFor(a, false) !== showerFor(b, false)) return false;
-  return list('plans').filter((p) => p.weekStart >= weekStart(today())).flatMap((p) => weekDates(p.weekStart)).every((d) => fixedOn(a, d) === fixedOn(b, d));
+  return comingPlans().flatMap((p) => weekDates(p.weekStart)).every((d) => fixedOn(a, d) === fixedOn(b, d));
 }
 
 /** Gewohnheit gespeichert: Pläne anpassen. `old` = Stand davor, oder null bei einer neuen. */
@@ -595,7 +602,7 @@ export function habitChanged(id, old) {
   relabel(id);
   if (!r.active) { if (old?.active) unplan(id); return; } // pausiert: macht sofort Platz
   if (old && PLAN_FIELDS.every((k) => JSON.stringify(old[k] ?? null) === JSON.stringify(r[k] ?? null))) return;
-  for (const p of list('plans')) if (p.weekStart >= weekStart(today())) setOutdated(p.weekStart);
+  for (const p of comingPlans()) setOutdated(p.weekStart);
 }
 
 // Was in den Kalender kommt: Die Einstellungen legen es je Art fest (`export`). Gewohnheiten, Aufgaben und
