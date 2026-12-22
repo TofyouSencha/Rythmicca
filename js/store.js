@@ -12,6 +12,7 @@ import { DEFAULT_SETTINGS } from './settings-defaults.js';
 import { weekStart, today, DAY, DAY_START } from './time.js';
 import { COLLECTIONS, merge, sameData, tick, flat, stamps, patchFields, patchBlocks, newPlan, spontanBlock } from './merge.js';
 import { PREFIX } from './env.js';
+import { encode, decode } from './archive.js';
 export { DEFAULT_SETTINGS, merge, sameData };
 
 function withDefaults(set = {}) {
@@ -65,7 +66,9 @@ function load() {
   const raw = localStorage.getItem(KEY);
   try {
     if (raw) {
-      const s = JSON.parse(raw);
+      let lost = false;
+      const s = decode(raw, (ws, e) => { lost = true; console.warn('Woche nicht lesbar', ws, e); });
+      if (lost) try { localStorage.setItem(`${KEY}-defekt`, raw); } catch { /* kein Platz */ }
       s.settings = withDefaults(s.settings);
       for (const c of COLLECTIONS) s[c] ||= {};
       // Bestehendes "Sport" bekommt einmalig die Dusch-Option (volle Einheit an, Mini aus)
@@ -76,7 +79,7 @@ function load() {
         if (r.fallback === undefined && sporty && r.placement === 'beforeWork') r.fallback = 'afterWork';
       }
       s.meta ||= {};
-      if (cleanupSeeds(s) + joinTwins(s) + settleChecks(s)) localStorage.setItem(KEY, JSON.stringify(s));
+      if (cleanupSeeds(s) + joinTwins(s) + settleChecks(s)) localStorage.setItem(KEY, encode(s));
       return s;
     }
   } catch (e) {
@@ -89,7 +92,7 @@ function load() {
 let saveTimer = null;
 function save() {
   saveTimer = null;
-  try { localStorage.setItem(KEY, JSON.stringify(state)); }
+  try { localStorage.setItem(KEY, encode(state)); }
   catch (e) { console.error('Speichern fehlgeschlagen', e); dispatchEvent(new Event('rhythmus:full')); }
 }
 function persist() {
@@ -352,7 +355,7 @@ globalThis.addEventListener?.('pagehide', () => { if (saveTimer) { clearTimeout(
 // Zweites Fenster derselben App: Änderungen übernehmen, statt sie beim nächsten Speichern zu überschreiben
 globalThis.addEventListener?.('storage', (e) => {
   if (e.key !== KEY || !e.newValue) return;
-  const data = JSON.parse(e.newValue);
+  const data = decode(e.newValue);
   if ((data.meta?.resetAt || 0) > (state.meta?.resetAt || 0)) state = { ...data, settings: withDefaults(data.settings) };
   else if (!take(data)) return;
   emit('sync');
