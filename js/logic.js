@@ -6,7 +6,7 @@ import { planWeek, goalOf, computeSleep, sleepSpan, eventBlock, hitsEvent, restO
 import { freeWindows, workOf, findStart, reorder } from './reorder.js';
 import { strength } from './strength.js';
 import { DEFAULT_SHOWER } from './settings-defaults.js';
-import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS, weekdayIdx } from './time.js';
+import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmt, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS, weekdayIdx } from './time.js';
 
 export const PLACEMENTS = {
   beforeWork: 'Vor der Arbeit',
@@ -580,9 +580,17 @@ export function relabel(refId) {
 
 const PLAN_FIELDS = ['perWeek', 'minDur', 'maxDur', 'placement', 'days', 'fallback', 'mini', 'shower', 'active'];
 
+/** Feste Uhrzeit: Steht die Gewohnheit in allen geplanten Wochen noch genau so da wie vorher? */
+function sameFixed(a, b) {
+  if (a?.placement !== 'fixed' || b.placement !== 'fixed' || !a.active !== !b.active) return false;
+  if (a.time !== b.time || a.minDur !== b.minDur || showerFor(a, false) !== showerFor(b, false)) return false;
+  return list('plans').filter((p) => p.weekStart >= weekStart(today())).flatMap((p) => weekDates(p.weekStart)).every((d) => fixedOn(a, d) === fixedOn(b, d));
+}
+
 /** Gewohnheit gespeichert: Pläne anpassen. `old` = Stand davor, oder null bei einer neuen. */
 export function habitChanged(id, old) {
   const r = get('routines', id);
+  if (sameFixed(old, r)) { relabel(id); return; } // nur Name, Symbol oder Farbe: Der Plan bleibt, wie er ist
   if (r.placement === 'fixed' || old?.placement === 'fixed') { replanAll(); return; } // feste Zeiten stehen gleich im Plan
   relabel(id);
   if (!r.active) { if (old?.active) unplan(id); return; } // pausiert: macht sofort Platz
@@ -656,6 +664,18 @@ export function nightOf(date) {
   return p?.nights?.[date] || null;
 }
 
+/**
+ * Aufstehzeit an einem Tag, oder null. Ist seine Woche noch nicht geplant (sonntags für den Montag), rechnet die App
+ * sie aus Schicht und Terminen aus wie beim Planen. Ohne eingetragene Schicht rät sie nicht.
+ */
+export function wakeOn(date) {
+  const n = nightOf(date), ws = weekStart(date), st = getState();
+  if (n?.wake != null) return n.wake;
+  if (!get('shifts', date)) return null;
+  const shifts = Object.fromEntries(Object.entries(st.shifts).filter(([, v]) => !v.deleted));
+  return computeSleep(sleepSpan(ws), shifts, st.settings, eventsBetween(addDays(ws, -1), addDays(ws, 8)).map(eventBlock))[date].wake;
+}
+
 /** Eingetragene Bettzeit "HH:MM" in Minuten ab Mitternacht des Abends (vormittags zählt als nach Mitternacht) */
 export const bedMinutes = (v) => { const m = v ? toMin(v) : NaN; return Number.isFinite(m) ? (m < DAY / 2 ? m + DAY : m) : null; };
 
@@ -678,6 +698,21 @@ export function shownNight(plan, date) {
   const fits = (m) => num(m) && m >= Math.max(DAY / 2, planned - 6 * 60) && m <= (end ?? planned + 9 * 60) + 3 * 60;
   const actual = date <= today() ? bedMinutes(getDay(addDays(date, 1)).bedActual) : null;
   return { planned, bed: fits(actual) ? actual : planned, end, wake, fits };
+}
+
+/** Hinweis, wenn das nicht die Bettzeit nach diesem Tag sein kann (12:00 statt 0:00 ist schnell vertippt), sonst null */
+export function bedTypo(date, v) {
+  const m = bedMinutes(v), s = getState().settings, usual = bedMinutes(s.bedtime) ?? 22.5 * 60;
+  const fits = shownNight(getPlan(weekStart(date)), date)?.fits || ((x) => x >= Math.max(DAY / 2, usual - 6 * 60) && x <= usual + (s.sleepHours + 3) * 60);
+  if (m == null || fits(m)) return null;
+  const other = [m - DAY / 2, m + DAY / 2].find(fits);
+  return `${fmt(m)} passt nicht zu dieser Nacht.${other ? ` Meintest du ${fmt(other)}?` : ''}`;
+}
+
+/** Eingetragene Bettzeit nach diesem Tag in Minuten, oder null. Offensichtlich Vertipptes zählt nicht. */
+export function actualBed(date) {
+  const v = getDay(addDays(date, 1)).bedActual;
+  return bedTypo(date, v) ? null : bedMinutes(v);
 }
 
 // ---------- Check-ins ----------

@@ -3,7 +3,7 @@ import { CAF_MODES, caffeineTimes, caffeineNow } from '../caffeine.js';
 import '../sky.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin, DAY, DAY_START } from '../time.js';
 import { get, getState, list, setSettings } from '../store.js';
-import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale, setMini, restOn } from '../logic.js';
+import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale, setMini, restOn, wakeOn, bedTypo } from '../logic.js';
 import { dayForm } from '../form.js';
 import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, spontanSheet, SHIFT_LABEL, isWork } from './common.js';
 import { timeable, timerFor } from './timer.js';
@@ -11,6 +11,8 @@ import { timeInput } from '../timefield.js';
 import { arrangeSheet, arrangeBtn, columnsHtml } from './arrange.js';
 import { restBar, restSheet } from './rest.js';
 import { taskBoard, handlers as taskHandlers } from './tasks.js';
+
+let typo = null; // Bettzeit, die nicht stimmen kann: { date, value, text }
 
 function greeting(n) {
   if (n < 11 * 60) return 'Guten Morgen';
@@ -156,15 +158,17 @@ export function render() {
   tile.now = nowNext(blocks, night, n);
 
   // Morgen-Check-in: Schlaf
-  if (n < 14 * 60 && !dayLog.sleep) {
+  const wrong = typo?.date === d ? typo : null;
+  if (n < 14 * 60 && (!dayLog.sleep || wrong)) {
     const planned = yesterdayNight?.bed != null ? hhmm(yesterdayNight.bed) : st.settings.bedtime;
     tile.morning = `
       <section class="card checkin">
         <h2>Wie hast du geschlafen?</h2>
         ${scale('Schlaf', dayLog.sleep, ['😴', '🥱', '😐', '🙂', '✨'], 'sleep')}
         <label class="field inline"><span>Ins Bett gegangen um</span>
-          ${timeInput('', dayLog.bedActual || planned, 'data-act="bedActual"')}
+          ${timeInput('', wrong?.value || dayLog.bedActual || planned, 'data-act="bedActual"')}
         </label>
+        ${wrong ? `<p class="hint" role="alert">${wrong.text}</p>` : ''}
       </section>`;
   }
 
@@ -186,7 +190,7 @@ export function render() {
   }
 
   // Heute Abend: Schlafen & Wecker, daneben Sonnen- bzw. Mondstand
-  const wakeTomorrow = nightOf(addDays(d, 1))?.wake;
+  const wakeTomorrow = wakeOn(addDays(d, 1));
   const wd = blocks.find((b) => b.kind === 'winddown');
   tile.sky = `
     <section class="card night">
@@ -230,6 +234,13 @@ export function render() {
   return html + columnsHtml('today', tile);
 }
 
+/** Passt die Bettzeit zur letzten Nacht? Sonst steht der Hinweis darunter, und gesichert wird sie nicht. */
+function checkBed(value) {
+  const text = bedTypo(addDays(today(), -1), value);
+  typo = text ? { date: today(), value, text } : null;
+  return !text;
+}
+
 export const handlers = {
   click: {
     ...taskHandlers.click,
@@ -247,9 +258,9 @@ export const handlers = {
     mood: (el) => { setDay(today(), { mood: Number(el.dataset.val) }); },
     energy: (el) => { setDay(today(), { energy: Number(el.dataset.val) }); },
     sleep: (el) => {
-      const inp = document.querySelector('[data-act=bedActual]');
-      setDay(today(), { sleep: Number(el.dataset.val), bedActual: inp?.value || null });
-      toast('Danke! Guten Start in den Tag.', { label: 'Ändern', run: () => setDay(today(), { sleep: null }) });
+      const value = document.querySelector('[data-act=bedActual]')?.value || null, ok = checkBed(value);
+      setDay(today(), { sleep: Number(el.dataset.val), ...(ok ? { bedActual: value } : {}) });
+      if (ok) toast('Danke! Guten Start in den Tag.', { label: 'Ändern', run: () => setDay(today(), { sleep: null }) });
     },
   },
   // Schon beim Tippen gesichert: Schließt das Handy die App mitten im Satz, ist nichts weg
@@ -258,6 +269,6 @@ export const handlers = {
   },
   change: {
     dayNote: (el) => setDay(today(), { note: el.value.trim() }),
-    bedActual: (el) => setDay(today(), { bedActual: el.value }),
+    bedActual: (el) => { if (checkBed(el.value)) setDay(today(), { bedActual: el.value }); },
   },
 };

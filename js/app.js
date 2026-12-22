@@ -15,7 +15,7 @@ import * as settings from './views/settings.js';
 import { initTimer, openTimer, timerRunning } from './views/timer.js';
 import { complete } from './views/common.js';
 import { renderQuickAdd, quickAddOpen } from './views/quickadd.js';
-import { getPlan, tidyTasks, nightOf } from './logic.js';
+import { getPlan, tidyTasks, wakeOn } from './logic.js';
 
 const ROUTES = {
   heute: { view: today, label: 'Heute', icon: 'today' },
@@ -70,7 +70,7 @@ let newVersion = false; // der Vorrat gehört zur alten Fassung
 function keepShot() {
   if (newVersion) return;
   try {
-    const d = todayIso(), next = addDays(d, 1), wake = nightOf(next)?.wake ?? 7 * 60;
+    const d = todayIso(), next = addDays(d, 1), wake = wakeOn(next) ?? 7 * 60;
     const days = { [d]: today.render(), [next]: asOf(parseIso(next).getTime() + wake * 60_000, () => today.render()) };
     localStorage.setItem(SHOT, JSON.stringify({ w: innerWidth, frame: frameHtml('heute'), days }));
   } catch { localStorage.removeItem(SHOT); }

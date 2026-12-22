@@ -1,7 +1,7 @@
 import { esc, icon, toast, confirmSheet, openSheet, pick, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, hhmm, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso, toMin, DAY } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
-import { blocksOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn, getDay, setDay, shownNight, bedMinutes } from '../logic.js';
+import { blocksOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn, getDay, setDay, shownNight, bedTypo } from '../logic.js';
 import { timeInput } from '../timefield.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isPast, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
@@ -68,7 +68,9 @@ function dragStart() {
   navigator.vibrate?.(12);
   const g = drag.el.cloneNode(true);
   g.classList.add('ghost');
+  g.classList.remove('half');
   g.removeAttribute('data-act');
+  g.style.left = g.style.right = ''; // beim Ziehen über die ganze Breite, auch wenn es sich den Platz teilt
   drag.ghost = g;
   drag.el.classList.add('dragging');
   document.body.classList.add('is-dragging');
@@ -159,7 +161,7 @@ function notes(warnings, resting, unplaced) {
   const items = [
     ...warnings.map((w) => `<li>${icon('moon', 14)} ${WEEKDAYS[weekdayIdx(w.date)]}: ${esc(w.text)}</li>`),
     ...(resting.length ? [`<li>${icon('habits', 14)} ${resting.map((d) => WEEKDAYS[weekdayIdx(d)]).join(', ')}: Gewohnheiten ruhen</li>`] : []),
-    ...unplaced.map((u) => `<li>${esc(u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` · ${u.missing}× noch ohne Platz` : ''}${u.reason ? ` · ${esc(u.reason)}` : ''}</li>`),
+    ...unplaced.map((u) => `<li>${esc(get(u.kind === 'task' ? 'tasks' : 'routines', u.refId)?.[u.kind === 'task' ? 'title' : 'name'] || u.title)}${u.time ? ` um ${fmt(u.time)}` : ''}${u.missing ? ` · ${u.missing}× noch ohne Platz` : ''}${u.reason ? ` · ${esc(u.reason)}` : ''}</li>`),
   ];
   if (!items.length) return '';
   return `<details class="plan-notes fold" data-keep="hinweise"><summary>${items.length} ${items.length === 1 ? 'Hinweis' : 'Hinweise'}</summary><ul>${items.join('')}</ul></details>`;
@@ -235,10 +237,10 @@ export function nightSheet(d) {
         save: (form, _, { close }) => {
           const bed = form.elements.bed.value;
           if (!bed) return;
-          const m = bedMinutes(bed);
-          if (night && !night.fits(m)) { // 12:00 statt 0:00 oder 10:30 statt 22:30 ist schnell vertippt
-            const other = [m - DAY / 2, m + DAY / 2].find(night.fits), hint = form.querySelector('.hint');
-            hint.textContent = `${fmt(m)} passt nicht zu dieser Nacht.${other ? ` Meintest du ${fmt(other)}?` : ''}`;
+          const text = bedTypo(d, bed);
+          if (text) {
+            const hint = form.querySelector('.hint');
+            hint.textContent = text;
             hint.hidden = false;
             return;
           }
@@ -249,6 +251,26 @@ export function nightSheet(d) {
       },
     },
   });
+}
+
+/**
+ * Was gleichzeitig liegt, teilt sich die Breite: { [id]: [Spur, Spuren] }. Arbeit, Wege und Abschalten bleiben breit
+ * dahinter, denn darin liegt ein Termin meist mit Absicht.
+ */
+const WIDE = new Set(['shift', 'prep', 'commute', 'winddown']);
+export function lanes(blocks) {
+  const out = new Map();
+  let group = [], ends = [];
+  const close = () => { for (const [id, i] of group) if (ends.length > 1) out.set(id, [i, ends.length]); group = []; ends = []; };
+  for (const b of blocks.filter((x) => !WIDE.has(x.kind)).sort((x, y) => x.start - y.start || y.end - x.end)) {
+    if (ends.every((e) => e <= b.start)) close();
+    let i = ends.findIndex((e) => e <= b.start);
+    if (i < 0) i = ends.length;
+    ends[i] = b.end;
+    group.push([b.id, i]);
+  }
+  close();
+  return out;
 }
 
 /** Nächte, die schon angefangen haben, lassen sich antippen */
@@ -271,7 +293,8 @@ function weekGrid(plan) {
   for (let m = lo; m <= hi; m += 120) hours.push(`<div class="gh" style="top:${(m - lo) * k}px">${fmtAxis(m)}</div>`);
   const col = (d) => {
     const s = sleeps.get(d);
-    const bs = shown.get(d);
+    const bs = shown.get(d), side = lanes(bs);
+    const at = (id) => { const [i, n] = side.get(id) || [0, 1]; return n > 1 ? `left:calc(3px + (100% - 4px) * ${i} / ${n});right:calc(1px + (100% - 4px) * ${n - 1 - i} / ${n} + 2px);` : ''; };
     const shade = [];
     if (s?.wake > lo) shade.push(`<div class="g-sleep" style="top:0;height:${(s.wake - lo) * k}px"></div>`);
     if (s) {
@@ -285,10 +308,10 @@ function weekGrid(plan) {
       ${shade.join('')}
       ${bs.map((b) => {
         const h = Math.max(6, (b.end - b.start) * k - 2);
-        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) && !b.spontan ? 'drag' : ''} ${isDone(b) ? 'done' : ''} ${isPast(b) ? 'past' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
-          style="top:${(b.start - lo) * k + 1}px;height:${h}px" title="${fmt(b.start)}–${fmt(b.end)} ${esc(b.title)}">
-          ${h > 16 ? `<span class="gt">${esc(b.emoji || '')} ${esc(b.title)}</span>` : ''}
-          ${h > 32 ? `<span class="gs">${fmt(b.start)}</span>` : ''}
+        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) && !b.spontan ? 'drag' : ''} ${isDone(b) ? 'done' : ''} ${isPast(b) ? 'past' : ''} ${side.has(b.id) ? 'half' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
+          style="${at(b.id)}top:${(b.start - lo) * k + 1}px;height:${h}px" title="${fmt(b.start)}–${fmt(b.end)} ${esc(b.title)}">
+          ${h > 16 ? `<span class="gt"><i>${esc(b.emoji || '')} </i>${esc(b.title)}</span>` : ''}
+          ${h > (side.has(b.id) && !isWide.matches ? 48 : 32) ? `<span class="gs">${fmt(b.start)}</span>` : ''}
         </div>`;
       }).join('')}
     </div>`;
