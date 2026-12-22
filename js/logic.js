@@ -138,7 +138,7 @@ export function strengths(to = today()) {
 
 /**
  * Plan (neu) erzeugen. Gesperrte (manuell angepasste) Blöcke und alles, was schon
- * vorbei ist, bleibt erhalten. `around` = Liste von Tagen: Nur diese Tage (und Tage, an
+ * vorbei ist, bleibt erhalten; nur verpasste Aufgaben bekommen einen neuen Platz. `around` = Liste von Tagen: Nur diese Tage (und Tage, an
  * denen sich dadurch der Schlaf ändert) werden neu geplant, der Rest der Woche bleibt stehen.
  */
 export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
@@ -160,6 +160,7 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
   const showerEnd = (b) => (old.blocks.find((x) => x.kind === 'shower' && x.parent === b.id) || b).end;
   const kept = (old?.blocks || []).filter((b) => {
     if (b.kind !== 'routine' && b.kind !== 'task') return false;
+    if (!replan && ws >= weekStart(t) && missedTask(b)) return false; // nicht geschafft: bekommt einen neuen Platz
     if (b.date < t) return true;
     if (b.kind === 'task' && !b.locked && pastDue(b)) return false; // Deadline nachgetragen oder vorgezogen: bekommt einen neuen Platz
     // Schon abgehakt (z. B. früher am Tag als geplant): bleibt stehen und zählt zum Wochenziel
@@ -212,6 +213,9 @@ export function generatePlan(ws, { reshuffle = false, around = null } = {}) {
 // ---------- Aufgaben im Plan: nur einmal und nie nach der Deadline ----------
 
 const upcoming = (b) => b.date > today() || (b.date === today() && b.end > nowMin());
+
+/** Aufgabe noch offen, obwohl ihre Zeit vorbei ist? */
+const missedTask = (b) => b.kind === 'task' && !upcoming(b) && !(get('tasks', b.refId)?.done ?? true);
 
 /** Liegt der Block einer offenen Aufgabe nach ihrer Deadline? */
 function pastDue(b) {

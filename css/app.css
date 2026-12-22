@@ -185,7 +185,7 @@ html:not(.settled) #view .col > *, html:not(.settled) #view > .card { content-vi
 .page-head { padding: 14px 6px 20px; }
 .page-head.row { gap: 10px 12px; }
 .page-head h1 { font-family: var(--serif); font-size: 34px; font-weight: 500; letter-spacing: -.015em; line-height: 1.15; }
-@media (max-width: 380px) { .page-head h1 { font-size: 30px; } }
+@media (max-width: 380px) { .page-head h1 { font-size: 30px; } .page-head.row h1 { font-size: 27px; } }
 .eyebrow { color: var(--muted); font-size: 13px; font-weight: 600; letter-spacing: .02em; margin-bottom: 4px; }
 .lede { color: var(--ink-2); margin-top: 8px; }
 .day-pill { display: inline-flex; align-items: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 0; border-radius: var(--round); background: var(--accent-soft); color: var(--ink); font-size: 15px; text-align: left; }

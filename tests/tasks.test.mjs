@@ -47,6 +47,28 @@ L.generatePlan(W[0], { around: ['2026-12-18'] }); assert.deepEqual(where('spaete
 for (const w of W) S.putBlocks(w, []); at(20, 18); S.putBlocks(W[0], [block('x', '2026-12-20', 'karte')]); S.putBlocks(W[1], [block('y', '2026-12-22', 'karte')]);
 L.toggleTask('karte', true); L.tidyTasks(); assert.deepEqual(where('karte'), ['2026-12-20']);
 
+// ---------- Verpasst: Beim Planen gibt es einen neuen Platz ----------
+{
+  for (const x of S.list('tasks')) S.remove('tasks', x.id);
+  for (const w of W) S.putBlocks(w, []);
+  at(14, 8);
+  const day = (id) => where(id).join();
+  const setup = () => { S.putBlocks(W[0], [block('m', '2026-12-14', 'miete'), block('v', '2026-12-15', 'vorbei'), block('f', '2026-12-14', 'fertig')]); };
+  task('miete'); task('vorbei', { due: '2026-12-16' }); task('fertig', { done: true, doneAt: base }); setup();
+  at(17, 9);
+  // Ein neuer Termin plant nur seinen Tag neu und rührt die verpasste Aufgabe nicht an
+  L.generatePlan(W[0], { around: ['2026-12-18'] }); assert.equal(day('miete'), '2026-12-14');
+  L.generatePlan(W[0], { reshuffle: true });
+  assert.equal(where('miete').length, 1); assert.ok(day('miete') >= '2026-12-17', 'verpasst: neuer Platz ab heute');
+  assert.equal(day('fertig'), '2026-12-14', 'Erledigtes bleibt stehen');
+  assert.equal(day('vorbei'), ''); assert.ok(L.getPlan(W[0]).unplaced.some((u) => u.refId === 'vorbei' && u.reason), 'Deadline vorbei: Hinweis statt Stille');
+  // Heute verpasst zählt auch, gerade Laufendes und Kommendes nicht
+  S.putBlocks(W[0], [block('m', '2026-12-17', 'miete', { start: 420, end: 480 })]); L.generatePlan(W[0]); assert.notEqual(L.taskSchedule('miete').start, 420);
+  S.putBlocks(W[0], [block('m', '2026-12-17', 'miete', { start: 520, end: 580 })]); L.generatePlan(W[0]); assert.equal(L.taskSchedule('miete').start, 520, 'läuft gerade');
+  // Eine vergangene Woche bleibt, wie sie war
+  setup(); at(22, 9); L.generatePlan(W[0]); assert.ok(L.getPlan(W[0]).blocks.some((b) => b.refId === 'miete' && b.date === '2026-12-14'));
+}
+
 // ---------- Datum: Tag, Monat, Jahr ----------
 assert.equal(T.fmtDateNum('2026-12-04'), '04.12.2026');
 const p = (x) => T.parseDate(x, '2026-12-18');

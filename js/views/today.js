@@ -252,6 +252,10 @@ export const handlers = {
       toast('Danke! Guten Start in den Tag.', { label: 'Ändern', run: () => setDay(today(), { sleep: null }) });
     },
   },
+  // Schon beim Tippen gesichert: Schließt das Handy die App mitten im Satz, ist nichts weg
+  input: {
+    dayNote: (el) => setDay(today(), { note: el.value.trim() }),
+  },
   change: {
     dayNote: (el) => setDay(today(), { note: el.value.trim() }),
     bedActual: (el) => setDay(today(), { bedActual: el.value }),
