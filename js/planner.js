@@ -262,7 +262,7 @@ export function planWeek(p) {
 
   const isPast = (date, min = 0) => date < nb.date || (date === nb.date && min < nb.min);
 
-  // Gewohnheiten "vor dem Schlafen" (pro Tag nur eine)
+  // Gewohnheiten "vor dem Schlafen" (pro Tag nur eine, mit `bedStack` nacheinander)
   const bedRoutine = {};
 
   const day = {};
@@ -385,6 +385,21 @@ export function planWeek(p) {
     });
   }
 
+  /** Platz vor dem Schlafen: am Ende des Abends oder direkt vor dem, was dort schon an Gewohnheiten steht */
+  function stackSlot(d, minDur, maxDur) {
+    const D = day[d];
+    if (D.bed == null) return null;
+    const floor = (pause) => Math.max(D.shift ? D.shift.home + pause : D.wake + 60, lastEvent(d));
+    const there = blocks.filter((b) => b.date === d && b.kind === 'routine' && bedtimes.some((r) => r.id === b.refId));
+    // Nach der Spätschicht ist der Abend kurz: Damit beides passt, darf das Ankommen kürzer sein als sonst
+    for (const [dur, pause] of [[maxDur, 15], [minDur, 15], ...(there.length ? [[minDur, 0]] : [])]) {
+      let end = D.bed;
+      for (let b; (b = there.find((x) => x.start < end && x.end > end - dur)); ) end = b.start;
+      if (end - dur >= floor(pause) && !isPast(d, end - dur) && !taken(d, end - dur, end)) return { start: end - dur, dur, bedtime: true };
+    }
+    return null;
+  }
+
   // ---------- 3: Gewohnheiten ----------
   /**
    * findet für eine Gewohnheit an einem Tag einen Platz. Gibt {start,dur} oder null zurück.
@@ -395,6 +410,7 @@ export function planWeek(p) {
     const sh = D.shift;
     if (D.rest?.routine) return null;
     if (placement === 'bedtime') {
+      if (s.bedStack) return stackSlot(d, minDur, maxDur);
       if (D.bed == null || isPast(d, D.bed - maxDur)) return null;
       const floor = Math.max(sh ? sh.home + 15 : D.wake + 60, lastEvent(d));
       for (const dur of [maxDur, minDur]) {
@@ -437,7 +453,8 @@ export function planWeek(p) {
   const routines = (p.routines || []).filter((r) => r.active && !r.deleted && r.perWeek > 0 && r.placement !== 'fixed');
   // Vor dem Schlafen kommt zuletzt, weil dafür das Abschalten frei ist. Dauert es länger als das, braucht es
   // Platz vom Abend und kommt zuerst.
-  const lateOrder = (r) => (r.placement !== 'bedtime' ? 0 : r.minDur > s.windDown ? -1 : 1);
+  const bedtimes = routines.filter((r) => r.placement === 'bedtime'), together = bedtimes.reduce((a, r) => a + r.minDur, 0);
+  const lateOrder = (r) => (r.placement !== 'bedtime' ? 0 : (s.bedStack ? together : r.minDur) > s.windDown ? -1 : 1);
   const tight = routines.map((r) => {
     const fb = fallbackOf(r);
     const n = dates.filter((d) => findSlot(r, d, r.minDur, r.minDur, showerFor(r, false)) ||
@@ -468,7 +485,7 @@ export function planWeek(p) {
       let best = null;
       for (const d of dates) {
         if (day[d].routinesHere.has(r.id)) continue;
-        if (r.placement === 'bedtime' && bedRoutine[d]) continue;
+        if (r.placement === 'bedtime' && bedRoutine[d] && !s.bedStack) continue;
         const minD = useMini ? r.mini.dur : r.minDur;
         const maxD = useMini ? r.mini.dur : r.maxDur;
         const extra = r.placement === 'bedtime' ? 0 : showerFor(r, useMini);
@@ -505,7 +522,7 @@ export function planWeek(p) {
     while (need > 0 && r.mini && placeOne(true)) need--;
     if (need > 0) {
       unplaced.push({ kind: 'routine', refId: r.id, title: r.name, missing: need,
-        reason: fb ? '' : 'Eine Ausweichzeit unter Gewohnheiten schafft Platz.' });
+        reason: fb ? '' : r.placement === 'bedtime' ? (bedtimes.length > 1 && !s.bedStack ? 'Mehrere am selben Abend: Einstellungen → Schlaf.' : 'Der Abend ist dafür zu kurz.') : 'Eine Ausweichzeit unter Gewohnheiten schafft Platz.' });
     }
   }
 
@@ -513,8 +530,10 @@ export function planWeek(p) {
   for (const d of dates) {
     const D = day[d];
     if (D.bed == null) continue;
-    const br = bedRoutine[d] || blocks.find((b) => b.date === d && b.kind === 'routine' && b.end === D.bed);
-    const dur = br ? br.end - br.start : 0;
+    const until = (end) => blocks.find((b) => b.date === d && b.kind === 'routine' && b.end === end && b.start < end);
+    const br = s.bedStack ? null : bedRoutine[d] || until(D.bed);
+    let dur = br ? br.end - br.start : 0;
+    if (s.bedStack) for (let b; (b = until(D.bed - dur)); ) dur += b.end - b.start;
     const total = Math.max(s.windDown, dur);
     const floor = Math.max(D.shift ? D.shift.home : -Infinity, lastEvent(d));
     const wdStart = Math.max(floor, D.bed - total);

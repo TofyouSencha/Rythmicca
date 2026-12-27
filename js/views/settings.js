@@ -9,7 +9,7 @@ import { widgetHelp } from './widget.js';
 import { fmt, fmtClock, fmtDateShort, today, toMin, iso } from '../time.js';
 import { timeInput } from '../timefield.js';
 import { getState, setSettings, snapshot, importData, resetAll, list } from '../store.js';
-import { applyEmojis, setWorkToSleep, calDefault, itemInCalendar, setItemCalendar, setKindCalendar, nextOf, repeatText } from '../logic.js';
+import { applyEmojis, setWorkToSleep, setBedStack, calDefault, itemInCalendar, setItemCalendar, setKindCalendar, nextOf, repeatText } from '../logic.js';
 import { workToSleep } from '../planner.js';
 import { SHIFT_DEFAULTS, CAL_LABEL } from './common.js';
 import { PLACES, position } from '../astro.js';
@@ -169,7 +169,8 @@ export function render() {
       ${num('windDown', 'Abschalten vorher', s.windDown)}
       ${num('workToSleep', 'Zeit zwischen Arbeit und Schlaf', workToSleep(s), 'Min', 15, 0, 240)}
       <p class="hint">→ Nach Arbeit bis ${fmt(lateEnd)} schläfst du frühestens um ${fmt(lateEnd + Math.max(s.commute, workToSleep(s)))}</p>
-      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>`),
+      <label class="switch"><input type="checkbox" data-act="bool" name="gentleShift" ${s.gentleShift ? 'checked' : ''}><span>Sanfte Übergänge bei Schichtwechseln</span></label>
+      <label class="switch"><input type="checkbox" data-act="bedStack" name="bedStack" ${s.bedStack ? 'checked' : ''}><span>Mehrere Gewohnheiten vor dem Schlafen nacheinander</span></label>`),
 
     work: foldCard('arbeit', `💼 Arbeit`, `
       ${num('commute', 'Fahrzeit (eine Strecke)', s.commute)}
@@ -203,7 +204,7 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`) })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.46${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.47${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {
@@ -216,6 +217,7 @@ export const handlers = {
       } else setSettings({ [el.name]: el.name === 'sleepHours' ? Math.round(v * 4) / 4 : Math.round(v) });
     },
     text: (el) => { if (el.value) setSettings({ [el.name]: el.value }); },
+    bedStack: (el) => { if (setBedStack(el.checked)) toast('Plan angepasst ✓'); },
     bool: (el) => setSettings({ [el.name]: el.checked }),
     autoLogin: (el) => google.setAutoLogin(el.checked),
     place: (el) => {

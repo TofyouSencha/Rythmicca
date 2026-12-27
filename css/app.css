@@ -355,6 +355,8 @@ fieldset.mini legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
   border-radius: 2px; background: var(--strike); pointer-events: none;
 }
 .g-blk.done::after { top: min(50%, 11px); left: 2px; right: 4px; }
+.g-blk.tiny { padding-top: 0; padding-bottom: 0; justify-content: center; }
+.g-blk.tiny .gt { font-size: 10px; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .blk.done > *, .g-blk.done > * { position: relative; z-index: 1; }
 .blk.done .blk-main { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; }
 .blk.done .blk-title, .blk.done .blk-time, .blk.done .blk-sub { color: var(--ink-2); }
