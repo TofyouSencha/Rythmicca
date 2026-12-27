@@ -176,6 +176,44 @@ S.setSettings({ calendarId: 'weg' });
 await Promise.all([G.exportWeek(plan), G.exportWeek(plan)]);
 assert.deepEqual([calls, S.getState().settings.calendarId], [['neu'], 'neu1'], 'wirklich gelöscht: genau einer neu');
 
+// Handy und PC einigen sich auf einen anderen Kalender: Im alten bleibt nichts Künftiges stehen, Fremdes und Vergangenes schon
+{
+  const keep = globalThis.fetch, W = T.weekStart(T.today()), cals = { alt: new Map(), neu: new Map(), fremd: new Map() }, order = [];
+  let down = false;
+  globalThis.fetch = async (url, o = {}) => {
+    const u = new URL(String(url)), m = o.method || 'GET', [, cal, , id] = u.pathname.match(/calendars\/([^/]+)(\/events\/?(.*))?$/) || [];
+    const res = (s, b = {}) => ({ ok: s < 400, status: s, headers: { get: () => 'application/json' }, text: async () => JSON.stringify(b) });
+    if (!cal) return keep(url, o);
+    if (cal === 'verschwunden') return res(404);
+    const c = cals[cal];
+    if (!u.pathname.includes('/events')) return res(200, { summary: 'Rhythmicca' });
+    if (m === 'DELETE') { if (down) return res(400); order.push(`${cal}-`); c.delete(id); return res(200); }
+    if (m === 'GET') { const [k, v] = u.searchParams.get('privateExtendedProperty').split('='); return res(200, { items: [...c.values()].filter((e) => e.extendedProperties?.private?.[k] === v) }); }
+    const e = JSON.parse(o.body); order.push(`${cal}+`); c.set(e.id || id, { ...e, id: e.id || id }); return res(200);
+  };
+  const wait = async (f) => { for (let i = 0; i < 400 && !f(); i++) await new Promise((r) => setTimeout(r, 25)); };
+  const sync = async (f) => { G.scheduleCalendarSync(W, () => {}, 0); await wait(f); await new Promise((r) => setTimeout(r, 60)); };
+  for (const p of S.list('plans')) S.remove('plans', p.weekStart);
+  const ex = S.getState().settings.export; S.setSettings({ calendarId: 'alt', autoCalendar: true, export: { ...Object.fromEntries(Object.keys(ex).map((k) => [k, false])), taskRest: false, event: true, winddown: true } }); mem.delete('rhythmus.calUsed'); mem.delete('rhythmus.calSynced');
+  L.saveEvent(null, { title: 'Kino', emoji: '📅', date: T.addDays(W, 5), start: '19:00', end: '21:00', buffer: 0, note: '', repeat: null });
+  L.generatePlan(W); L.generatePlan(T.addDays(W, 7));
+  await sync(() => Object.keys(JSON.parse(mem.get('rhythmus.calSynced') || '{}')).length === 2);
+  const n = cals.alt.size; assert.ok(n > 0);
+  cals.alt.set('privat', { id: 'privat', summary: 'Selbst eingetragen' });
+  cals.alt.set('frueher', { id: 'frueher', extendedProperties: { private: { app: 'rhythmus', week: T.addDays(W, -7), blockId: 'f' } } });
+  order.length = 0; S.setSettings({ calendarId: 'neu' });
+  // Google streikt beim Aufräumen: Der alte Kalender bleibt vorgemerkt
+  down = true; await sync(() => G.getStatus().state === 'error'); assert.deepEqual(JSON.parse(mem.get('rhythmus.calUsed')), ['alt', 'neu']); assert.equal(cals.neu.size, n);
+  down = false; await sync(() => JSON.parse(mem.get('rhythmus.calUsed')).length === 1);
+  assert.deepEqual([[...cals.alt.keys()].sort(), cals.neu.size, JSON.parse(mem.get('rhythmus.calUsed'))], [['frueher', 'privat'], n, ['neu']]);
+  assert.ok(order.lastIndexOf('neu+') < order.indexOf('alt-'), 'erst neu eintragen, dann alt leeren');
+  // Ohne Wechsel rührt niemand etwas an, und ein verschwundener Kalender hält den Abgleich nicht auf
+  order.length = 0; await sync(() => false || true); assert.deepEqual(order, []);
+  mem.set('rhythmus.calUsed', JSON.stringify(['verschwunden', 'neu'])); await sync(() => JSON.parse(mem.get('rhythmus.calUsed')).length === 1);
+  assert.deepEqual([JSON.parse(mem.get('rhythmus.calUsed')), order, G.getStatus().state], [['neu'], [], 'ok']);
+  S.setSettings({ autoCalendar: false, calendarId: 'neu1', export: ex }); globalThis.fetch = keep;
+}
+
 // Abgehakte Termine: Haken und Blume gehören zu genau diesem Tag und gehen mit, wenn der Termin wandert
 {
   clock(16, 20);

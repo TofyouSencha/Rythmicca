@@ -508,6 +508,20 @@ async function pool(items, n, fn) {
   await Promise.all(Array.from({ length: Math.min(n, items.length) }, run));
 }
 
+/** Alle Einträge der App in einem Kalender, die dieses Merkmal tragen */
+async function listEntries(base, prop, range) {
+  const found = [];
+  let pageToken = '';
+  do {
+    const r = await api(`${base}?maxResults=250&privateExtendedProperty=${encodeURIComponent(prop)}${range}${pageToken ? `&pageToken=${pageToken}` : ''}`);
+    found.push(...(r.items || []));
+    pageToken = r.nextPageToken || '';
+  } while (pageToken);
+  return found;
+}
+
+const deleteEntry = (base, id) => api(`${base}/${id}`, { method: 'DELETE' }).catch((e) => { if (e.status !== 410 && e.status !== 404) throw e; });
+
 /**
  * Gleicht den Kalender "Rhythmicca" mit dem Wochenplan ab: Neues wird eingetragen,
  * Geändertes aktualisiert, Entferntes gelöscht. Unveränderte Termine bleiben unberührt.
@@ -517,17 +531,10 @@ export async function exportWeek(plan, onProgress = () => {}) {
   const ws = plan.weekStart;
   const base = `${CAL}/calendars/${encodeURIComponent(calId)}/events`;
 
+  noteCalendar(calId);
+
   // vorhandene Einträge dieser Woche
-  const old = [];
-  let pageToken = '';
-  do {
-    const url = `${base}?maxResults=250&privateExtendedProperty=${encodeURIComponent('week=' + ws)}` +
-      `&timeMin=${encodeURIComponent(toRfc3339(addDays(ws, -2), 0))}&timeMax=${encodeURIComponent(toRfc3339(addDays(ws, 9), 0))}` +
-      (pageToken ? `&pageToken=${pageToken}` : '');
-    const r = await api(url);
-    old.push(...(r.items || []));
-    pageToken = r.nextPageToken || '';
-  } while (pageToken);
+  const old = await listEntries(base, 'week=' + ws, `&timeMin=${encodeURIComponent(toRfc3339(addDays(ws, -2), 0))}&timeMax=${encodeURIComponent(toRfc3339(addDays(ws, 9), 0))}`);
 
   const events = planEvents(plan);
   const byBlock = new Map();
@@ -553,10 +560,7 @@ export async function exportWeek(plan, onProgress = () => {}) {
   const total = toDelete.length + toInsert.length + toUpdate.length;
   let done = 0;
   const tick = () => onProgress(++done, total);
-  await pool(toDelete, 2, async (e) => {
-    await api(`${base}/${e.id}`, { method: 'DELETE' }).catch((err) => { if (err.status !== 410 && err.status !== 404) throw err; });
-    tick();
-  });
+  await pool(toDelete, 2, async (e) => { await deleteEntry(base, e.id); tick(); });
   await pool(toUpdate, 2, async ({ id, ev }) => {
     await apiJson('PUT', `${base}/${id}`, ev);
     tick();
@@ -608,6 +612,27 @@ function pendingCalendarWeeks(currentWeek) {
     .sort();
 }
 
+// In welche Kalender dieses Gerät geschrieben hat. Einigen sich Handy und PC beim Abgleich auf einen anderen,
+// bliebe der bisherige sonst für immer mit alten Einträgen stehen.
+const USED_KEY = `${PREFIX}calUsed`;
+const usedCalendars = () => { try { return JSON.parse(localStorage.getItem(USED_KEY)) || []; } catch { return []; } };
+const noteCalendar = (id) => { const u = usedCalendars(); if (!u.includes(id)) localStorage.setItem(USED_KEY, JSON.stringify([...u, id])); };
+const leftCalendars = () => { const id = getState().settings.calendarId; return id ? usedCalendars().filter((x) => x !== id) : []; };
+
+/** Verlassene Kalender leeren: nur eigene Einträge und nur Wochen, die jetzt im neuen stehen */
+async function clearLeft(currentWeek) {
+  for (const id of leftCalendars()) {
+    const base = `${CAL}/calendars/${encodeURIComponent(id)}/events`;
+    try {
+      const mine = await listEntries(base, 'app=rhythmus', `&timeMin=${encodeURIComponent(toRfc3339(currentWeek, 0))}`);
+      await pool(mine.filter((e) => e.extendedProperties?.private?.week >= currentWeek), 2, (e) => deleteEntry(base, e.id));
+    } catch (e) {
+      if (![403, 404, 410].includes(e.status) || isRateLimit(e)) throw e; // sonst: gelöscht oder von einem anderen Konto
+    }
+    localStorage.setItem(USED_KEY, JSON.stringify(usedCalendars().filter((x) => x !== id)));
+  }
+}
+
 let calTimer = null, calRunning = false, calAgain = false;
 /**
  * Nach Änderungen kurz warten und dann geänderte Wochen in den Kalender übertragen.
@@ -618,8 +643,10 @@ export function scheduleCalendarSync(currentWeek, onDone = () => {}, delay = 400
   clearTimeout(calTimer);
   calTimer = setTimeout(async () => {
     if (calRunning) { calAgain = true; return; }
+    const moved = leftCalendars().length > 0;
+    if (moved) verified.clear(); // anderer Kalender: erst dort alles prüfen, dann den alten leeren
     const weeks = pendingCalendarWeeks(currentWeek);
-    if (!weeks.length) return;
+    if (!weeks.length && !moved) return;
     calRunning = true;
     setStatus({ state: 'syncing' });
     try {
@@ -627,6 +654,7 @@ export function scheduleCalendarSync(currentWeek, onDone = () => {}, delay = 400
         const plan = getState().plans[ws];
         if (plan) { await exportWeek(plan); onDone(ws); }
       }
+      await clearLeft(currentWeek);
       setStatus({ state: 'ok', last: Date.now(), message: '' });
     } catch (e) {
       if (e.message !== 'needsLogin') {
