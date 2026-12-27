@@ -22,8 +22,9 @@ for (let n = -30; n <= 1; n++) for (let i = 0; i < 7; i++) {
   const k = pick([['early', '07:00', '15:30'], ['late', '13:30', '22:00'], ['off'], ['vacation']]);
   S.put('shifts', T.addDays(week(n), i), { type: k[0], start: k[1] || null, end: k[2] || null, deleted: false });
 }
+const monday = new RD(`${ws}T08:00:00`).getTime(); // frühere Wochen am Montag geplant: am Sonntagabend wäre kein Platz mehr
 for (let n = -30; n <= 1; n++) {
-  ago = Math.max(0, -n * 7 * 864e5);
+  ago = n < 0 ? RD.now() - monday - n * 7 * 864e5 : 0;
   L.generatePlan(week(n), { replan: true });
   const p = L.getPlan(week(n)), b = p.blocks[Math.floor(rnd() * p.blocks.length)];
   if (n % 3 === 0) S.putBlocks(p.weekStart, p.blocks.filter((o) => o !== b)); // entfernt: steht in `gone`
