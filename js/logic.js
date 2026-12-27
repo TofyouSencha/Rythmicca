@@ -84,9 +84,9 @@ function sundayFits(p) {
 const isShift = (x) => !!(x && x.type !== 'off' && x.start && x.end);
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, quickAdd: _q, caffeine: _caf, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, quickAdd: _q, caffeine: _caf, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, bedStack, ...rest } = s;
   for (const k of Object.keys(rest)) if (k.startsWith('tiles')) delete rest[k]; // Anordnung der Kacheln
-  return workToSleep == null ? rest : { ...rest, workToSleep }; // noch nie eingestellt: Pläne von vor v1.28 bleiben gültig
+  return { ...rest, ...(workToSleep == null ? {} : { workToSleep }), ...(bedStack ? { bedStack } : {}) }; // noch nie eingestellt: ältere Pläne bleiben gültig
 }
 
 export function getPlan(ws) {
@@ -295,6 +295,26 @@ export function setWorkToSleep(min) {
   const weeks = comingPlans().map((p) => p.weekStart).filter((w) => !planIsStale(w));
   setSettings({ workToSleep: min });
   for (const w of weeks) generatePlan(w, { around: [] });
+  return weeks.length;
+}
+
+/**
+ * Mehrere Gewohnheiten „vor dem Schlafen“ am selben Abend nacheinander planen, oder wieder nur eine. Schon geplante
+ * Wochen passen sich an: Dazu kommt nur, was fehlt. Bloß an Abenden, an denen es so nicht passt, rückt auch anderes.
+ * Gibt die Zahl der angepassten Wochen zurück.
+ */
+export function setBedStack(on) {
+  const weeks = comingPlans().map((p) => p.weekStart).filter((w) => !planIsStale(w));
+  const late = (b) => b.kind === 'routine' && get('routines', b.refId)?.placement === 'bedtime';
+  setSettings({ bedStack: on });
+  for (const w of weeks) {
+    const evening = (d) => getPlan(w).blocks.filter((b) => b.date === d && late(b));
+    generatePlan(w, { around: on ? [] : weekDates(w).filter((d) => evening(d).length > 1) });
+    if (!on) continue;
+    const short = getPlan(w).unplaced.filter((u) => u.missing && get('routines', u.refId)?.placement === 'bedtime').map((u) => u.refId);
+    const tight = weekDates(w).filter((d) => d >= today() && short.some((id) => !evening(d).some((b) => b.refId === id)));
+    if (short.length && tight.length) generatePlan(w, { around: tight });
+  }
   return weeks.length;
 }
 

@@ -5,6 +5,7 @@ export const DEFAULT_SETTINGS = {
   commute: 15,             // reine Fahrzeit (Min)
   workBuffer: 20,          // Puffer vor Schichtbeginn auf der Arbeit (Min)
   prep: 60,                // Fertigmachen & Essen vor dem Losgehen (Min)
+  bedStack: false,         // mehrere Gewohnheiten „vor dem Schlafen“ am selben Abend nacheinander
   workToSleep: null,       // mind. Zeit zwischen Schichtende und Schlaf (Min), null = Fahrzeit + unwindAfterWork
   unwindAfterWork: 45,     // Vorgänger von workToSleep, zählte erst ab der Ankunft zu Hause
   morningSlack: 45,        // ruhiger Start nach dem Aufstehen (Kaffee, Frühstück)

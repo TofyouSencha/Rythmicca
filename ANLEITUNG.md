@@ -154,6 +154,8 @@ Daten überall gleich.
 - **Aufgaben mit Deadline:** Jede Aufgabe steht nur einmal im Plan und nie nach ihrer Deadline. Trägst du die
   Deadline später ein oder ziehst sie vor, rückt die Aufgabe von selbst auf einen Platz davor.
 - **Datum eintippen:** Tag, Monat, Jahr, z. B. 24.12.2026. „24.12.“ reicht auch, die Punkte setzen sich von selbst.
+- **Mehreres vor dem Schlafen:** Zum Beispiel erst schreiben, dann lesen. Einstellungen → Schlaf → „Mehrere Gewohnheiten
+  vor dem Schlafen nacheinander“. Ausgeschaltet kommt pro Abend nur eine davon in den Plan.
 - **Schlafstunden:** In **Woche** steht bei jeder Nacht unter der Schlafenszeit, wie viele Stunden Schlaf geplant sind.
 - **Später ins Bett als geplant?** Tippe in **Woche** auf den Schlaf der Nacht (in der Liste: „Ins Bett um …“) und
   trag ein, wann du wirklich ins Bett gegangen bist. „Wie geplant“ nimmt es wieder zurück.

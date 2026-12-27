@@ -308,9 +308,10 @@ function weekGrid(plan) {
       ${shade.join('')}
       ${bs.map((b) => {
         const h = Math.max(6, (b.end - b.start) * k - 2);
-        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) && !b.spontan ? 'drag' : ''} ${isDone(b) ? 'done' : ''} ${isPast(b) ? 'past' : ''} ${side.has(b.id) ? 'half' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
+        const tiny = h > 11 && h <= 16 && (b.kind === 'routine' || b.kind === 'task'); // z. B. 20 Minuten Lesen: der Name klein
+        return `<div class="g-blk k-${b.kind} ${b.color ? 'c-' + b.color : ''} ${b.important ? 'imp' : ''} ${DRAG_KINDS.has(b.kind) && !b.spontan ? 'drag' : ''} ${isDone(b) ? 'done' : ''} ${isPast(b) ? 'past' : ''} ${side.has(b.id) ? 'half' : ''} ${tiny ? 'tiny' : ''}" data-act="block" data-id="${b.id}" data-date="${d}"
           style="${at(b.id)}top:${(b.start - lo) * k + 1}px;height:${h}px" title="${fmt(b.start)}–${fmt(b.end)} ${esc(b.title)}">
-          ${h > 16 ? `<span class="gt"><i>${esc(b.emoji || '')} </i>${esc(b.title)}</span>` : ''}
+          ${h > 16 || tiny ? `<span class="gt"><i>${esc(b.emoji || '')} </i>${esc(b.title)}</span>` : ''}
           ${h > (side.has(b.id) && !isWide.matches ? 48 : 32) ? `<span class="gs">${fmt(b.start)}</span>` : ''}
         </div>`;
       }).join('')}
