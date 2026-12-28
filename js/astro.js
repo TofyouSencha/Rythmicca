@@ -9,7 +9,7 @@ const MIN = 60_000;
 export const HOUR = 60 * MIN;
 
 /** Höhe, bei der der obere Rand den Horizont berührt (inkl. Lichtbrechung) */
-const RISE_ALT = -0.833;
+export const RISE_ALT = -0.833;
 
 /** Tage seit dem 1.1.2000, 12 Uhr UT */
 const j2000 = (ts) => ts / 86_400_000 - 10957.5;

@@ -2,7 +2,7 @@
 // Links Beginn, rechts Ende des Tages bzw. der Nacht; dazwischen wandert die Sonne oder der Mond auf der
 // berechneten Bahn. Die Himmelsfarben folgen der Sonnenhöhe (Tag, Dämmerung, Nacht), Wolken, Regen, Schnee und
 // Gewitter dem Wetter am eingetragenen Ort (weather.js).
-import { skyAt, sunAlt, moonAlt, position } from './astro.js';
+import { skyAt, sunAlt, moonAlt, position, RISE_ALT } from './astro.js';
 import { fmtClock, fmtDur, today } from './time.js';
 import { getState } from './store.js';
 import { icon } from './ui.js';
@@ -11,6 +11,7 @@ import { weather, refreshWeather } from './weather.js';
 import { PREFIX } from './env.js';
 
 const PAUSE_KEY = `${PREFIX}skyPaused`;
+const paused = () => localStorage.getItem(PAUSE_KEY) === '1';
 const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Sonnenhöhe -> Himmel oben, Himmel am Horizont, Hügel hinten, Hügel vorn
@@ -52,8 +53,8 @@ function moonPath(p, r) {
   return `M0 ${-r}A${r} ${r} 0 0 1 0 ${r}A${(Math.abs(k) * r).toFixed(2)} ${r} 0 0 ${k > 0 ? 0 : 1} 0 ${-r}Z`;
 }
 
-/** Sichtbare Zeile unter dem Bild: nachts nur die Mondphase, tagsüber nichts (Auf- und Untergang stehen im Bild) */
-const skyCap = (s) => (s.day ? '' : s.phase.name);
+/** Zeile unter dem Bild: nachts die Mondphase oder wann der Mond heute noch aufgeht, tagsüber nichts (Auf- und Untergang stehen im Bild) */
+const skyCap = (s) => (s.day ? '' : s.moonUp ? s.phase.name : s.moonNext && s.moonNext < s.end ? `Mondaufgang ${clock(s.moonNext)}` : '');
 
 /** Ausführlicher Text für Screenreader */
 function skyText(s) {
@@ -86,16 +87,26 @@ let lastSeen = -Infinity;
 let alive = 0;
 let seq = 0;
 
+// Uhr der Dauerbewegungen: Angehalten steht sie, danach geht es an derselben Stelle weiter
+let held = paused() ? 0 : null, lag = 0;
+const motion = () => held ?? performance.now() - lag;
+function hold(on) { if (on) held = motion(); else { lag = performance.now() - held; held = null; } }
+const setPhase = (el) => el.style.setProperty('--ph', `${-(motion() / 1000).toFixed(2)}s`);
+/** Nur neu zeichnen, was sich geändert hat: Sonst sprängen Wolken und Regen jedes Mal */
+function redraw(el, html) { if (el.drawn !== html) { el.drawn = html; setPhase(el); el.innerHTML = html; } }
+
 class SkyView extends HTMLElement {
   connectedCallback() {
     if (!this.svg) this.build();
-    this.intro = !alive && performance.now() - lastSeen > 1500 && !still() && document.visibilityState === 'visible';
+    this.intro = !alive && performance.now() - lastSeen > 1500 && !still() && !paused() && document.visibilityState === 'visible';
     alive++;
     this.ro = new ResizeObserver(() => this.layout());
     this.ro.observe(this);
     this.timer = setInterval(() => { this.update(); refreshWeather(); }, 20_000);
-    this.onWeather = () => { this.buildWeather(); this.update(); };
+    this.onWeather = () => this.update();
     addEventListener('rhythmus:weather', this.onWeather);
+    this.onSeen = () => { if (document.visibilityState === 'visible') this.update(); }; // nach Stunden im Hintergrund gleich der richtige Stand
+    document.addEventListener('visibilitychange', this.onSeen);
     refreshWeather();
   }
 
@@ -104,6 +115,8 @@ class SkyView extends HTMLElement {
     lastSeen = performance.now();
     clearInterval(this.timer);
     removeEventListener('rhythmus:weather', this.onWeather);
+    document.removeEventListener('visibilitychange', this.onSeen);
+    this.playing = false;
     cancelAnimationFrame(this.raf);
     clearTimeout(this.endT);
     this.ro?.disconnect();
@@ -111,7 +124,7 @@ class SkyView extends HTMLElement {
 
   build() {
     // Dauerbewegungen laufen nach jedem Neuzeichnen der Seite an derselben Stelle weiter
-    this.style.setProperty('--ph', `${-(performance.now() / 1000).toFixed(2)}s`);
+    setPhase(this);
     const id = `sky${++seq}`;
     this.innerHTML = `
       <svg role="img" focusable="false">
@@ -123,14 +136,13 @@ class SkyView extends HTMLElement {
         <rect class="s-sky" fill="url(#${id}-g)"/>
         <g class="s-stars">${STARS.map((s) => `<circle r="${s.r.toFixed(2)}" style="--d:${s.d.toFixed(1)}s"/>`).join('')}</g>
         <ellipse class="s-dusk" fill="url(#${id}-glow)"/>
-        <g class="s-sun"><circle class="s-sunglow" fill="url(#${id}-glow)"/><g class="s-rays"></g><circle class="s-disc"/></g>
-        <g class="s-moon"><circle class="s-halo" fill="url(#${id}-halo)"/><circle class="s-mdark"/><path class="s-mlit"/></g>
+        <g class="s-sun"><g class="s-shine"><circle class="s-sunglow" fill="url(#${id}-glow)"/><g class="s-rays"></g></g><circle class="s-disc"/></g>
+        <g class="s-moon"><g class="s-shine"><circle class="s-halo" fill="url(#${id}-halo)"/></g><circle class="s-mdark"/><path class="s-mlit"/></g>
         <rect class="s-flash"/><path class="s-bolt"/>
         <g class="s-clouds"></g>
         <mask id="${id}-m"><rect class="s-mask" fill="#fff"/><circle class="s-cut" fill="#000"/></mask>
         <g class="s-path" mask="url(#${id}-m)"><path class="s-arc"/><path class="s-arc done"/></g>
         <path class="s-hill back"/><path class="s-hill front"/>
-        <g class="s-ghost"><circle class="s-mdark"/><path class="s-mlit"/></g>
       </svg>
       ${bed(planted([today()]), matchMedia('(min-width: 1560px)').matches ? 2 : 1.5)}
       <svg class="s-fall" aria-hidden="true"></svg>
@@ -139,14 +151,13 @@ class SkyView extends HTMLElement {
     this.svg = this.firstElementChild;
     this.el = (c) => this.querySelector(c);
     const btn = this.el('.s-pause');
-    const paused = () => localStorage.getItem(PAUSE_KEY) === '1';
     const show = () => {
       this.classList.toggle('paused', paused());
       btn.innerHTML = icon(paused() ? 'play' : 'pause', 14);
       btn.setAttribute('aria-label', paused() ? 'Himmelsanimation starten' : 'Himmelsanimation anhalten');
       btn.title = btn.getAttribute('aria-label');
     };
-    btn.addEventListener('click', () => { localStorage.setItem(PAUSE_KEY, paused() ? '0' : '1'); show(); });
+    btn.addEventListener('click', () => { localStorage.setItem(PAUSE_KEY, paused() ? '0' : '1'); hold(paused()); show(); });
     show();
   }
 
@@ -174,28 +185,26 @@ class SkyView extends HTMLElement {
     set('.s-sunglow', { r: r * 3.4 });
     set('.s-halo', { r: r * 2.8 });
     this.el('.s-rays').innerHTML = Array.from({ length: 8 }, (_, i) => `<path d="M0 ${-r * 1.38}V${-r * 1.72}" transform="rotate(${i * 45})"/>`).join('');
-    this.querySelectorAll('.s-mdark').forEach((c) => c.setAttribute('r', r));
+    set('.s-mdark', { r });
     set('.s-flash', { width: W, height: H });
     set('.s-mask', { width: W, height: H });
     this.el('.s-fall').setAttribute('viewBox', `0 0 ${W} ${H}`);
-    this.buildWeather();
     this.update();
   }
 
   /** Wolken, Regen, Schnee und Blitz passend zum Wetter. Ohne Wetter ziehen zwei Schönwetterwolken. */
   buildWeather() {
-    if (!this.W) return;
     const { W, H, yH } = this, w = this.wx = weather();
     const kind = w?.kind || 'none', cover = w ? w.cover : 0;
     this.dataset.wx = kind;
     this.over = w ? clamp((cover - 0.35) / 0.65, 0, 1) * (kind === 'clouds' ? 0.85 : 1) : 0;
     const n = w ? Math.round(cover * clamp(W / (34 - 12 * this.over), 8, 18)) : 2;
-    this.el('.s-clouds').innerHTML = Array.from({ length: n }, (_, i) => {
+    redraw(this.el('.s-clouds'), Array.from({ length: n }, (_, i) => {
       const x = frac(0.62 + i * 0.618034), big = 0.7 + 0.5 * frac(0.6 + i * 0.5698) + 0.7 * this.over;
       const y = H * (0.02 + 0.34 * frac(0.33 + i * 0.7549)) + (w ? 0 : 8);
       const t = 110 + 70 * frac(i * 0.38 + 0.1);
       return `<g class="s-cloud" style="--x:${x.toFixed(3)};--y:${y.toFixed(1)}px;--t:${t.toFixed(0)}s"><path d="${CLOUD}" transform="scale(${big.toFixed(2)})"/></g>`;
-    }).join('');
+    }).join(''));
 
     // Regen und Schnee: zwei Ebenen, die nahtlos von oben nachrücken. Jede Ebene enthält sich selbst noch einmal darüber.
     const fall = this.el('.s-fall');
@@ -203,7 +212,7 @@ class SkyView extends HTMLElement {
     const dx = Math.round(H * (kind === 'storm' ? 0.24 : rain ? 0.12 : 0.1));
     const count = Math.round((rain ? [0, 13, 26, 46] : [0, 12, 24, 42])[w?.level || 0] * (W / 260));
     fall.style.setProperty('--h', `${H}px`); fall.style.setProperty('--dx', `${-dx}px`);
-    fall.innerHTML = rain || snow ? [0, 1].map((k) => {
+    redraw(fall, rain || snow ? [0, 1].map((k) => {
       const len = rain ? (k ? 9 : 14) : 0;
       const d = Array.from({ length: count }, (_, i) => {
         const x = frac(k * 0.31 + (i + 1) * 0.618034) * (W + dx), y = frac(k * 0.47 + Math.sin((i + 1) * (k + 12.9)) * 4375.85) * H;
@@ -211,7 +220,7 @@ class SkyView extends HTMLElement {
       }).join('');
       const speed = rain ? (k ? 250 : 340) : (k ? 17 : 26); // Pixel je Sekunde
       return `<g class="s-sway"><g class="s-drops ${rain ? 'rain' : 'snow'} k${k}" style="--t:${(H / speed).toFixed(2)}s"><path d="${d}"/><path d="${d}" transform="translate(${dx} ${-H})"/></g></g>`;
-    }).join('') : '';
+    }).join('') : '');
 
     const bx = W * 0.7, by = H * 0.24, u = (yH - by) / 10;
     this.el('.s-bolt').setAttribute('d', kind === 'storm' ? `M${bx} ${by}l${-2.2 * u} ${4.6 * u}h${2 * u}l${-2.6 * u} ${4.8 * u}l${5 * u} ${-6.2 * u}h${-2.1 * u}l${2 * u} ${-3.2 * u}Z` : '');
@@ -219,6 +228,7 @@ class SkyView extends HTMLElement {
 
   update() {
     if (!this.W) return;
+    this.buildWeather(); // auch, wenn das zuletzt geholte inzwischen zu alt ist
     this.pos = position(getState().settings.place);
     const s = this.s = skyAt(Date.now(), this.pos);
     const { W, yH, r, pad } = this;
@@ -227,7 +237,10 @@ class SkyView extends HTMLElement {
     const top = Math.max(...s.pts);
     const use = (yH - r * 2 - 8) * (0.6 + 0.4 * clamp(top / 62, 0, 1));
     const k = use / Math.max(top, 12);
+    // Genau beim Auf- und Untergang steckt die Scheibe ganz hinter dem Hügel, wenige Grad höher steht sie frei
+    const sink = Math.max(0, r + 4 + RISE_ALT * k);
     this.y = (alt) => yH - Math.max(alt, -90) * k;
+    this.discY = (alt) => this.y(alt) + sink * (1 - clamp((alt - RISE_ALT) / 3, 0, 1)) ** 2;
     this.x = (t) => pad + clamp(t, 0, 1) * (W - 2 * pad);
     const d = s.pts.map((a, i) => `${i ? 'L' : 'M'}${this.x(i / (s.pts.length - 1)).toFixed(1)} ${Math.min(this.y(a), this.H + 20).toFixed(1)}`).join('');
     this.el('.s-arc').setAttribute('d', d);
@@ -254,7 +267,8 @@ class SkyView extends HTMLElement {
 
     // Mondphase (auf der Südhalbkugel spiegelverkehrt)
     const flip = (s.phase.p > 0.5) !== (this.pos.lat < 0) ? 'scale(-1 1)' : '';
-    this.querySelectorAll('.s-mlit').forEach((p) => { p.setAttribute('d', moonPath(s.phase.p, r)); p.setAttribute('transform', flip); });
+    const lit = this.el('.s-mlit');
+    lit.setAttribute('d', moonPath(s.phase.p, r)); lit.setAttribute('transform', flip);
 
     if (this.intro) { this.intro = false; this.play(); } else if (!this.playing) this.paint(s.ts);
   }
@@ -305,21 +319,23 @@ class SkyView extends HTMLElement {
     g.style.opacity = 0.85 * clamp(1 - Math.abs(sa + 1) / 8, 0, 1) * (1 - 0.75 * over);
 
     const alt = (s.day ? sunAlt : moonAlt)(ts, this.pos);
-    const x = this.x(t), y = Math.min(this.y(alt), H + 40);
-    const up = s.day || alt >= -0.833;
-    const sun = this.el('.s-sun'), moon = this.el('.s-moon'), ghost = this.el('.s-ghost');
+    const x = this.x(t), y = Math.min(this.discY(alt), H + 40);
+    const up = s.day || alt >= RISE_ALT; // unter dem Horizont ist nichts zu sehen
+    const sun = this.el('.s-sun'), moon = this.el('.s-moon'), disc = s.day ? sun : moon;
     sun.style.display = s.day ? '' : 'none';
     moon.style.display = s.day || !up ? 'none' : '';
-    ghost.style.display = s.day || up ? 'none' : '';
-    (s.day ? sun : moon).setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    disc.querySelector('.s-shine').style.opacity = clamp((alt - RISE_ALT) / 3, 0, 1).toFixed(2);
+    disc.setAttribute('transform', `translate(${x.toFixed(1)} ${y.toFixed(1)})`);
+    // Der dunkle Teil des Mondes: nachts leicht aufgehellt, in der Dämmerung so hell wie der Himmel dahinter
+    const hi = toRgb(top), h = clamp(y / yH, 0, 1), night = [44, 53, 102];
+    this.el('.s-mdark').setAttribute('fill', `rgb(${sky.map((v, i) => { const c = hi[i] + (v - hi[i]) * h; return Math.round(c + (night[i] - c) * dark); }).join(' ')})`);
     // Die Bahn liegt über allem, lässt aber die Scheibe selbst frei
     const cut = this.el('.s-cut');
     cut.setAttribute('cx', x.toFixed(1)); cut.setAttribute('cy', y.toFixed(1)); cut.setAttribute('r', s.day || up ? r + 3 : 0);
-    ghost.setAttribute('transform', `translate(${x.toFixed(1)} ${(yH + (H - yH) * 0.36).toFixed(1)}) scale(.62)`);
     // Schon zurückgelegter Teil der Bahn
     const n = s.pts.length - 1;
     const past = s.pts.slice(0, Math.floor(t * n) + 1).map((a, i) => `${this.x(i / n).toFixed(1)} ${Math.min(this.y(a), H + 20).toFixed(1)}`);
-    this.el('.s-arc.done').setAttribute('d', `M${[...past, `${x.toFixed(1)} ${y.toFixed(1)}`].join('L')}`);
+    this.el('.s-arc.done').setAttribute('d', `M${[...past, `${x.toFixed(1)} ${Math.min(this.y(alt), H + 20).toFixed(1)}`].join('L')}`);
     this.svg.dataset.body = s.day ? 'sun' : up ? 'moon' : 'hidden';
   }
 }
