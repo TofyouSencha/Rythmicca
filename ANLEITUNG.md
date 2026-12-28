@@ -229,7 +229,11 @@ Daten überall gleich.
   Ende kommt ein leiser Ton (abschaltbar). Der Ton kommt nur, solange die App offen ist.
 - **Sonne und Mond:** Auf „Heute“ zeigt der kleine Himmel neben Schlafen und Wecker, wo Sonne oder Mond
   gerade stehen, mit Auf- und Untergang. Ist der Mond noch nicht aufgegangen, steht darunter, wann er kommt. Deinen Ort stellst du unter Einstellungen → Ort für Sonne und Mond
-  ein, sonst schätzt die App ihn aus der Zeitzone.
+  ein, sonst schätzt die App ihn aus der Zeitzone. Regnet es dort gerade, bilden sich auf der Wiese Pfützen. In ihnen
+  spiegeln sich deine Pflanzen, die Sonne und der Mond. Nach dem Regen trocknen sie in zwei Stunden.
+- **Sternschnuppen:** Vor den besten Nächten des Jahres (meist im Januar, August und Dezember) steht auf „Heute“ und
+  abends in der Woche ein Hinweis mit der besten Uhrzeit. Im Google Kalender erinnert ein Eintrag daran. Abschalten:
+  Einstellungen → Ort für Himmel und Wetter, oder nur die Erinnerung unter Einstellungen → Google Kalender.
 - **Uhrzeitformat:** Einstellungen → Darstellung: 24 Stunden (17:30) oder 12 Stunden (5:30 PM).
 - **Symbole:** Einstellungen → Symbole antippen, die Auswahl klappt auf: z. B. 🚌 statt 🚗 für die Anfahrt.
   Alle Karten in den Einstellungen sind zugeklappt und öffnen sich auf Tipp auf die Überschrift.

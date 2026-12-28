@@ -1,7 +1,7 @@
 import { esc, icon, toast, confirmSheet, openSheet, pick, segmented } from '../ui.js';
 import { fmt, fmtAxis, fmtClock, fmtDay, fmtRange, hhmm, isoWeek, weekDates, weekdayIdx, weekStart, addDays, today, WEEKDAYS, parseIso, toMin, DAY } from '../time.js';
 import { get, put, getState, setExported } from '../store.js';
-import { blocksOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn, getDay, setDay, shownNight, bedTypo } from '../logic.js';
+import { shownOn, getPlan, generatePlan, planIsStale, updateBlock, eventsBetween, repeatText, restOn, getDay, setDay, shownNight, bedTypo } from '../logic.js';
 import { timeInput } from '../timefield.js';
 import { blockRow, blockSheet, shiftSheet, eventSheet, flowerSheet, onCheck, isDone, isPast, isWork, isAbsent, SHIFT_LABEL, ABSENT_EMOJI } from './common.js';
 import * as google from '../google.js';
@@ -281,7 +281,7 @@ function weekGrid(plan) {
   const wakes = [...sleeps.values()].map((s) => s.wake).filter((x) => x != null);
   const beds = [...sleeps.values()].map((s) => s.bed);
   // Termine, Spontanes und von Hand Verschobenes dürfen auch vor dem Aufstehen oder nach der Schlafenszeit liegen
-  const shown = new Map(dates.map((d) => [d, blocksOn(d).filter((b) => b.kind !== 'sleep')]));
+  const shown = new Map(dates.map((d) => [d, shownOn(d)]));
   const all = [...shown.values()].flat();
   const lo = Math.floor(Math.min(Math.min(...wakes, 7 * 60) - 30, ...all.map((b) => b.start)) / 60) * 60;
   const lates = all.map((b) => b.end + (b.kind === 'event' || b.spontan ? 30 : 0));
@@ -329,7 +329,7 @@ function weekGrid(plan) {
 function dayCards(plan) {
   return `<div class="day-cards">${weekDates(ws).map((d, i) => {
     const s = shownNight(plan, d);
-    const bs = blocksOn(d).filter((b) => b.kind !== 'sleep');
+    const bs = shownOn(d);
     const past = d < today();
     return `<details class="card day-card ${d === today() ? 'today' : past ? 'past' : ''}" data-keep="${d}" ${!past ? 'open' : ''}>
       <summary>

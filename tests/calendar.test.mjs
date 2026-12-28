@@ -7,6 +7,7 @@ globalThis.window = globalThis; globalThis.dispatchEvent ||= () => {};
 const S = await import('../js/store.js'), L = await import('../js/logic.js'), T = await import('../js/time.js');
 const { planToIcs } = await import('../js/ics.js');
 
+S.setSettings({ meteors: false }); // der Hinweis auf Sternschnuppen käme je nach Woche dazu, siehe meteors.test.mjs
 const ws = T.weekStart(T.today()), d = T.addDays(ws, 2);
 for (const r of S.list('routines')) S.remove('routines', r.id);
 S.put('routines', 'sport', { id: 'sport', name: 'Sport', active: true, perWeek: 2 });

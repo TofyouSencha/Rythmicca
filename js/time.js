@@ -77,7 +77,7 @@ export const DAY_START = 4 * 60;
 
 /** Der laufende Tag (oder der Tag eines Zeitstempels) */
 let pretend = null;
-const clock = () => pretend ?? Date.now();
+export const clock = () => pretend ?? Date.now();
 /** `fn` so ausführen, als wäre es gerade `ts` (für die auf Vorrat gezeichnete Ansicht) */
 export function asOf(ts, fn) {
   pretend = ts;

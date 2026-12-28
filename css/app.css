@@ -323,6 +323,7 @@ fieldset.mini legend { font-size: 13px; font-weight: 600; padding: 0 6px; }
 .k-winddown { --kc: var(--k-wind); --kb: var(--k-wind-bg); }
 .k-shower { --kc: var(--k-shower); --kb: var(--k-shower-bg); }
 .k-event { --kc: var(--k-event); --kb: var(--k-event-bg); }
+.k-meteor { --kc: var(--k-wind); --kb: var(--k-wind-bg); }
 .imp { --kc: var(--k-imp); --kb: var(--k-imp-bg); }
 .c-sage { --kc: var(--c-sage); --kb: var(--c-sage-bg); }
 .c-sand { --kc: var(--c-sand); --kb: var(--c-sand-bg); }
@@ -408,7 +409,11 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 .s-mlit { fill: #F3F1E2; }
 .s-cloud path { fill: var(--cloud, #F6F8FB); }
 .s-cloud { transform: translate(calc(var(--w, 300px) * var(--x, .5) - 24px), var(--y, 30px)); }
-.s-fall { pointer-events: none; }
+.s-fall, .s-wet { pointer-events: none; }
+.w-edge { fill: none; stroke-width: 2.5; stroke-opacity: .55; }
+.w-plants { opacity: .8; } .w-plants image { image-rendering: pixelated; }
+.w-rings ellipse { fill: none; stroke: #EAF4FF; stroke-width: 1; stroke-opacity: .6; opacity: 0; transform-box: fill-box; transform-origin: center; }
+.s-met { opacity: 0; }
 .s-drops { fill: none; stroke-linecap: round; }
 .s-drops.rain { stroke: #CFE4FA; stroke-width: 1.5; stroke-opacity: .7; } .s-drops.rain.k1 { stroke-width: 1; stroke-opacity: .5; }
 .s-drops.snow { stroke: #fff; stroke-width: 3.6; stroke-opacity: .95; } .s-drops.snow.k1 { stroke-width: 2.2; stroke-opacity: .75; }
@@ -424,6 +429,11 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
   .s-stars circle { animation: sky-twinkle 5s ease-in-out infinite calc(var(--ph, 0s) - var(--d, 0s)); }
   .s-cloud { animation: sky-drift var(--t, 110s) linear infinite calc(var(--ph, 0s) - var(--t, 110s) * var(--x, .5)); }
   .s-drops { animation: sky-fall var(--t) linear infinite var(--ph, 0s); }
+  .w-rings ellipse { animation: sky-ring var(--t) ease-out infinite calc(var(--ph, 0s) - var(--d)); }
+  .w-plants, .w-disc { animation: sky-water 4s ease-in-out infinite alternate var(--ph, 0s); }
+  .s-wet.form { animation: sky-wet 5s ease-out both; }
+  .s-met { animation: sky-meteor var(--t) linear infinite calc(var(--ph, 0s) - var(--d)); }
+  .met-art.paused .s-met { animation-play-state: paused; }
   .s-sway:has(.snow) { animation: sky-sway 7s ease-in-out infinite alternate var(--ph, 0s); }
   .s-flash { animation: sky-flash 11s linear infinite var(--ph, 0s); } .s-bolt { animation: sky-bolt 11s linear infinite var(--ph, 0s); }
   sky-view:not([data-wx="storm"]) .s-flash, sky-view.paused :is(.s-flash, .s-bolt) { animation: none; }
@@ -433,6 +443,10 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 @keyframes sky-turn { to { transform: rotate(360deg); } }
 @keyframes sky-breathe { 50% { transform: scale(1.14); opacity: .8; } }
 @keyframes sky-twinkle { 50% { opacity: .3; } }
+@keyframes sky-ring { from { transform: scale(.1); opacity: 1; } 70%, to { transform: scale(1); opacity: 0; } }
+@keyframes sky-water { from { translate: -.8px 0; } to { translate: .8px 0; } }
+@keyframes sky-wet { from { opacity: 0; clip-path: ellipse(0 100% at 50% 100%); } to { opacity: 1; clip-path: ellipse(100% 100% at 50% 100%); } }
+@keyframes sky-meteor { 0% { opacity: 0; transform: translateX(0); } 1.5% { opacity: 1; } 5% { opacity: .9; } 7.5%, 100% { opacity: 0; transform: translateX(var(--l)); } }
 @keyframes sky-fall { to { transform: translate(var(--dx), var(--h)); } }
 @keyframes sky-sway { from { transform: translateX(-7px); } to { transform: translateX(7px); } }
 /* Sanft und selten: ein Aufleuchten alle 11 Sekunden, kein Flackern */
@@ -598,6 +612,10 @@ dialog.sheet.arrange.wide { max-width: min(1080px, 94vw); }
 #view .meadow:not(:last-child) { position: static; margin: 0 0 14px; padding-top: 18px; border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow); overflow: clip; }
 .meadow:not(:last-child) .mw-land { --under: 0px; }
 /* Hinweis zur Tagesform */
+.meteor-hint { position: relative; overflow: clip; background: linear-gradient(160deg, #0E1534, #2A2F63); color: #fff; border-color: transparent; }
+.meteor-hint > :not(.met-art) { position: relative; margin: 0; }
+.meteor-hint h2 { font-size: 17px; color: inherit; } .meteor-hint p { color: #D5DAF2; margin-top: 3px; }
+.met-art { position: absolute; inset: 0 0 0 auto; width: min(100%, 900px); height: 100%; }
 .form-hint .card-head { margin-bottom: 4px; }
 .form-hint .card-head h2 { display: flex; align-items: center; gap: 8px; }
 .form-hint .row { margin-top: 12px; }

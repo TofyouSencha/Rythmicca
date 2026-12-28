@@ -5,7 +5,7 @@ const clock = `{const RD=Date; const t0=performance.now(); const base=new RD(202
 let bad = 0; const ok = (c, m, x = '') => { if (!c) bad++; console.log(c ? '✓' : '✗ FEHLER', m, c ? '' : x); };
 // Erwartung unabhängig von der App: Ende des Blocks gegen die gestellte Uhr (Fr 18.12., 17:00)
 const READ = `const L=await import('/js/logic.js'),T=await import('/js/time.js'); const NOW=new Date(2026,11,18,17,0).getTime();
-  const all=[-7,0,7].flatMap(o=>L.getPlan(T.addDays('2026-12-14',o))?.blocks||[]); const over=b=>{const d=new Date(b.date+'T00:00'); d.setMinutes(b.end); return d.getTime()<=NOW};
+  const all=[-7,0,7].flatMap(o=>[...(L.getPlan(T.addDays('2026-12-14',o))?.blocks||[]),...T.weekDates(T.addDays('2026-12-14',o)).map(L.meteorBlock).filter(Boolean)]); const over=b=>{const d=new Date(b.date+'T00:00'); d.setMinutes(b.end); return d.getTime()<=NOW};
   const check=(sel)=>{const els=[...document.querySelectorAll(sel)].filter(e=>e.dataset.id); const wrong=els.filter(e=>{const b=all.find(x=>x.id===e.dataset.id); return !b||over(b)!==e.classList.contains('past')}); return {n:els.length,past:els.filter(e=>e.classList.contains('past')).length,wrong:wrong.map(e=>e.textContent.trim().slice(0,30))}};
   const lum=c=>{const v=c.map(x=>{x/=255;return x<=.03928?x/12.92:((x+.055)/1.055)**2.4});return .2126*v[0]+.7152*v[1]+.0722*v[2]}; const px=s=>{const c=document.createElement('canvas').getContext('2d');c.fillStyle=s;c.fillRect(0,0,1,1);return [...c.getImageData(0,0,1,1).data].slice(0,3)};
   const con=(sel)=>Math.min(...[...document.querySelectorAll(sel)].map(e=>{const a=lum(px(getComputedStyle(e).color)),b=lum(px(getComputedStyle(e).backgroundColor));return (Math.max(a,b)+.05)/(Math.min(a,b)+.05)}));`;

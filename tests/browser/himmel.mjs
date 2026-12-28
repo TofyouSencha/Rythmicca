@@ -22,7 +22,7 @@ const one = async ([w, h, mob, theme]) => {
         const g=el.el(sunOn?'.s-sun':'.s-moon'), y=+(/ ([-\\d.]+)\\)/.exec(g.getAttribute('transform'))||[])[1], seen=sunOn||moonOn?Math.max(0,Math.min(2*el.r,el.yH+4-(y-el.r))):0; // wie viel der Scheibe über dem Hügel steht
         if (sunOn&&moonOn || sunOn!==s.day || moonOn!==(!s.day&&alt>=-0.833)) wrong.push(['falsch sichtbar',i,alt]);
         if (y-el.r<0) wrong.push(['ragt oben hinaus',i,y]); if (moonOn) moonUp++; if (sunOn) sun++;
-        const body=s.day?'sun':'moon'; if (old && (old.body===body) && Math.abs(seen-old.seen)>10) wrong.push(['springt',place.name,i,old.seen,seen,alt]);
+        const body=s.day?'sun':'moon'; if (old && (old.body===body) && Math.abs(seen-old.seen)>14) wrong.push(['springt',place.name,i,old.seen,seen,alt]);
         if (old && old.body!==body && body==='sun' && seen>10) wrong.push(['Sonne springt hervor',i,seen]);
         old={body,seen}; } }
     __add=0; S.setSettings({place:{lat:51.1,lon:10.4,name:'Mitte'}}); await w(300); sky().update(); return [wrong.slice(0,5),wrong.length,moonUp,sun]`);

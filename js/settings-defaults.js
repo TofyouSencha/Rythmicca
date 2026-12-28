@@ -16,9 +16,9 @@ export const DEFAULT_SETTINGS = {
   vacationHabits: true,    // im Urlaub Gewohnheiten einplanen
   vacationTasks: false,    // im Urlaub Aufgaben einplanen
   // Was in den Google Kalender kommt. `taskRest` = weniger wichtige Aufgaben, fehlt anfangs und gilt dann wie `task`
-  export: { shift: true, commute: true, prep: true, routine: true, shower: true, task: true, winddown: true, bedtime: true, event: true },
+  export: { shift: true, commute: true, prep: true, routine: true, shower: true, task: true, winddown: true, bedtime: true, event: true, meteor: true },
   // Google-Kalender-Farben (colorId 1–11, '0' = Standardfarbe des Kalenders)
-  calColors: { shift: '8', commute: '8', prep: '8', shower: '8', taskImportant: '6', task: '7', winddown: '1', bedtime: '9', event: '3' },
+  calColors: { shift: '8', commute: '8', prep: '8', shower: '8', taskImportant: '6', task: '7', winddown: '1', bedtime: '9', event: '3', meteor: '9' },
   // Symbole der festen Blöcke (Anfahrt, Heimweg …)
   emojis: { prep: '🍳', commuteTo: '🚗', shift: '💼', commuteHome: '🏠', winddown: '🕯️' },
   autoCalendar: true,      // Plan-Änderungen automatisch in den Kalender übertragen
@@ -27,6 +27,7 @@ export const DEFAULT_SETTINGS = {
   place: null,             // Ort für Sonnenauf-/-untergang { lat, lon, name }, null = aus der Zeitzone geschätzt
   quickAdd: true,          // schwebender Plus-Knopf zum schnellen Eintragen
   weather: true,           // Wetter im Himmel auf „Heute“ zeigen (nur mit eingetragenem Ort)
+  meteors: true,           // vor Nächten mit vielen Sternschnuppen Bescheid geben (meteors.js)
   tiles1: null, tiles2: null, tiles3: null, // Anordnung der Kacheln auf „Heute“ bei 1, 2 und 3 Spalten (null = Standard). Andere Ansichten und Sichtbarkeit: tiles.js
   caffeine: 'careful',     // Koffein-Widget: 'careful' (Metaanalyse) oder 'easy' (Einzelexperimente), siehe caffeine.js
   timeFormat: 'h24',       // Uhrzeiten als 17:30 ('h24') oder 5:30 PM ('h12')

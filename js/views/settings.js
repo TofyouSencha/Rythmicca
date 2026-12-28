@@ -103,6 +103,7 @@ function placeCard(s) {
       </select></label>
       ${'geolocation' in navigator ? `<button class="btn ghost" data-act="locate">${icon('pin', 16)} Standort dieses Geräts verwenden</button>` : ''}
       <label class="switch gap-top"><input type="checkbox" data-act="bool" name="weather" ${s.weather !== false ? 'checked' : ''}><span>Wetter anzeigen</span></label>
+      <label class="switch"><input type="checkbox" data-act="bool" name="meteors" ${s.meteors !== false ? 'checked' : ''}><span>Bei vielen Sternschnuppen Bescheid geben<br><span class="muted small">Auf „Heute“, in der Woche und als Erinnerung im Google Kalender</span></span></label>
       <p class="muted small">Ort auf etwa 10 km genau, Wetter von <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>.</p>`)}`;
 }
 
@@ -204,7 +205,7 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`) })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.49${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.50${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {

@@ -57,6 +57,12 @@ export function moonAlt(ts, pos) {
   return geo - 0.95 * cos(geo); // Parallaxe: Wir stehen auf der Erde, nicht in ihrem Mittelpunkt
 }
 
+/** Höhe eines festen Punkts am Sternenhimmel */
+export const starAlt = (ts, pos, ra, dec) => { const n = j2000(ts); return altitude({ ra, dec }, n, pos.lat, pos.lon); };
+
+/** Sonnenlänge bezogen auf das Jahr 2000: Damit sind die Höhepunkte der Sternschnuppenströme angegeben */
+export const sunLon2000 = (ts) => { const n = j2000(ts); return (((sunLon(n) - 3.8246e-5 * n) % 360) + 360) % 360; };
+
 /** Mondphase: p 0 = Neumond, 0.25 = zunehmender Halbmond, 0.5 = Vollmond; lit = beleuchteter Anteil */
 export function moonPhase(ts) {
   const n = j2000(ts);

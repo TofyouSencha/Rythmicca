@@ -1,11 +1,13 @@
 import { esc, icon, segmented, toast } from '../ui.js';
 import { CAF_MODES, caffeineTimes, caffeineNow } from '../caffeine.js';
-import '../sky.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin, DAY, DAY_START } from '../time.js';
+import { meteorArt } from '../sky.js';
+import { position } from '../astro.js';
+import { nightDate } from '../meteors.js';
+import { clock, fmt, fmtClock, hhmm, fmtDur, fmtDateLong, today, nowMin, weekStart, addDays, toMin, DAY, DAY_START } from '../time.js';
 import { get, getState, list, setSettings } from '../store.js';
-import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale, setMini, restOn, wakeOn, bedTypo } from '../logic.js';
+import { blocksOn, nightOf, getPlan, getDay, setDay, MOODS, getCheck, planIsStale, setMini, restOn, wakeOn, bedTypo, meteorsOn } from '../logic.js';
 import { dayForm } from '../form.js';
-import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, spontanSheet, SHIFT_LABEL, isWork } from './common.js';
+import { blockRow, onCheck, blockSheet, shiftSheet, timerStart, flowerSheet, spontanSheet, SHIFT_LABEL, isWork, meteorText } from './common.js';
 import { timeable, timerFor } from './timer.js';
 import { timeInput } from '../timefield.js';
 import { arrangeSheet, arrangeBtn, columnsHtml } from './arrange.js';
@@ -104,6 +106,19 @@ function formCard(d, blocks) {
     </section>`;
 }
 
+/** Hinweis am Tag vor einer Nacht mit vielen Sternschnuppen, bis zum Morgengrauen */
+function meteorCard() {
+  const d = nightDate(clock(), position(getState().settings.place)), m = meteorsOn(d);
+  if (!m) return '';
+  return `
+    <section class="card meteor-hint">
+      ${meteorArt()}
+      <h2>Heute Nacht viele Sternschnuppen</h2>
+      <p>Am besten ${fmtClock(m.from)}–${fmtClock(m.to)}</p>
+      <p class="small">${meteorText(m)}</p>
+    </section>`;
+}
+
 export function render() {
   const d = today();
   const st = getState();
@@ -150,6 +165,8 @@ export function render() {
   } else if (planIsStale(weekStart(d))) {
     html += `<section class="card notice">${icon('alert', 18)} <span>Es gibt Änderungen. <a href="#/woche">Plan aktualisieren</a></span></section>`;
   }
+
+  html += meteorCard();
 
   // Inhalt je Kachel. Reihenfolge und Spalten bestimmt die Anordnung (tiles.js, arrange.js).
   const tile = { now: '', morning: '', tasks: '', habits: '', sky: '', timeline: '', evening: '' };

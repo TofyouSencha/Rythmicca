@@ -6,7 +6,9 @@ import { planWeek, goalOf, computeSleep, sleepSpan, eventBlock, hitsEvent, restO
 import { freeWindows, workOf, findStart, reorder } from './reorder.js';
 import { strength } from './strength.js';
 import { DEFAULT_SHOWER } from './settings-defaults.js';
-import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmt, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS, weekdayIdx } from './time.js';
+import { position } from './astro.js';
+import { meteorNight } from './meteors.js';
+import { addDays, weekStart, today, nowMin, weekDates, toMin, hhmm, fmt, fmtClock, fmtDateShort, uid, DAY, DAY_START, WEEKDAYS, weekdayIdx } from './time.js';
 
 export const PLACEMENTS = {
   beforeWork: 'Vor der Arbeit',
@@ -84,7 +86,7 @@ function sundayFits(p) {
 const isShift = (x) => !!(x && x.type !== 'off' && x.start && x.end);
 
 function planningSettingsKey(s) {
-  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, quickAdd: _q, caffeine: _caf, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, bedStack, ...rest } = s;
+  const { export: _e, calendarId: _c, theme: _t, _u, _f, vacationHabits: _vh, vacationTasks: _vt, weather: _w, meteors: _me, quickAdd: _q, caffeine: _caf, calColors: _cc, autoCalendar: _a, geminiModel: _g, emojis: _em, timeFormat: _tf, place: _p, workToSleep, bedStack, ...rest } = s;
   for (const k of Object.keys(rest)) if (k.startsWith('tiles')) delete rest[k]; // Anordnung der Kacheln
   return { ...rest, ...(workToSleep == null ? {} : { workToSleep }), ...(bedStack ? { bedStack } : {}) }; // noch nie eingestellt: ältere Pläne bleiben gültig
 }
@@ -685,8 +687,8 @@ function inCalendar(b, plan) {
  * `remind` = Minuten vorher erinnern; bei Terminen rechtzeitig vor der freigehaltenen Zeit.
  */
 export function calendarBlocks(plan) {
-  const ahead = { routine: 10, task: 10, winddown: 0 };
-  return plan.blocks
+  const ahead = { routine: 10, task: 10, winddown: 0, meteor: 0 };
+  return [...plan.blocks, ...weekDates(plan.weekStart).map(meteorBlock).filter(Boolean)]
     .map((b) => (b.kind === 'sleep' ? { ...b, id: `${b.id}-bed`, kind: 'bedtime', title: 'Schlafenszeit', end: b.start + 15, emoji: '🌙' } : b))
     .filter((b) => inCalendar(b, plan))
     .map((b) => ({ ...b, remind: b.kind === 'event' ? (b.buffer || 0) + 15 : ahead[b.kind] }));
@@ -703,6 +705,27 @@ export function blocksOn(date) {
   const night = (b) => b.kind === 'event' && b.start < DAY_START;
   const late = of(addDays(date, 1)).filter(night).map((b) => ({ ...b, start: b.start + DAY, end: b.end + DAY, on: date }));
   return [...of(date).filter((b) => !night(b)), ...late];
+}
+
+/** Nacht mit vielen Sternschnuppen ab dem Abend von `date`: { name, rate, from, to, dark }, sonst (oder abgeschaltet) null */
+export function meteorsOn(date) {
+  const { meteors, place } = getState().settings;
+  return meteors === false ? null : meteorNight(date, position(place));
+}
+
+/** Der Hinweis darauf als Eintrag am Abend, sobald es dunkel ist, aber vor dem Schlafen. Er belegt keine Zeit im Plan. */
+export function meteorBlock(date) {
+  const m = meteorsOn(date);
+  if (!m) return null;
+  const at = new Date(m.dark), dark = Math.ceil((at.getHours() * 60 + at.getMinutes()) / 15) * 15 + (at.getHours() < 12 ? DAY : 0);
+  const start = Math.max(17 * 60, Math.min(Math.max(dark, 18 * 60), (nightOf(date)?.bed ?? 24 * 60) - 30));
+  return { id: `meteor-${date}`, kind: 'meteor', date, start, end: start + 30, title: 'Sternschnuppen', emoji: '🌠', sub: `${m.name} · am besten ${fmtClock(m.from)}–${fmtClock(m.to)}` };
+}
+
+/** Was die Woche an einem Tag zeigt: alles aus dem Plan außer dem Schlaf, dazu der Hinweis auf Sternschnuppen */
+export function shownOn(date) {
+  const m = meteorBlock(date), out = blocksOn(date).filter((b) => b.kind !== 'sleep');
+  return m ? [...out, m].sort((a, b) => a.start - b.start) : out;
 }
 
 export function nightOf(date) {
