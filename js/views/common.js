@@ -1,9 +1,9 @@
 // Gemeinsame Bausteine für Heute- und Wochenansicht.
 
 import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
-import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtDateShort, diffDays, addDays, uid, DAY, DAY_START, WEEKDAYS } from '../time.js';
+import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtClock, fmtDateShort, diffDays, addDays, uid, DAY, DAY_START, WEEKDAYS } from '../time.js';
 import { put, remove, get, getState, list, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, toggleTask, spareFor, usualDur, getPlan, calDefault, itemInCalendar, calChoice, setItemCalendar, setKindCalendar } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, toggleTask, spareFor, usualDur, getPlan, calDefault, itemInCalendar, calChoice, setItemCalendar, setKindCalendar, meteorBlock, meteorsOn } from '../logic.js';
 import * as google from '../google.js';
 import { BETA } from '../env.js';
 import { levelOf } from '../strength.js';
@@ -419,12 +419,26 @@ export function spontanSheet() {
   });
 }
 
+/** Was in der Nacht zu erwarten ist. Die Zahl gilt für dunklen Himmel, in der Stadt sind es weniger. */
+export const meteorText = (m) => `${m.name}, bei klarem und dunklem Himmel etwa ${m.rate} pro Stunde`;
+
 /** Block antippen: Gewohnheiten/Aufgaben abhaken oder verschieben, Gewohnheiten vergangener Tage nachtragen, sonst Info */
 export function blockSheet(plan, id, { edit = false } = {}) {
   if (id?.startsWith('ev-')) { // Serien: `ev-<Serie>@<Tag>`
     const [key, on] = id.slice(3).split('@');
     const e = get('events', key);
     if (e) eventSheet(e, { on });
+    return;
+  }
+  if (id?.startsWith('meteor-')) {
+    const b = meteorBlock(id.slice(7)), m = meteorsOn(id.slice(7));
+    if (b) {
+      openSheet({
+        title: `${b.emoji} Viele Sternschnuppen`,
+        body: `<p class="big-time">${fmtClock(m.from)} – ${fmtClock(m.to)}</p><p class="muted">${meteorText(m)}</p>${calFoot(b, plan)}`,
+        handlers: { change: { cal: onCalFoot } },
+      });
+    }
     return;
   }
   const b = findBlock(plan, id);
@@ -518,7 +532,7 @@ export function blockSheet(plan, id, { edit = false } = {}) {
 /** Arten von Einträgen, wie sie in den Einstellungen heißen */
 export const CAL_LABEL = {
   shift: 'Schichten', event: 'Termine', commute: 'Wege zur Arbeit', prep: 'Fertigmachen & Essen', routine: 'Gewohnheiten', shower: 'Duschen',
-  task: 'Wichtige Aufgaben', taskRest: 'Andere Aufgaben', winddown: 'Abschalten', bedtime: 'Schlafenszeit (Erinnerung)',
+  task: 'Wichtige Aufgaben', taskRest: 'Andere Aufgaben', winddown: 'Abschalten', bedtime: 'Schlafenszeit (Erinnerung)', meteor: 'Sternschnuppen (Erinnerung)',
 };
 /** Ohne Google braucht es die Schalter in den Fenstern nicht */
 const showCal = () => google.isLinked() || BETA;

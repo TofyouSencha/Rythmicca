@@ -454,14 +454,14 @@ function colorFor(b) {
 }
 
 function blockToEvent(b, ws) {
-  const kindLabel = { prep: 'Fertigmachen', commute: 'Weg', shift: 'Arbeit', routine: 'Gewohnheit', task: 'Aufgabe', winddown: 'Abschalten', shower: 'Duschen', event: 'Termin' };
+  const kindLabel = { prep: 'Fertigmachen', commute: 'Weg', shift: 'Arbeit', routine: 'Gewohnheit', task: 'Aufgabe', winddown: 'Abschalten', shower: 'Duschen', event: 'Termin', meteor: 'Himmel' };
   const ev = {
     summary: `${b.emoji ? b.emoji + ' ' : ''}${b.title}${b.mini ? ' (Mini)' : ''}`,
     description: [b.sub, b.note, kindLabel[b.kind] ? `Rhythmicca · ${kindLabel[b.kind]}` : 'Rhythmicca'].filter(Boolean).join('\n'),
     start: { dateTime: toRfc3339(b.date, b.start) },
     end: { dateTime: toRfc3339(b.date, b.end) },
     reminders: { useDefault: false, overrides: b.remind == null ? [] : [{ method: 'popup', minutes: b.remind }] },
-    transparency: b.kind === 'winddown' ? 'transparent' : 'opaque',
+    transparency: b.kind === 'winddown' || b.kind === 'meteor' ? 'transparent' : 'opaque',
   };
   const colorId = colorFor(b);
   if (colorId) ev.colorId = colorId;
