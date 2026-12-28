@@ -405,9 +405,7 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 .s-arc.done { stroke-opacity: .7; stroke-dasharray: none; }
 .s-disc { fill: #FFDF7E; }
 .s-rays path { stroke: #FFE7A0; stroke-width: 2; stroke-linecap: round; }
-.s-mdark { fill: #2C3566; }
 .s-mlit { fill: #F3F1E2; }
-.s-ghost { opacity: .42; }
 .s-cloud path { fill: var(--cloud, #F6F8FB); }
 .s-cloud { transform: translate(calc(var(--w, 300px) * var(--x, .5) - 24px), var(--y, 30px)); }
 .s-fall { pointer-events: none; }
@@ -428,7 +426,7 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
   .s-drops { animation: sky-fall var(--t) linear infinite var(--ph, 0s); }
   .s-sway:has(.snow) { animation: sky-sway 7s ease-in-out infinite alternate var(--ph, 0s); }
   .s-flash { animation: sky-flash 11s linear infinite var(--ph, 0s); } .s-bolt { animation: sky-bolt 11s linear infinite var(--ph, 0s); }
-  sky-view:not([data-wx="storm"]) .s-flash, sky-view.paused .s-flash { animation: none; }
+  sky-view:not([data-wx="storm"]) .s-flash, sky-view.paused :is(.s-flash, .s-bolt) { animation: none; }
   sky-view.paused * { animation-play-state: paused; }
 }
 @media (prefers-reduced-motion: reduce) { .s-pause { display: none; } }

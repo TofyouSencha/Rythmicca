@@ -228,7 +228,7 @@ Daten überall gleich.
 - **Ruhiger Timer:** Tippe bei einer Gewohnheit von heute auf die kleine Uhr. Ein Ring füllt sich langsam, am
   Ende kommt ein leiser Ton (abschaltbar). Der Ton kommt nur, solange die App offen ist.
 - **Sonne und Mond:** Auf „Heute“ zeigt der kleine Himmel neben Schlafen und Wecker, wo Sonne oder Mond
-  gerade stehen, mit Auf- und Untergang. Deinen Ort stellst du unter Einstellungen → Ort für Sonne und Mond
+  gerade stehen, mit Auf- und Untergang. Ist der Mond noch nicht aufgegangen, steht darunter, wann er kommt. Deinen Ort stellst du unter Einstellungen → Ort für Sonne und Mond
   ein, sonst schätzt die App ihn aus der Zeitzone.
 - **Uhrzeitformat:** Einstellungen → Darstellung: 24 Stunden (17:30) oder 12 Stunden (5:30 PM).
 - **Symbole:** Einstellungen → Symbole antippen, die Auswahl klappt auf: z. B. 🚌 statt 🚗 für die Anfahrt.
