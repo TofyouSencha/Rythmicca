@@ -125,6 +125,7 @@ Daten überall gleich.
   von <https://aistudio.google.com/apikey> eintragen (pro Gerät). Dann in **Woche** auf
   „Aus Screenshot“ tippen. Auf dem Handy geht es auch direkt: Screenshot → Teilen → Rhythmicca.
   Tage ohne Eintrag zwischen erkannten Tagen werden als frei übernommen. Du prüfst alles vor dem Übernehmen.
+  Übernommen werden alle Wochen im Bild ab heute, vergangene Tage bleiben, wie sie sind.
 - **Duschen nach dem Sport:** Gewohnheiten → Sport → „Duschen danach“ (volle Einheit / Mini-Version).
   Pro Termin lässt es sich auch einzeln an- und abwählen.
 - **Ausweichzeit:** Gewohnheiten → z. B. Sport → „Passt es da nicht, dann lieber …“: direkt nach der

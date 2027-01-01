@@ -9,14 +9,16 @@ import * as gemini from '../gemini.js';
 import { SHIFT_DEFAULTS, SHIFT_LABEL, isWork } from './common.js';
 import { timeInput } from '../timefield.js';
 
-/** Fehlende Tage zwischen dem ersten und letzten erkannten Tag als frei ergänzen */
+/** Fehlende Tage zwischen den erkannten als frei ergänzen. Große Lücken bleiben leer: Davon zeigt das Bild nichts. */
 function fillGaps(days) {
   if (!days.length) return days;
-  const have = new Map(days.map((d) => [d.date, d]));
   const out = [];
-  for (let d = days[0].date; d <= days[days.length - 1].date; d = addDays(d, 1)) {
-    out.push(have.get(d) || { date: d, type: 'off', start: null, end: null, label: '', filled: true });
-  }
+  days.forEach((day, i) => {
+    out.push(day);
+    const next = days[i + 1]?.date;
+    if (!next || next > addDays(day.date, 31)) return;
+    for (let d = addDays(day.date, 1); d < next; d = addDays(d, 1)) out.push({ date: d, type: 'off', start: null, end: null, label: '', filled: true });
+  });
   return out;
 }
 
@@ -47,6 +49,12 @@ function rowHtml(d, i) {
     </div>`;
 }
 
+/** „Fr 1. Jan bis Sa 16. Jan 2027“: Die Zeilen zeigen kein Jahr, deshalb steht es hier */
+const span = (days) => {
+  const a = days[0].date, b = days[days.length - 1].date, y = (d) => ` ${d.slice(0, 4)}`;
+  return a === b ? fmtDateShort(a) + y(a) : `${fmtDateShort(a)}${a.slice(0, 4) === b.slice(0, 4) ? '' : y(a)} bis ${fmtDateShort(b)}${y(b)}`;
+};
+
 /**
  * Öffnet den Import. `initial` = Bild, das schon da ist (z. B. über "Teilen").
  * `onDone(firstWeek)` springt danach zur passenden Woche.
@@ -55,6 +63,7 @@ export function importSheet(initial = null, onDone = () => {}) {
   let blob = initial;
   let days = [];
   let note = '';
+  let skipped = false; // das Bild zeigt auch vergangene Tage
   let busy = false;
 
   const pickHtml = () => `
@@ -71,7 +80,7 @@ export function importSheet(initial = null, onDone = () => {}) {
 
   const resultHtml = () => `
     <form data-act="apply" class="stack">
-      <p class="muted small">Kurz prüfen und übernehmen.</p>
+      <p class="muted small"><b>${span(days)}</b> · Kurz prüfen und übernehmen.${skipped ? ' Vergangene Tage bleiben, wie sie sind.' : ''}</p>
       ${note ? `<p class="hint">${icon('alert', 14)} ${esc(note)}</p>` : ''}
       <div class="imp-list">${days.map(rowHtml).join('')}</div>
       <p class="hint warn same-time" role="alert" hidden></p>
@@ -88,8 +97,8 @@ export function importSheet(initial = null, onDone = () => {}) {
     body: body(),
     draft: {
       key: 'import',
-      get: () => ({ days, note }),
-      set: (d) => { days = d.days; note = d.note; },
+      get: () => ({ days, note, skipped }),
+      set: (d) => { days = d.days; note = d.note; skipped = !!d.skipped; },
       html: body,
       after: (root) => root.querySelectorAll('.imp-row').forEach((row) => {
         const t = row.querySelector('select').value;
@@ -127,7 +136,11 @@ export function importSheet(initial = null, onDone = () => {}) {
           try {
             const r = await gemini.readShifts(blob, today());
             if (!r.days.length) throw new Error('Auf dem Bild wurden keine Schichten gefunden. Ist der Kalender gut sichtbar?');
-            days = fillGaps(r.days).map((d) => {
+            // Was vorbei ist, bleibt, wie es war: Geplant wird nur nach vorn
+            const coming = fillGaps(r.days).filter((d) => d.date >= today());
+            skipped = r.days[0].date < today();
+            if (!coming.length) throw new Error(`Auf dem Bild sind nur vergangene Tage (${span(r.days)}). Vergangenes ändert der Import nicht.`);
+            days = coming.map((d) => {
               if (!isWork(d.type) || d.start) return d;
               const t = recentShiftTimes(d.type, 1)[0] || SHIFT_DEFAULTS[d.type];
               return { ...d, start: t.start, end: t.end };
@@ -157,7 +170,7 @@ export function importSheet(initial = null, onDone = () => {}) {
           let n = 0;
           const weeks = new Set();
           days.forEach((d, i) => {
-            if (f.get(`on${i}`) !== 'on') return;
+            if (f.get(`on${i}`) !== 'on' || d.date < today()) return; // das Fenster kann über Nacht offen geblieben sein
             const type = f.get(`type${i}`);
             if (!isWork(type)) put('shifts', d.date, { type, start: null, end: null, deleted: false });
             else {
@@ -168,15 +181,11 @@ export function importSheet(initial = null, onDone = () => {}) {
             weeks.add(weekStart(d.date));
             n++;
           });
-          const cur = weekStart(today());
-          const replanned = [];
-          if (f.get('replan') === 'on') {
-            for (const w of [...weeks].sort()) if (w >= cur) { generatePlan(w); replanned.push(w); }
-          }
+          const sorted = [...weeks].sort(), replan = f.get('replan') === 'on';
+          if (replan) sorted.forEach((w) => generatePlan(w));
           close();
-          toast(n ? `${n} ${n === 1 ? 'Tag' : 'Tage'} übernommen${replanned.length ? ' – Plan ist aktualisiert ✨' : ''}` : 'Nichts geändert');
-          const first = [...weeks].sort().find((w) => w >= cur) || [...weeks].sort()[0];
-          if (first) onDone(first);
+          toast(n ? `${n} ${n === 1 ? 'Tag' : 'Tage'} übernommen${n && replan ? ' – Plan ist aktualisiert ✨' : ''}` : 'Nichts geändert');
+          if (sorted.length) onDone(sorted[0]);
         },
       },
     },
