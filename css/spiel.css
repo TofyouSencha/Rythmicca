@@ -32,7 +32,9 @@ spiel-insel:focus-visible canvas { outline: 2px solid var(--accent); outline-off
 .ga-week .ga-link { display: block; padding: 4px 0 calc(100px + env(safe-area-inset-bottom)); text-align: center; text-decoration: none; }
 .ga-week .btn { margin-top: 4px; }
 /* Sechs Punkte in der unteren Leiste */
-.tabbar:has(> :nth-child(6)) { grid-template-columns: 1fr 1fr 1.45fr 1.1fr 1.1fr .85fr; padding: 6px 4px; gap: 0; }
+/* Jeder Punkt so breit wie sein Wort, der Rest wird verteilt: passt mit jeder Schrift */
+.tabbar:has(> :nth-child(6)) { display: flex; padding: 6px 4px; gap: 0; }
+.tabbar:has(> :nth-child(6)) a { flex: 1 1 auto; padding-inline: 2px; }
 @media (max-width: 400px) { .tabbar:has(> :nth-child(6)) a { font-size: 10px; } }
 @media (min-width: 960px) {
   .ga-isle { margin: 0; }

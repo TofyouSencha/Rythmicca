@@ -27,6 +27,10 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   let r;
   r = await p.ev(H + `const b=$('canvas',isle()).getBoundingClientRect(); return [$('#view h1').textContent,$$('.tabbar a').length,$$('.tabbar a').every(a=>a.scrollWidth<=a.clientWidth+1),line(),n(),$$('.ga-animals li.on').length,$$('.ga-pick button').length,(b.width*devicePixelRatio/336)%1<.01,b.left>=0&&b.right<=innerWidth,document.documentElement.scrollWidth<=innerWidth]`);
   ok(r.slice(0, 4).join() === `Spiel,6,true,Wähle eine Pflanze aus dem Korb.` && r[4] === 0 && r[5] === 0 && r[6] === 12 && r.slice(7).every(Boolean), t('eigener Menüpunkt, karge Insel, voller Korb, scharf und ganz im Bild'), r); await p.shot(`${SHOTS}spiel-${w}-a.png`);
+  if (mob) { // auch mit einer breiten Schrift (Verdana, auf GitHub DejaVu) passt jedes Wort in die Leiste
+    r = await p.ev(H + `const bar=$('.tabbar'); bar.style.fontFamily='Verdana,"DejaVu Sans"'; const a=$$('a',bar), b=bar.getBoundingClientRect(); const o=[a.every(x=>x.scrollWidth<=x.clientWidth+1),a.every(x=>{const q=x.getBoundingClientRect(); return q.left>=b.left&&q.right<=b.right}),a.map(x=>Math.round(x.getBoundingClientRect().width)).join(' ')]; return o`);
+    ok(r[0] && r[1], t('die Leiste passt auch mit breiter Schrift'), r); await p.shot(`${SHOTS}spiel-${w}-f.png`); await p.ev(`document.querySelector('.tabbar').style.fontFamily=''`);
+  }
   // Pflanzen: Art wählen, Feld antippen
   r = await p.ev(H + `await choose('tulpe'); const a=isle().getAttribute('plan'); await tap(4,4); const b=[n(),line()]; await tap(4,4); return [a,...b,n(),$('.ga-pick .on b')?.textContent]`);
   ok(r[0] === 'tulpe' && r[1] === 1 && /^Gepflanzt für: .*Rückgängig$/.test(r[2]) && r[3] === 1 && r[4] === '3', t('Tulpe gepflanzt, besetztes Feld bleibt, wie es ist'), r);
