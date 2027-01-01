@@ -2,25 +2,12 @@
 // die Schichten -> Ergebnis prüfen und anpassen -> übernehmen (+ Plan aktualisieren).
 
 import { esc, icon, openSheet, toast } from '../ui.js';
-import { fmt, addDays, parseIso, weekdayIdx, weekStart, today, WEEKDAYS, fmtDateShort } from '../time.js';
+import { fmt, parseIso, weekdayIdx, weekStart, today, WEEKDAYS, fmtDateShort } from '../time.js';
 import { get, put, recentShiftTimes } from '../store.js';
 import { generatePlan } from '../logic.js';
 import * as gemini from '../gemini.js';
 import { SHIFT_DEFAULTS, SHIFT_LABEL, isWork } from './common.js';
 import { timeInput } from '../timefield.js';
-
-/** Fehlende Tage zwischen den erkannten als frei ergänzen. Große Lücken bleiben leer: Davon zeigt das Bild nichts. */
-function fillGaps(days) {
-  if (!days.length) return days;
-  const out = [];
-  days.forEach((day, i) => {
-    out.push(day);
-    const next = days[i + 1]?.date;
-    if (!next || next > addDays(day.date, 31)) return;
-    for (let d = addDays(day.date, 1); d < next; d = addDays(d, 1)) out.push({ date: d, type: 'off', start: null, end: null, label: '', filled: true });
-  });
-  return out;
-}
 
 function describe(s) {
   if (!s) return 'noch leer';
@@ -42,7 +29,7 @@ function rowHtml(d, i) {
       </div>
       <div class="imp-note small muted">${[
         same ? 'schon so eingetragen' : cur ? `bisher: ${esc(describe(cur))}` : '',
-        d.filled ? 'nicht im Bild, als frei angenommen' : '',
+        d.filled === 'empty' ? 'im Plan leer, als frei angenommen' : d.filled ? `${icon('alert', 12)} nicht erkannt, als frei angenommen` : '',
         d.unsure ? `${icon('alert', 12)} bitte prüfen` : '',
         d.label ? `„${esc(d.label)}“` : '',
       ].filter(Boolean).join(' · ')}</div>
@@ -137,15 +124,16 @@ export function importSheet(initial = null, onDone = () => {}) {
             const r = await gemini.readShifts(blob, today());
             if (!r.days.length) throw new Error('Auf dem Bild wurden keine Schichten gefunden. Ist der Kalender gut sichtbar?');
             // Was vorbei ist, bleibt, wie es war: Geplant wird nur nach vorn
-            const coming = fillGaps(r.days).filter((d) => d.date >= today());
+            const coming = r.days.filter((d) => d.date >= today());
             skipped = r.days[0].date < today();
+            if (!coming.length && !r.full) throw new Error(`Gemini hat nur ${r.count === 1 ? 'einen Tag' : `${r.count} Tage`} gelesen (${span(r.days)}). Bitte tippe nochmal auf „Schichten erkennen“.`);
             if (!coming.length) throw new Error(`Auf dem Bild sind nur vergangene Tage (${span(r.days)}). Vergangenes ändert der Import nicht.`);
             days = coming.map((d) => {
               if (!isWork(d.type) || d.start) return d;
               const t = recentShiftTimes(d.type, 1)[0] || SHIFT_DEFAULTS[d.type];
               return { ...d, start: t.start, end: t.end };
             });
-            note = r.note;
+            note = r.full ? '' : `Nur ${r.count === 1 ? 'ein Tag' : `${r.count} Tage`} sicher erkannt. Vergleiche die Liste bitte mit deinem Plan.`;
             draw();
           } catch (e) {
             console.error(e);

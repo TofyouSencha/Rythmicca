@@ -117,6 +117,12 @@ export function put(collection, key, patch) {
   return state[collection][key];
 }
 
+/** Viele Datensätze auf einmal ändern: [[Schlüssel, Änderung], …]. Gespeichert wird nur einmal. */
+export function putMany(collection, pairs) {
+  for (const [key, patch] of pairs) { const prev = state[collection][key] || {}; state[collection][key] = { ...prev, ...patch, _u: tick(prev._u) }; }
+  emit(collection);
+}
+
 export function remove(collection, key) {
   if (state[collection][key]) put(collection, key, { deleted: true });
 }
