@@ -135,7 +135,7 @@ export function onCheck(plan, id) {
 const tickBtn = (b) => {
   if (!isDone(b)) return `<button type="button" class="btn soft" data-act="tick">${icon('check', 17)} Geschafft</button>`;
   const tree = b.kind === 'task' && isBig(get('tasks', b.refId)), f = (b.kind === 'task' ? get('tasks', b.refId) : getCheck(b.date, b.id))?.flower;
-  return `<button type="button" class="btn soft ticked" data-act="tick">${sprite(plantOf(f, tree), 0.75)} Geschafft <span class="muted small">· Pflanze ändern</span></button>`;
+  return `<button type="button" class="btn soft ticked" data-act="tick">${sprite(plantOf(f, tree), 26)} Geschafft <span class="muted small">· Pflanze ändern</span></button>`;
 };
 /** Eintrag im Fenster abhaken oder, wenn er es schon ist, seine Pflanze zeigen */
 function tick(plan, b) {
@@ -184,7 +184,7 @@ function dayBlockSheet(plan, b) {
 
 const pickerHtml = (items, cur) => `
     <div class="fl-pick ${items === TREES ? 'trees' : items === MINIS || items === GRASSES ? 'minis' : ''}" role="group" aria-label="${items === TREES ? 'Baum' : items === MINIS ? 'Mini-Pflanze' : items === GRASSES ? 'Gras' : 'Blume'} aussuchen">
-      ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, items === MINIS || items === GRASSES ? 3.4 : 1.5)}</button>`).join('')}
+      ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, items === TREES ? 84 : items === MINIS || items === GRASSES ? 64 : 52)}</button>`).join('')}
     </div>`;
 
 /** Nur aussuchen: Ein Tipp pflanzt und schließt das Fenster. `undo` = nimmt den Haken zurück */

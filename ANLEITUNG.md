@@ -274,7 +274,7 @@ von „Deploy from a branch“ auf **„GitHub Actions“** stellen. Ab dann ver
   Version beim nächsten Öffnen im Hintergrund, und die App startet danach einmal neu.
 - **Blumen und Bäume austauschen:** Im Ordner `flowers` liegt je Pflanze ein Bild, z. B. `tulpe.png`. Ersetze es unter demselben
   Namen, dann sehen auch die schon gepflanzten Blumen neu aus. Das Bild muss ein quadratisches PNG mit höchstens
-  32 x 32 Pixeln (Bäume 48 x 48, Mini-Pflanzen und Gräser 24 x 24) und durchsichtigem Hintergrund sein, der Stiel steht unten in der Mitte. Für eine neue Blume kommt
+  26 x 26 Pixeln (Bäume 64 x 64, Mini-Pflanzen und Gräser 16 x 16) und durchsichtigem Hintergrund sein, der Stiel steht unten in der Mitte. Für eine neue Blume kommt
   in `flowers/flowers.js` eine Zeile dazu und in `sw.js` das Bild in die Liste `FILES`. Danach einmal
   `node tests/version.test.mjs --write` wie bei jedem Update.
 - **Lokal testen:** im App-Ordner `python -m http.server 8765` starten und

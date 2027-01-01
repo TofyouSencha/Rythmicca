@@ -15,15 +15,22 @@ export const plantOf = (id, tree = false) => (tree ? TREES : [...FLOWERS, ...MIN
 /** Gras einer Unteraufgabe: Es wächst ohne Nachfrage, welche Art, ergibt sich aus der Kennung und bleibt deshalb gleich */
 export const grassOf = (s) => GRASSES.find((f) => f.id === s.flower) || GRASSES[[...s.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % GRASSES.length];
 const src = (f) => `flowers/${f.id}.png`;
-const sizeOf = (f) => (f === SAPLING || TREES.includes(f) ? 48 : MINIS.includes(f) || GRASSES.includes(f) ? 24 : 32);
+const sizeOf = (f) => (f === SAPLING || TREES.includes(f) ? 64 : MINIS.includes(f) || GRASSES.includes(f) ? 16 : 26);
 
 /** Kantenlänge eines Bildes, sodass jeder Bildpunkt auf ganze Gerätepixel fällt: Nur so bleibt es scharf */
-export function spriteSize(scale, px = 32) {
+export function spriteSize(scale, px = 26) {
   const dpr = globalThis.devicePixelRatio || 1;
   return (px * Math.max(1, Math.round(scale * dpr))) / dpr;
 }
 
-export const sprite = (f, scale) => `<img class="px" src="${src(f)}" alt="" style="--s:${spriteSize(scale, sizeOf(f))}px" draggable="false">`;
+const img = (f, size, cls = 'px') => `<img class="${cls}" src="${src(f)}" alt="" style="--s:${size}px" draggable="false">`;
+/** Im Rückblick: Die Größen bleiben unterscheidbar, aber nicht so weit auseinander wie auf der Wiese */
+export const listBox = (f) => ({ 64: 84, 26: 52 }[sizeOf(f)] || 36);
+/** Einzeln gezeigt (Auswahl, Knopf, Rückblick): ungefähr `box` Pixel groß, damit auch ein Klee gut zu erkennen ist */
+export function sprite(f, box) {
+  const px = sizeOf(f), dpr = globalThis.devicePixelRatio || 1, fit = (box * dpr) / px, k = fit < 0.95 ? 0 : Math.round(fit); // 0: kleiner als das Bild selbst, dann weich verkleinert
+  return k ? img(f, (px * k) / dpr) : img(f, box, 'px fine');
+}
 
 /**
  * Alles Geschaffte an diesen Tagen, in der Reihenfolge, in der es gepflanzt wurde:
@@ -79,9 +86,9 @@ export const spot = (n) => [frac(0.5 + n * 0.618034), frac(0.35 + n * 0.754878)]
 /** Blumenbeet als HTML. Wohin es gehört, bestimmt die Umgebung über --lo und --hi (Abstand vom unteren Rand). */
 export function bed(items, scale) {
   return `<div class="bed">${items.map((c, i) => {
-    const f = plantOf(c.flower, c.tree), [x, y0] = spot(i), y = c.tree ? 0.5 + y0 / 2 : y0; // Bäume stehen weiter hinten
+    const f = plantOf(c.flower, c.tree), [x, y0] = spot(i), y = c.tree ? 0.72 + y0 * 0.28 : y0 * 0.7; // Bäume stehen hinten, sonst verdecken sie die Blumen
     const label = `${f.name}: ${c.title}${c.date ? `, ${fmtDateShort(c.date)}` : ''}`;
-    return `<button type="button" class="fl" data-act="flower" data-id="${esc(c.key)}" style="--s:${spriteSize(scale, sizeOf(f))}px;--x:${x.toFixed(3)};--y:${y.toFixed(3)};z-index:${100 - Math.round(y * 99)}" aria-label="${esc(label)}" title="${esc(label)}">${sprite(f, scale)}</button>`;
+    return `<button type="button" class="fl" data-act="flower" data-id="${esc(c.key)}" style="--s:${spriteSize(scale, sizeOf(f))}px;--x:${x.toFixed(3)};--y:${y.toFixed(3)};z-index:${100 - Math.round(y * 99)}" aria-label="${esc(label)}" title="${esc(label)}">${img(f, spriteSize(scale, sizeOf(f)))}</button>`;
   }).join('')}</div>`;
 }
 
@@ -108,7 +115,7 @@ export function meadow(dates, title, empty) {
           <path class="m3" d="M0 128C260 104 470 140 700 122S1040 112 1200 130V200H0Z"/>
         </svg>
         ${TUFTS.map(([x, y]) => `<i style="--x:${x.toFixed(3)};--y:${y.toFixed(3)}">${TUFT}</i>`).join('')}
-        ${bed(all, matchMedia('(min-width: 960px)').matches ? 2.6 : 1.9)}
+        ${bed(all, matchMedia('(min-width: 960px)').matches ? 2 : 1.6)}
       </div>
     </section>`;
 }

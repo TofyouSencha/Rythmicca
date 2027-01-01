@@ -29,7 +29,7 @@ const one = async ([w, h, mob, theme]) => {
   await p.ev(H + `chip().click(); await w(150); window.zu=!list(); S.put('tasks',id,{important:false}); window.scrollTo(0,0); await w(300)`); ok(await p.ev(`return window.zu`), t('und lassen sich dort zuklappen'));
   await p.ev(`location.hash='#/aufgaben'`); await sleep(300); await p.ev(H + `chip().click()`); await p.ev(`location.hash='#/heute'`); await sleep(500);
   r = await p.ev(H + `const k=gras()[0].key, e=$('[data-act=flower][data-id="'+k+'"]'); if(!e) return ['kein Gras']; const px=$('img',e).naturalWidth; e.click(); await w(400); const n=$$('.fl-pick [data-act=plant]',dlg()).length, line=$('.ok-line',dlg()).textContent.trim(), h=$('h2',dlg()).textContent; return [px,n,h,line]`);
-  ok(r[0] === 24 && r[1] === 3 && r[2] === 'Farbe kaufen' && /Schritt von „Zimmer streichen“/.test(r[3]), t('Gras auf „Heute“ zeigt seinen Schritt'), r); await p.shot(`${SHOTS}schritte-${w}-c.png`);
+  ok(r[0] === 16 && r[1] === 3 && r[2] === 'Farbe kaufen' && /Schritt von „Zimmer streichen“/.test(r[3]), t('Gras auf „Heute“ zeigt seinen Schritt'), r); await p.shot(`${SHOTS}schritte-${w}-c.png`);
   r = await p.ev(H + `const neu=$('.fl-pick [data-act=plant]:not(.on)',dlg()); const v=neu.dataset.val; neu.click(); await w(400); return [gras()[0].flower===v,!!dlg()]`); ok(r.join() === 'true,false', t('andere Grasart ausgesucht'), r);
   // Bearbeiten: umbenennen und einen dazu
   await p.ev(`location.hash='#/aufgaben'`); await sleep(400);

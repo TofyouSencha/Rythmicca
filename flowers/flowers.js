@@ -1,6 +1,7 @@
 // Blumen und Bäume zum Pflanzen. Jede Art ist ein quadratisches Bild in diesem Ordner: <id>.png mit
 // durchsichtigem Hintergrund, der Stiel oder Stamm steht unten in der Mitte.
-// Blumen haben höchstens 32 x 32 Pixel, Bäume 48 x 48, Mini-Pflanzen und Gräser 24 x 24.
+// Blumen haben höchstens 26 x 26 Pixel, Bäume 64 x 64, Mini-Pflanzen und Gräser 16 x 16. Alle werden mit gleich großen
+// Bildpunkten gezeigt: Ein Baum ist also rund dreimal so hoch wie eine Blume und fünfmal so hoch wie ein Klee.
 //
 // Austauschen: das Bild unter demselben Namen ersetzen. Neu oder weg: hier eine Zeile ergänzen oder löschen.
 // Danach: node tests/version.test.mjs --write
