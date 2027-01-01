@@ -5,6 +5,8 @@
 // `flow`      eine einzige Reihenfolge statt Spalten: Kleine Kacheln stehen am PC nebeneinander, breite (`wide`) allein
 // `optional`  Zusatz-Widget: anfangs aus, steht im Fenster unter „Weitere Widgets“
 
+import { BETA } from './env.js';
+
 export const VIEWS = {
   today: {
     key: '',
@@ -31,7 +33,7 @@ export const VIEWS = {
       events: { name: 'Termine' },
       plan: { name: 'Planen und übertragen' },
       calendar: { name: 'Wochenplan', wide: true },
-      meadow: { name: 'Deine Wiese', wide: true },
+      meadow: { name: BETA ? 'Deine Insel' : 'Deine Wiese', wide: true },
     },
   },
   habits: { key: 'Habits', flow: true, tiles: {} }, // jede Gewohnheit ist eine Kachel, siehe habits.js

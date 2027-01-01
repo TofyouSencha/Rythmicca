@@ -14,6 +14,7 @@ import { workToSleep } from '../planner.js';
 import { SHIFT_DEFAULTS, CAL_LABEL } from './common.js';
 import { PLACES, position } from '../astro.js';
 import { BETA, PREFIX } from '../env.js';
+import { gameOn, setGame, resetGame } from '../spiel.js';
 
 const EMOJI_ROWS = [['commuteTo', 'Anfahrt'], ['commuteHome', 'Heimweg'], ['prep', 'Fertigmachen & Essen'], ['shift', 'Schicht'], ['winddown', 'Abschalten']];
 const EMOJI_SUGGEST = { commuteTo: ['🚗', '🚌', '🚆', '🚲', '🛵', '🚶'], commuteHome: ['🏠', '🚗', '🚌', '🚆', '🚲', '🚶'], prep: ['🍳', '🥣', '☕', '🪥'], shift: ['💼', '🏥', '🏭', '🛒', '🍽️', '🧑‍💻'], winddown: ['🕯️', '🌙', '🛋️', '📵'] };
@@ -196,7 +197,8 @@ export function render() {
       ${segmented('theme', { auto: 'Automatisch', light: 'Hell', dark: 'Dunkel' }, s.theme, 'theme')}
       <p class="small strong cal-title">Uhrzeiten</p>
       ${segmented('timeFormat', { h24: '24 Stunden (17:30)', h12: '12 Stunden (5:30 PM)' }, s.timeFormat, 'timeFormat')}
-      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen</span></label>`),
+      <label class="switch gap-top"><input type="checkbox" data-act="bool" name="quickAdd" ${s.quickAdd !== false ? 'checked' : ''}><span>Plus-Knopf zum schnellen Eintragen</span></label>
+      ${BETA ? `<label class="switch"><input type="checkbox" data-act="game" ${gameOn() ? 'checked' : ''}><span>Spiel zeigen</span></label>` : ''}`),
 
     data: foldCard('daten', `Daten`, `
       <p class="muted small">Alles liegt auf deinem Gerät${google.isLinked() ? ' und in deinem Google Drive' : ''}. Niemand sonst hat Zugriff.</p>
@@ -210,6 +212,7 @@ export function render() {
 
 export const handlers = {
   change: {
+    game: (el) => { setGame(el.checked); },
     num: (el) => {
       if (el.value.trim() === '' || !Number.isFinite(Number(el.value))) return; // leer: Der alte Wert kommt zurück
       const v = Math.max(Number(el.min), Math.min(Number(el.max), Number(el.value)));
@@ -287,6 +290,7 @@ export const handlers = {
     reset: async () => {
       if (await confirmSheet('Alles zurücksetzen?', 'Löscht alle Schichten, Pläne, Aufgaben und Rückblick-Daten auf diesem Gerät. Lade vorher eine Sicherung herunter, wenn du unsicher bist. Das lässt sich nicht rückgängig machen.' + (google.isLinked() ? ' Achtung: Solange Google verbunden ist, holt der nächste Abgleich deine Daten aus Drive zurück. Trenne Google vorher, wenn du neu anfangen willst.' : ''), 'Zurücksetzen', true)) {
         resetAll();
+        resetGame();
         clearDrafts();
         clearTimer();
         toast('Zurückgesetzt');

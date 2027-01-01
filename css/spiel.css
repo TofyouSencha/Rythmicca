@@ -1,0 +1,43 @@
+/* Das Spiel (nur in der Beta): js/views/spiel.js und js/insel.js */
+spiel-insel { display: block; outline: none; -webkit-tap-highlight-color: transparent; }
+spiel-insel canvas { display: block; margin: 0 auto; image-rendering: pixelated; }
+spiel-insel[plan] { cursor: crosshair; }
+#view spiel-insel:focus-visible { outline: none; }
+spiel-insel:focus-visible canvas { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 20px; }
+.ga-isle { margin: 0 -16px; }
+.ga-line { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; padding: 4px 6px; text-align: center; color: var(--ink-2); }
+.ga-line span { min-width: 0; overflow-wrap: anywhere; }
+.ga-line .btn { flex: none; }
+.ga-side .card { margin-bottom: 14px; }
+.ga-pick { display: grid; grid-template-columns: repeat(auto-fill, minmax(62px, 1fr)); gap: 8px; }
+.ga-pick button {
+  position: relative; display: grid; place-items: end center; height: 72px; padding: 0 0 8px; border: 2px solid transparent; border-radius: 18px; cursor: pointer;
+  background: linear-gradient(var(--mw-sky) 62%, var(--mw-2) 62%) border-box;
+}
+.ga-pick button:hover { border-color: var(--field); }
+.ga-pick button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
+.ga-pick b { position: absolute; top: 4px; right: 4px; min-width: 20px; padding: 1px 5px; border-radius: var(--round); background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; }
+.ga-animals { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 6px; margin: 0; padding: 0; list-style: none; }
+.ga-animals li { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ga-animals i { display: grid; place-items: center; width: 100%; height: 60px; border-radius: 18px; background: var(--surface-2); }
+.ga-animals .on i { background: var(--mw-2); }
+.ga-animals img { width: auto; height: auto; zoom: 3; }
+.ga-animals li:not(.on) img { filter: brightness(0); opacity: .22; }
+[data-theme="dark"] .ga-animals li:not(.on) img { filter: brightness(0) invert(1); opacity: .2; }
+.ga-animals b { margin-top: 5px; font-size: 13px; font-weight: 600; }
+.ga-animals li:not(.on) b { color: var(--muted); }
+.ga-animals span { font-size: 12px; line-height: 1.3; color: var(--muted); }
+.ga-info { display: flex; align-items: center; gap: 16px; }
+.ga-info .px { flex: none; }
+.ga-week .ga-link { display: block; padding: 4px 0 calc(100px + env(safe-area-inset-bottom)); text-align: center; text-decoration: none; }
+.ga-week .btn { margin-top: 4px; }
+/* Sechs Punkte in der unteren Leiste */
+.tabbar:has(> :nth-child(6)) { grid-template-columns: 1fr 1fr 1.45fr 1.1fr 1.1fr .85fr; padding: 6px 4px; gap: 0; }
+@media (max-width: 400px) { .tabbar:has(> :nth-child(6)) a { font-size: 10px; } }
+@media (min-width: 960px) {
+  .ga-isle { margin: 0; }
+  .ga-week .ga-link { padding-bottom: 28px; }
+}
+@media (min-width: 1100px) {
+  .ga { display: grid; grid-template-columns: minmax(0, 1fr) minmax(300px, 400px); gap: 0 24px; align-items: start; }
+}

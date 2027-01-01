@@ -88,18 +88,23 @@ export function bed(items, scale) {
 const TUFT = '<svg class="tuft" viewBox="0 0 8 8" shape-rendering="crispEdges" aria-hidden="true"><path d="M0 4h2v4H0zM3 1h2v7H3zM6 3h2v5H6z"/></svg>';
 const TUFTS = Array.from({ length: 26 }, (_, i) => [frac(0.13 + i * 0.618034), frac(0.2 + i * 0.5698)]);
 
+/** Was an diesen Tagen geschafft ist, als Satz. Leer, wenn es nichts gibt. */
+export function weekSum(dates, all = planted(dates)) {
+  if (!all.length) return '';
+  const days = new Set(all.map((c) => c.date).filter(Boolean)).size;
+  const count = (kind, one, many) => { const k = all.filter((c) => c.kind === kind).length; return k ? [k === 1 ? one : `${k} ${many}`] : []; };
+  const what = [...count('routine', 'eine Gewohnheit', 'Gewohnheiten'), ...count('task', 'eine Aufgabe', 'Aufgaben'), ...count('sub', 'ein kleiner Schritt', 'kleine Schritte'), ...count('event', 'ein Termin', 'Termine')].join(', ').replace(/, ([^,]*)$/, ' und $1');
+  return `${what[0]?.toUpperCase()}${what.slice(1)} an ${days === 1 ? 'einem Tag' : `${days} Tagen`} geschafft${all.some((c) => c.kind === 'week') ? '. Alle geplanten Gewohnheiten sind dabei: Dafür steht ein Baum.' : ''}`;
+}
+
 /** Wiese am Ende der Wochenansicht */
 export function meadow(dates, title, empty) {
   const all = planted(dates);
-  const n = all.length, days = new Set(all.map((c) => c.date).filter(Boolean)).size;
-  const count = (kind, one, many) => { const k = all.filter((c) => c.kind === kind).length; return k ? [k === 1 ? one : `${k} ${many}`] : []; };
-  const what = [...count('routine', 'eine Gewohnheit', 'Gewohnheiten'), ...count('task', 'eine Aufgabe', 'Aufgaben'), ...count('sub', 'ein kleiner Schritt', 'kleine Schritte'), ...count('event', 'ein Termin', 'Termine')].join(', ').replace(/, ([^,]*)$/, ' und $1');
-  const sum = `${what[0]?.toUpperCase()}${what.slice(1)} an ${days === 1 ? 'einem Tag' : `${days} Tagen`} geschafft${all.some((c) => c.kind === 'week') ? '. Alle geplanten Gewohnheiten sind dabei: Dafür steht ein Baum.' : ''}`;
   return `
     <section class="meadow" aria-label="${esc(title)}">
       <div class="mw-head">
         <h2>${esc(title)}</h2>
-        <p class="muted small">${n ? sum : esc(empty)}</p>
+        <p class="muted small">${weekSum(dates, all) || esc(empty)}</p>
       </div>
       <div class="mw-land">
         <svg viewBox="0 0 1200 200" preserveAspectRatio="none" aria-hidden="true">

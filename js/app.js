@@ -12,6 +12,8 @@ import * as habits from './views/habits.js';
 import * as tasks from './views/tasks.js';
 import * as review from './views/review.js';
 import * as settings from './views/settings.js';
+import * as spiel from './views/spiel.js';
+import { gameOn } from './spiel.js';
 import { initTimer, openTimer, timerRunning } from './views/timer.js';
 import { complete } from './views/common.js';
 import { renderQuickAdd, quickAddOpen } from './views/quickadd.js';
@@ -23,6 +25,7 @@ const ROUTES = {
   gewohnheiten: { view: habits, label: 'Gewohnheiten', icon: 'habits' },
   aufgaben: { view: tasks, label: 'Aufgaben', icon: 'tasks' },
   rueckblick: { view: review, label: 'Rückblick', icon: 'review' },
+  ...(BETA ? { spiel: { view: spiel, label: 'Spiel', icon: 'isle' } } : {}), // nur zum Ausprobieren
   einstellungen: { view: settings, label: 'Einstellungen', icon: 'settings', hiddenInTabs: true },
 };
 
@@ -34,12 +37,12 @@ let current = 'heute';
 
 function route() {
   const name = location.hash.replace(/^#\/?/, '') || 'heute';
-  return ROUTES[name] ? name : 'heute';
+  return ROUTES[name] && (name !== 'spiel' || gameOn()) ? name : 'heute';
 }
 
 function navHtml(kind, current) {
   return Object.entries(ROUTES)
-    .filter(([, r]) => kind === 'side' || !r.hiddenInTabs)
+    .filter(([k, r]) => (kind === 'side' || !r.hiddenInTabs) && (k !== 'spiel' || gameOn()))
     .map(([k, r]) => `<a href="#/${k}" class="${k === current ? 'on' : ''}" ${k === current ? 'aria-current="page"' : ''}>${icon(r.icon, 22)}<span>${r.label}</span></a>`).join('');
 }
 

@@ -10,6 +10,8 @@ import { arrangeSheet, arrangeBtn, flowHtml, tileOrder } from './arrange.js';
 import { importSheet } from './import.js';
 import { meadow } from '../garden.js';
 import { PREFIX } from '../env.js';
+import { gameOn } from '../spiel.js';
+import { weekIsle } from './spiel.js';
 
 let ws = weekStart(today());
 
@@ -351,6 +353,7 @@ const autoCal = () => getState().settings.autoCalendar && google.isConfigured() 
 function land() {
   const cur = weekStart(today());
   if (ws > cur) return '';
+  if (gameOn()) return weekIsle(weekDates(ws), ws === cur ? 'Jedes Abhaken bringt eine Pflanze für die Insel.' : 'In dieser Woche wurde nichts gepflanzt.');
   return ws === cur ? meadow(weekDates(ws), 'Deine Wiese diese Woche', 'Jedes Abhaken pflanzt eine Blume, wichtige Aufgaben einen Baum.')
     : meadow(weekDates(ws), `Deine Wiese aus KW ${isoWeek(ws)}`, 'In dieser Woche wurde nichts gepflanzt.');
 }
