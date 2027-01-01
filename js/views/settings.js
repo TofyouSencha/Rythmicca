@@ -1,6 +1,7 @@
 import { esc, icon, toast, confirmSheet, segmented, openSheet, gcalSwatches, gcalChip, clearDrafts, emojiOf } from '../ui.js';
 import { GCAL_COLORS } from '../settings-defaults.js';
 import * as gemini from '../gemini.js';
+import { wrongShifts } from '../shiftcheck.js';
 import * as google from '../google.js';
 import { download } from '../ics.js';
 import { clear as clearTimer } from './timer.js';
@@ -8,7 +9,7 @@ import { arrangeSheet, arrangeBtn, columnsHtml } from './arrange.js';
 import { widgetHelp } from './widget.js';
 import { fmt, fmtClock, fmtDateShort, today, toMin, iso } from '../time.js';
 import { timeInput } from '../timefield.js';
-import { getState, setSettings, snapshot, importData, resetAll, list } from '../store.js';
+import { getState, putMany, setSettings, snapshot, importData, resetAll, list } from '../store.js';
 import { applyEmojis, setWorkToSleep, setBedStack, calDefault, itemInCalendar, setItemCalendar, setKindCalendar, nextOf, repeatText } from '../logic.js';
 import { workToSleep } from '../planner.js';
 import { SHIFT_DEFAULTS, CAL_LABEL } from './common.js';
@@ -117,7 +118,8 @@ function geminiCard() {
         ? `<p class="ok-line">${icon('check', 16)} Schlüssel gespeichert</p>
            <div class="row gap wrap"><button class="btn ghost" data-act="geminiKey">${icon('key', 16)} Schlüssel ändern</button>
            <button class="btn ghost danger-text" data-act="geminiForget">Entfernen</button></div>`
-        : `<button class="btn primary" data-act="geminiKey">${icon('key', 16)} Gemini-Schlüssel eintragen</button>`}`)}`;
+        : `<button class="btn primary" data-act="geminiKey">${icon('key', 16)} Gemini-Schlüssel eintragen</button>`}
+      <p class="gap-top"><button class="btn ghost" data-act="shiftCheck">${icon('check', 16)} Eingetragene Schichten prüfen</button></p>`)}`;
 }
 
 /** Eine Zeile dazu, ob sich die Anmeldung von selbst erneuert. Bei einer Absage steht dort Googles Grund. */
@@ -207,7 +209,7 @@ export function render() {
         <label class="btn ghost file-btn">Sicherung laden<input type="file" accept="application/json" data-act="importJson" hidden></label>
         <button class="btn ghost danger-text" data-act="reset">Alles zurücksetzen</button>
       </div>`) })}
-    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.52${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
+    <p class="muted small center">Rhythmicca${BETA ? " Beta" : ""} · v1.53${startTime()} · <a href="datenschutz.html">Datenschutz</a></p>`;
 }
 
 export const handlers = {
@@ -277,6 +279,16 @@ export const handlers = {
     geminiKey: () => gemini.keySheet(),
     geminiForget: async () => {
       if (await confirmSheet('Schlüssel entfernen?', 'Der Gemini-Schlüssel wird von diesem Gerät gelöscht. Den Schlüssel selbst kannst du in Google AI Studio löschen.', 'Entfernen', true)) gemini.setKey('');
+    },
+    shiftCheck: async () => {
+      const wrong = wrongShifts(getState()), back = wrong.filter((x) => x.fix).length;
+      if (!wrong.length) { toast('Keine falschen freien Tage gefunden ✓'); return; }
+      const day = (d) => `${fmtDateShort(d)} ${d.slice(0, 4)}`;
+      const text = `${wrong.length} Tage zwischen ${day(wrong[0].date)} und ${day(wrong.at(-1).date)} kommen aus einem falsch gelesenen Screenshot. ${back ? `${back === 1 ? 'Eine echte Schicht steht' : `${back} echte Schichten stehen`} noch in deinen Wochenplänen und ${back === 1 ? 'kommt' : 'kommen'} zurück, die übrigen Einträge werden entfernt.` : 'Sie werden entfernt.'}`;
+      if (!await confirmSheet('Falsche Tage gefunden', text, 'Reparieren')) return;
+      const before = wrong.map(({ date }) => [date, { ...getState().shifts[date] }]);
+      putMany('shifts', wrong.map(({ date, fix }) => [date, fix ? { ...fix, deleted: false } : { deleted: true }]));
+      toast('Repariert ✓', { label: 'Rückgängig', run: () => putMany('shifts', before.map(([date, { type, start, end }]) => [date, { type, start, end, deleted: false }])) });
     },
     connect: async () => {
       try { await google.connect(); toast('Verbunden ✓'); await google.syncNow(); window.dispatchEvent(new Event('rhythmus:refresh')); }
