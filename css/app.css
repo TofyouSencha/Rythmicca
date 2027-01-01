@@ -410,8 +410,13 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 .s-cloud path { fill: var(--cloud, #F6F8FB); }
 .s-cloud { transform: translate(calc(var(--w, 300px) * var(--x, .5) - 24px), var(--y, 30px)); }
 .s-fall, .s-wet { pointer-events: none; }
-.w-edge { fill: none; stroke-width: 2.5; stroke-opacity: .55; }
-.w-plants { opacity: .8; } .w-plants image { image-rendering: pixelated; }
+/* Pfützen (js/puddles.js): nasser Rand, Wasser, Spiegelbilder, Schatten an der Kante, Glanz. Die Farben setzt der Himmel. */
+.w-mud { fill: var(--mud); stroke: var(--mud); stroke-width: 3.5; stroke-linejoin: round; }
+.w-plants { opacity: .62; filter: brightness(var(--dim, 1)); } .w-plants image { image-rendering: pixelated; }
+.w-lip { fill: none; stroke: var(--lip); stroke-width: 4; stroke-opacity: .5; transform: translateY(1px); }
+.w-waves, .w-shine { fill: none; stroke: #fff; stroke-linecap: round; stroke-linejoin: round; }
+.w-waves { stroke-width: 1.3; stroke-opacity: calc(var(--shine, .8) * .5); }
+.w-shine { stroke-width: 2.4; stroke-opacity: var(--shine, .8); } .w-shine.low { stroke-width: 1.6; stroke-opacity: calc(var(--shine, .8) * .55); }
 .w-rings ellipse { fill: none; stroke: #EAF4FF; stroke-width: 1; stroke-opacity: .6; opacity: 0; transform-box: fill-box; transform-origin: center; }
 .s-met { opacity: 0; }
 .s-drops { fill: none; stroke-linecap: round; }
@@ -430,8 +435,9 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
   .s-cloud { animation: sky-drift var(--t, 110s) linear infinite calc(var(--ph, 0s) - var(--t, 110s) * var(--x, .5)); }
   .s-drops { animation: sky-fall var(--t) linear infinite var(--ph, 0s); }
   .w-rings ellipse { animation: sky-ring var(--t) ease-out infinite calc(var(--ph, 0s) - var(--d)); }
-  .w-plants, .w-disc { animation: sky-water 4s ease-in-out infinite alternate var(--ph, 0s); }
-  .s-wet.form { animation: sky-wet 5s ease-out both; }
+  .w-plants, .w-waves { animation: sky-water 4s ease-in-out infinite alternate var(--ph, 0s); }
+  .s-wet.form, .s-wet.form .puddle { animation: sky-wet 4s ease-out both; }
+  .s-wet.form .puddle { animation-name: sky-pool; transform-box: fill-box; transform-origin: center; }
   .s-met { animation: sky-meteor var(--t) linear infinite calc(var(--ph, 0s) - var(--d)); }
   .met-art.paused .s-met { animation-play-state: paused; }
   .s-sway:has(.snow) { animation: sky-sway 7s ease-in-out infinite alternate var(--ph, 0s); }
@@ -445,7 +451,8 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
 @keyframes sky-twinkle { 50% { opacity: .3; } }
 @keyframes sky-ring { from { transform: scale(.1); opacity: 1; } 70%, to { transform: scale(1); opacity: 0; } }
 @keyframes sky-water { from { translate: -.8px 0; } to { translate: .8px 0; } }
-@keyframes sky-wet { from { opacity: 0; clip-path: ellipse(0 100% at 50% 100%); } to { opacity: 1; clip-path: ellipse(100% 100% at 50% 100%); } }
+@keyframes sky-wet { from { opacity: 0; } }
+@keyframes sky-pool { from { transform: scale(.15); } }
 @keyframes sky-meteor { 0% { opacity: 0; transform: translateX(0); } 1.5% { opacity: 1; } 5% { opacity: .9; } 7.5%, 100% { opacity: 0; transform: translateX(var(--l)); } }
 @keyframes sky-fall { to { transform: translate(var(--dx), var(--h)); } }
 @keyframes sky-sway { from { transform: translateX(-7px); } to { transform: translateX(7px); } }
@@ -463,6 +470,8 @@ sky-view > svg { position: absolute; inset: 0; width: 100%; height: 100%; displa
   width: var(--s); height: var(--s); padding: 0; border: 0; background: none; border-radius: 10px;
   pointer-events: auto; -webkit-tap-highlight-color: transparent;
 }
+.px.fine { image-rendering: auto; }
+.fl::after { content: ''; position: absolute; inset: min(0px, (var(--s) - 40px) / 2); } /* auch ein kleiner Klee lässt sich gut antippen */
 .fl:hover { filter: brightness(1.08); }
 .fl:focus-visible { outline: 2px solid #fff; outline-offset: -2px; }
 .s-lbl, .s-pause { z-index: 1; }

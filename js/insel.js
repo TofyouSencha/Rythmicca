@@ -115,9 +115,9 @@ function landPic(plots, g, taken) {
 const MOVES = {
   marienkaefer: { speed: 5, rest: [3, 9] },
   grashuepfer: { speed: 26, rest: [4, 12], hop: 7 },
-  biene: { speed: 22, rest: [2, 5], fly: 24, home: 'flower' },
-  schmetterling: { speed: 14, rest: [1, 4], fly: 26, home: 'flower' },
-  meise: { speed: 46, rest: [6, 16], fly: 40, home: 'tree', perch: true },
+  biene: { speed: 22, rest: [2, 5], fly: 18, home: 'flower' },
+  schmetterling: { speed: 14, rest: [1, 4], fly: 21, home: 'flower' },
+  meise: { speed: 46, rest: [6, 16], fly: 54, home: 'tree', perch: true },
   igel: { speed: 7, rest: [4, 12] },
   eichhoernchen: { speed: 30, rest: [4, 11], hop: 2, home: 'tree' },
   reh: { speed: 9, rest: [7, 18] },
@@ -342,7 +342,7 @@ class SpielInsel extends HTMLElement {
   plant(g, p, now) {
     const img = pics.get(p.plant.id), [x, y] = this.mid(p.c, p.r);
     if (!img || x < -40 || x > this.W + 40) return;
-    const s = p.kind === 'tree' ? 12 : 5, f = born?.key === p.key ? Math.min(1, (now - born.t) / GROW) : 1;
+    const s = { tree: 14, flower: 5 }[p.kind] || 4, f = born?.key === p.key ? Math.min(1, (now - born.t) / GROW) : 1;
     g.fillStyle = 'rgba(24,44,28,.25)';
     for (let r = -2; r < 3; r++) { const n = s - Math.abs(r) * 2; if (n > 0) g.fillRect(x - n, y + 1 + r, n * 2, 1); }
     const h = this.still ? img.height : Math.ceil((img.height * Math.ceil(f * 8)) / 8);

@@ -6,7 +6,7 @@ import { fmt, fmtAxis, fmtDay, fmtRange, isoWeek, weekdayIdx, weekStart, addDays
 import { list, get, getState } from '../store.js';
 import { getPlan, dayType, restOn, strengths, FEELINGS, MOODS, actualBed, bedMinutes } from '../logic.js';
 import { spread } from '../planner.js';
-import { harvest, sprite } from '../garden.js';
+import { harvest, sprite, listBox } from '../garden.js';
 import { highlights } from '../highlights.js';
 
 let mode = 'week';
@@ -315,7 +315,7 @@ export function render() {
     </section>` : '', plants: plants.length ? `
     <section class="card">
       <div class="card-head"><h2>Deine Pflanzen</h2><span class="count">${plants.reduce((s, x) => s + x.n, 0)}</span></div>
-      <ul class="pl-list">${plants.map((x) => `<li><i>${sprite(x.plant, 1.5)}</i><b>${x.n}×</b><span>${x.plant.name}</span></li>`).join('')}</ul>
+      <ul class="pl-list">${plants.map((x) => `<li><i>${sprite(x.plant, listBox(x.plant))}</i><b>${x.n}×</b><span>${x.plant.name}</span></li>`).join('')}</ul>
     </section>` : '', sleep: `
     <section class="card">
       <div class="card-head"><h2>Schlafenszeiten</h2>${S.consistency ? `<span class="muted small" title="Wie stark die ${S.consistency.src === 'geplant' ? 'geplanten' : 'tatsächlichen'} Schlafenszeiten schwanken">± ${S.consistency.v} Min</span>` : ''}</div>

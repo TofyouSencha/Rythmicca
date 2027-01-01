@@ -47,7 +47,7 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   ok(r[0] === 'Marienkäfer' && /Magalles GrüneKommt ab3 PflanzenUnterwegstagsüberEntdeckt.*Juni/.test(r[1]) && r[2] === 3 && /nabu\.de/.test(r[3]) && r[4], t('Steckbrief mit Spiel und Natur'), r); await p.shot(`${SHOTS}spiel-${w}-g.png`);
   r = await p.ev(H + `$('[data-act=__close]',dlg()).click(); await w(350);` + hunt('marienkaefer') + `const o=!!dlg(); if(o) $('[data-act=__close]',dlg()).click(); await w(350); return o`); ok(r === true, t('noch einmal antippen öffnet den Steckbrief'), r);
   // Ansehen und umpflanzen: Tipp auf die Blüte, nicht nur auf den Boden
-  r = await p.ev(H + `await w(100); await tap(9,9,18); await w(350); const d=dlg(); if(!d) return ['kein Fenster']; const o=[$('h2',d).textContent,$('.ga-info p',d).textContent]; return o`);
+  r = await p.ev(H + `await w(100); await tap(9,9,13); await w(350); const d=dlg(); if(!d) return ['kein Fenster']; const o=[$('h2',d).textContent,$('.ga-info p',d).textContent]; return o`);
   ok(/Anruf|Wäsche|Einkauf|Brief/.test(r[0]) && /^TulpeGeschafft am .*Juni/.test(r[1]), t('Blüte antippen zeigt, wofür sie steht'), r); await p.shot(`${SHOTS}spiel-${w}-b.png`);
   r = await p.ev(H + `const m=$('[data-act=move]',dlg()).textContent; $('[data-act=move]',dlg()).click(); await w(450); const a=line(); await tap(6,6); return [m,a,P.board().placed.has('9,9'),P.board().placed.has('6,6'),n()]`);
   ok(r.join() === 'Umpflanzen,Wohin soll Tulpe?Abbrechen,false,true,4', t('umgepflanzt'), r);

@@ -11,7 +11,7 @@ const T = await import('../js/time.js');
 const G = await import('../js/garden.js');
 
 // ---------- Bilder (gelten auch für ausgetauschte) ----------
-for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]], [24, [...MINIS, ...GRASSES]]]) {
+for (const [max, all] of [[26, [...FLOWERS, BUD]], [64, [...TREES, SAPLING]], [16, [...MINIS, ...GRASSES]]]) {
   for (const f of all) {
     const b = fs.readFileSync(new URL(`../flowers/${f.id}.png`, import.meta.url));
     assert.equal(b.toString('latin1', 1, 4), 'PNG', `${f.id}: kein PNG`);
@@ -19,6 +19,19 @@ for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]], [2
     assert.ok(w <= max && h <= max, `${f.id}: ${w} x ${h} Pixel, höchstens ${max} x ${max}`);
     assert.equal(w, h, `${f.id}: muss quadratisch sein, sonst wird es verzerrt`);
   }
+}
+// Größenverhältnisse auf Himmel und Wiese: Baum deutlich größer als Blume, Blume größer als Klee, bei gleich großen Bildpunkten
+{
+  const size = (f) => +G.bed([{ key: 'x', flower: f.id, tree: TREES.includes(f), title: 'x' }], 2).match(/--s:([\d.]+)px/)[1];
+  assert.deepEqual([TREES[0], FLOWERS[0], MINIS[0], GRASSES[0]].map(size), [128, 52, 32, 32]);
+  // Einzeln gezeigt: auf jedem Bildschirm ungefähr so groß wie gewünscht und auf ganzen Gerätepixeln
+  for (const dpr of [1, 1.25, 1.5, 2, 2.625, 3]) for (const [f, box] of [[TREES[0], 84], [TREES[0], 26], [FLOWERS[0], 52], [FLOWERS[0], 26], [MINIS[0], 64], [MINIS[0], 36]]) {
+    globalThis.devicePixelRatio = dpr;
+    const html = G.sprite(f, box), s = +html.match(/--s:([\d.]+)px/)[1];
+    assert.ok(s > box * 0.65 && s < box * 1.35, `${f.id} bei ${dpr}: ${s} statt ${box}`);
+    assert.ok(html.includes('fine') || Number.isInteger(+((s * dpr) / (TREES.includes(f) ? 64 : MINIS.includes(f) ? 16 : 26)).toFixed(6)), `${f.id} bei ${dpr}: unscharf`);
+  }
+  delete globalThis.devicePixelRatio;
 }
 const all = [...FLOWERS, ...TREES, ...MINIS, ...GRASSES, BUD, SAPLING];
 assert.equal(new Set(all.map((f) => f.id)).size, all.length, 'jede id nur einmal');

@@ -1,7 +1,7 @@
 // Ansicht „Spiel“ (nur in der Beta): Insel, Korb und die Tiere, die schon da sind. Regeln: js/spiel.js, Bild: js/insel.js.
 import { esc, icon, openSheet } from '../ui.js';
 import { fmtDateLong } from '../time.js';
-import { sprite, weekSum } from '../garden.js';
+import { sprite, listBox, weekSum } from '../garden.js';
 import { ANIMALS, SCENES, SEEN, addLand, board, discover, dropLand, growth, nextScene, place, scenery, take } from '../spiel.js';
 import { rise, sparkle, sprout } from '../insel.js';
 import { animalUrl } from '../tiere.js';
@@ -35,7 +35,7 @@ function landHtml(b) {
 const basketHtml = (b) => (b.left ? `
       <div class="ga-pick" role="group" aria-label="Pflanze aussuchen">${b.basket.map(({ plant, items }) => `
         <button type="button" class="${chosen === plant.id ? 'on' : ''}" data-act="choose" data-id="${plant.id}" aria-pressed="${chosen === plant.id}" aria-label="${plant.name}, ${items.length} Mal" title="${plant.name}">
-          ${sprite(plant, 1.3)}${items.length > 1 ? `<b>${items.length}</b>` : ''}</button>`).join('')}
+          ${sprite(plant, Math.min(50, listBox(plant)))}${items.length > 1 ? `<b>${items.length}</b>` : ''}</button>`).join('')}
       </div>` : '<p class="muted small">Leer. Hake etwas ab, dann liegt hier die nächste Pflanze.</p>');
 
 const animalsHtml = (b) => `
@@ -80,7 +80,7 @@ function plantAt(key, title, f) {
 function plantInfo(p) {
   openSheet({
     title: p.title,
-    body: `<div class="ga-info">${sprite(p.plant, 2)}<p>${esc(p.plant.name)}${p.date ? `<br><span class="muted">Geschafft am ${fmtDateLong(p.date)}</span>` : ''}</p></div>
+    body: `<div class="ga-info">${sprite(p.plant, 84)}<p>${esc(p.plant.name)}${p.date ? `<br><span class="muted">Geschafft am ${fmtDateLong(p.date)}</span>` : ''}</p></div>
       <div class="row gap wrap gap-top"><button type="button" class="btn soft" data-act="move">Umpflanzen</button><button type="button" class="btn ghost" data-act="back">In den Korb</button></div>`,
     handlers: {
       click: {
