@@ -12,6 +12,7 @@ const H = `const S=await import('/beta/js/store.js'),L=await import('/beta/js/lo
   const isle=()=>$('#view spiel-insel'), line=()=>$('.ga-line').textContent.trim(), n=()=>P.board().placed.size;
   const pos=(c,r,up=0)=>{const e=isle(),[x,y]=e.client(c,r); return [x,y-up*e.cv.clientHeight/e.H]};
   const tap=async(c,r,up)=>{const [x,y]=pos(c,r,up); isle().dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y,detail:1})); await w(120)};
+  const whole=()=>{const e=isle(), c=new OffscreenCanvas(e.W,e.H), g=c.getContext('2d'); for(const l of [e.view.sky,e.view.land,e.cv,e.zoo]) g.drawImage(l,0,0,e.W,e.H); return g}; // feste Ebenen zusammengesetzt
   const choose=async(id)=>{$('[data-act=choose][data-id="'+id+'"]').click(); await w(80)};`;
 const DATA = `const now=Date.now(), day=864e5; const add=(id,o)=>S.put('tasks',id,{id,title:o.title||id,dur:30,important:false,done:true,doneAt:now-3600e3,createdAt:1,...o});
   ['tulpe','klatschmohn','kornblume','lavendel','sonnenblume','osterglocke'].forEach((f,i)=>{for(let k=0;k<4;k++) add('f'+i+k,{flower:f,title:['Anruf','Wäsche','Einkauf','Brief'][k],doneAt:now-3600e3-k*day})});
@@ -60,14 +61,14 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   await p.ev(H + `const spots=[[2,2],[7,1],[1,6],[3,7],[8,4],[5,1],[6,8]]; let i=0; const all=()=>P.board().basket.flatMap(g=>g.items); for(const x of all().filter(x=>x.kind==='tree')) P.place(x.key,...spots[i++]);
     let f=0; for(const x of all().filter(x=>x.kind!=='tree')){ while(f<100&&(P.board().placed.has((f*37%100%10)+','+Math.floor((f*37%100)/10)))) f++; P.place(x.key,f*37%100%10,Math.floor((f*37%100)/10)); } dispatchEvent(new Event('rhythmus:refresh')); await w(1200);`);
   r = await p.ev(H + `return [P.board().animals.length,$$('.ga-animals li.on, .ga-animals li.here').length,$('.ga-side .card').textContent.trim(),line()]`); ok(r[0] === 8 && r[1] === 8 && /^Korb\s*Leer/.test(r[2]), t('alle acht Tiere, Korb leer'), r); await p.shot(`${SHOTS}spiel-${w}-d.png`);
-  r = await p.ev(H + `const c=$('canvas',isle()), g=c.getContext('2d'), snap=()=>g.getImageData(0,0,c.width,c.height).data.join(); const a=snap(); await w(1500); return a!==snap()`); ok(r, t('die Tiere bewegen sich'));
+  r = await p.ev(H + `const snap=()=>whole().getImageData(0,0,isle().W,isle().H).data.join(); const a=snap(); await w(1500); return a!==snap()`); ok(r, t('die Tiere bewegen sich'));
   // Hintergründe durchwählen
-  r = await p.ev(H + `const o=[], px=()=>{const c=$('canvas',isle()); return [...c.getContext('2d').getImageData(3,3,1,1).data].join(' ')+'|'+[...c.getContext('2d').getImageData(3,c.height-3,1,1).data].join(' ')}; for(let i=0;i<5;i++){ o.push([$('.ga-scene').textContent.trim(),px()]); $('.ga-scene').click(); await w(200); } return o`);
+  r = await p.ev(H + `const o=[], px=()=>{const g=whole(); return [...g.getImageData(3,3,1,1).data].join(' ')+'|'+[...g.getImageData(3,isle().H-3,1,1).data].join(' ')}; for(let i=0;i<5;i++){ o.push([$('.ga-scene').textContent.trim(),px()]); $('.ga-scene').click(); await w(200); } return o`);
   ok(r.map((x) => x[0]).join() === 'Meer,Hügel,Berge,Wolken,Schlicht' && new Set(r.map((x) => x[1])).size === 5 && r[4][1] === '0 0 0 0|0 0 0 0', t('fünf Hintergründe'), r);
   r = await p.ev(H + `const e=isle(), d=e.disc, b=e.cv.getBoundingClientRect(), k=b.width/e.W; if(!d) return 'kein Gestirn'; e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:b.left+d.x*k,clientY:b.top+Math.max(1,d.y-d.r+1)*k,detail:1})); await w(100); return line()`);
   ok(hour === 14 ? /^Sonne, Untergang um 21:\d\d$/.test(r) : /Mond|Sichel|Viertel|kein Gestirn/i.test(r), t('Sonne oder Mond wie auf Heute'), r);
   await p.S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await p.ev(`dispatchEvent(new Event('rhythmus:refresh'))`); await sleep(300);
-  r = await p.ev(H + `const c=$('canvas',isle()), g=c.getContext('2d'), snap=()=>g.getImageData(0,0,c.width,c.height).data.join(); const a=snap(); await w(900); return a===snap()`); ok(r, t('bei „weniger Bewegung“ steht das Bild still'));
+  r = await p.ev(H + `const snap=()=>whole().getImageData(0,0,isle().W,isle().H).data.join(); const a=snap(); await w(900); return a===snap()`); ok(r, t('bei „weniger Bewegung“ steht das Bild still'));
   await p.S('Emulation.setEmulatedMedia', { features: [] });
   // Neues Land: sobald gut ein Drittel bewachsen ist, hier 45 von 100 Feldern
   r = await p.ev(H + `return [P.board().placed.size,!!$('.ga-land'),!!$('[data-act=grow]')]`); ok(r.join() === '45,false,true', t('genug gewachsen: neues Land ist da'), r);

@@ -7,11 +7,17 @@
 // Die Insel besteht aus Landstücken und hat deshalb keine feste Form. Ist sie breiter als der Platz, lässt sie sich
 // seitlich ziehen. Dahinter liegt ein Himmel mit wählbarer Landschaft (js/kulisse.js).
 //
-// Bewegt wird ruhig und mit acht Bildern in der Sekunde, nur solange die Insel zu sehen ist. Wer am Gerät weniger
-// Bewegung eingestellt hat, sieht ein stehendes Bild.
+// Grob gezeichnet, flüssig bewegt (js/pixel.js). Dafür liegt alles auf eigenen Ebenen, von hinten nach vorn:
+// - Himmel, Wolken, Landschaft (js/kulisse.js): gemalt wird höchstens acht Mal in der Sekunde, ziehen lässt sie CSS.
+// - Insel mit Pflanzen (`cv`): neu gemalt wird nur, wenn sich etwas ändert.
+// - Tiere (`zoo`): in Gerätepixeln, damit sie gleiten. Je Bild wird nur die Fläche um die Tiere angefasst, und gar nichts,
+//   solange sich keines rührt. Flügel und Beine wechseln weiter nur zwischen zwei Bildern.
+// - Regen und Schnee.
+// Alles ruht, wenn die Insel nicht zu sehen ist. Wer am Gerät weniger Bewegung eingestellt hat, sieht ein stehendes Bild.
 
 import { PLOT, board, ground, awake, fieldsOf, owns, scenery, spots } from './spiel.js';
-import { backdrop, falling, rnd } from './kulisse.js';
+import { Backdrop } from './kulisse.js';
+import { BEAT, canvas, rnd } from './pixel.js';
 import { animal } from './tiere.js';
 import { FLOWERS, TREES, MINIS, GRASSES } from './garden.js';
 import { BUD, SAPLING } from '../flowers/flowers.js';
@@ -21,7 +27,8 @@ import { refreshWeather, weather } from './weather.js';
 import { fmtDateShort } from './time.js';
 
 const SOIL = 18, TOP = 78, FOOT = 12; // Tiefe der Erde, Himmel über und Platz unter der Insel
-const STEP = 125; // ms je Bild
+const STEP = 1000 / BEAT; // ms je Bild für alles, was nicht gleitet
+const GLIDE = 12; // mindestens so viele ms zwischen zwei Bildern der Tiere: 60 bis 80 je Sekunde, auch an schnelleren Bildschirmen
 
 /** Mitte eines Feldes, gemessen von der Ecke, an der Feld 0,0 beginnt. Auch für Zwischenwerte. */
 const iso = (c, r) => [(c - r) * 16, (c + r) * 8 + 8];
@@ -147,7 +154,7 @@ function walk(id, b, g, dt, now) {
     if (d <= go) { Object.assign(w, w.to, { to: null, wait: between(MOVES[id].rest) }); } else { w.c += (w.to.c - w.c) * go / d; w.r += (w.to.r - w.r) * go / d; }
   } else if ((w.wait -= dt) <= 0) w.to = goal(id, b, g, w);
   const m = MOVES[id], moving = !!w.to, beat = Math.floor(now / 180) % 2;
-  const lift = m.fly ? m.fly + (m.perch && !moving ? 0 : Math.round(Math.sin(now / 420) * 2)) : m.hop && moving ? Math.round(Math.abs(Math.sin(now / 170)) * m.hop) : 0;
+  const lift = m.fly ? m.fly + (m.perch && !moving ? 0 : Math.sin(now / 420) * 2) : m.hop && moving ? Math.abs(Math.sin(now / 170)) * m.hop : 0;
   return { c: w.c, r: w.r, lift, flip: w.flip, frame: m.fly && !m.perch ? beat : moving ? (id === 'grashuepfer' ? +(lift > 1) : beat) : 0 };
 }
 
@@ -171,6 +178,7 @@ const SPARK = 900;
 
 let cursor = { c: 4, r: 4 }, nth = 0; // Feld und Landstück für die Bedienung mit der Tastatur
 let cam = 0; // so weit ist die Insel zur Seite gezogen
+let nr = 0; // Nummern der Tierbilder, um Änderungen zu erkennen
 
 class SpielInsel extends HTMLElement {
   connectedCallback() {
@@ -181,8 +189,14 @@ class SpielInsel extends HTMLElement {
     this.scene = scene();
     this.back = scenery();
     this.label();
-    this.cv = document.createElement('canvas');
-    this.replaceChildren(this.cv);
+    const stack = document.createElement('div'), back = document.createElement('div'), front = document.createElement('div');
+    stack.className = 'p-stack'; back.className = front.className = 'p-layer';
+    this.cv = canvas(1, 1); this.zoo = canvas(1, 1);
+    stack.append(back, this.cv, this.zoo, front);
+    this.stack = stack;
+    this.view = new Backdrop(back, front);
+    this.style.setProperty('--ph', `${-(performance.now() / 1000).toFixed(2)}s`); // nach dem Neuzeichnen ziehen die Wolken an derselben Stelle weiter
+    this.replaceChildren(stack);
     this.still = matchMedia('(prefers-reduced-motion: reduce)').matches;
     this.size();
     this.live = new AbortController();
@@ -193,7 +207,7 @@ class SpielInsel extends HTMLElement {
       this.addEventListener('pointerleave', () => this.aim(null), opt);
     }
     this.addEventListener('keydown', (e) => this.key(e), opt);
-    addEventListener('rhythmus:weather', () => { this.scene = scene(); this.paint(); }, opt);
+    addEventListener('rhythmus:weather', () => { this.scene = scene(); if (this.stood) this.paint(); }, opt);
     refreshWeather();
     this.seen = true;
     this.eye = new IntersectionObserver(([x]) => { this.seen = x.isIntersecting; if (this.seen) this.loop(); });
@@ -205,7 +219,8 @@ class SpielInsel extends HTMLElement {
     this.loop();
   }
 
-  disconnectedCallback() { this.live.abort(); this.eye.disconnect(); this.ro.disconnect(); cancelAnimationFrame(this.raf); this.raf = null; }
+  disconnectedCallback() { this.live.abort(); this.eye.disconnect(); this.ro.disconnect(); this.rest(); }
+  rest() { cancelAnimationFrame(this.raf); clearTimeout(this.nap); this.raf = this.nap = null; }
 
   /** Jeder Bildpunkt wird auf ganze Gerätepixel vergrößert, nur so bleibt alles scharf. Kleiner als doppelt wird es nie. */
   size() {
@@ -218,9 +233,11 @@ class SpielInsel extends HTMLElement {
     cam = Math.max(-this.slack, Math.min(this.slack, cam));
     this.mx = Math.round(this.W / 2 - (f.x0 + f.x1) / 2);
     this.oy = TOP - f.y0;
+    const w1 = `${(this.W * s) / dpr}px`, h1 = `${(this.H * s) / dpr}px`;
     Object.assign(this.cv, { width: this.W, height: this.H });
-    this.cv.style.width = `${(this.W * s) / dpr}px`;
-    this.layer = new OffscreenCanvas(this.W, this.H);
+    Object.assign(this.zoo, { width: this.W * s, height: this.H * s });
+    for (const e of [this.cv, this.zoo, this.stack]) Object.assign(e.style, { width: w1, height: h1 });
+    this.view.size(this.W, this.H, TOP, s / dpr, this.back);
     this.classList.toggle('wide', this.slack > 0);
   }
 
@@ -251,76 +268,111 @@ class SpielInsel extends HTMLElement {
   busy(now) { return (born && now - born.t < GROW + STEP) || (risen && now - risen.t < RISE + STEP) || (spark && now - spark.t < SPARK + STEP); }
 
   loop() {
-    if (this.raf || !this.isConnected || !this.seen) return;
-    let last = performance.now();
+    if (this.raf || this.nap || !this.isConnected || !this.seen || !ready) return;
+    let last = performance.now(), beat = -1, calm = 0;
     const tick = (now) => {
       this.raf = null;
       if (!this.isConnected || !this.seen) return;
       const busy = this.busy(now);
       if (this.still && !busy) return;
-      if (now - last >= STEP || (busy && now - last >= 50)) { this.draw(now, Math.min(0.3, (now - last) / 1000)); last = now; }
-      this.raf = requestAnimationFrame(tick);
+      const b = Math.floor(now / (busy ? 50 : STEP));
+      if (b !== beat) { beat = b; if (this.view.beat(now, this.rim(now))) { this.scene = scene(); this.disc = this.view.disc; this.land(now); } else if (busy || this.was) this.land(now); this.was = busy; }
+      if (now - last >= GLIDE) { calm = this.animals(now, Math.min(0.1, (now - last) / 1000)) ? 0 : calm + 1; last = now; }
+      // Rührt sich gerade keines, genügt es, etwas seltener nachzusehen. Ganz ohne Tiere reicht der Takt des Glitzerns.
+      if (busy || calm < 2) this.raf = requestAnimationFrame(tick);
+      else this.nap = setTimeout(() => { this.nap = null; this.raf = requestAnimationFrame(tick); }, this.fauna.length ? 25 : STEP * 0.8);
     };
     this.raf = requestAnimationFrame(tick);
   }
 
-  /** Sofort neu malen, ohne dass sich etwas weiterbewegt */
-  paint() { if (ready) this.draw(performance.now(), 0); }
+  /** Alles sofort neu malen, ohne dass sich etwas weiterbewegt */
+  paint() {
+    if (!ready) return;
+    const now = performance.now();
+    this.land(now);
+    this.view.beat(this.still ? 0 : now, this.rim(this.still ? 0 : now, true));
+    this.disc = this.view.disc;
+    this.last = null;
+    this.animals(now, 0);
+  }
 
-  /** Alles, was auf dem Boden steht oder fliegt, von hinten nach vorn */
-  things(now, dt) {
-    const out = [...this.board.placed.values()].map((p) => ({ z: p.c + p.r, p }));
-    const today = this.day();
+  /** Wer gerade unterwegs ist und wo, auf Gerätepixel gerundet */
+  awake(now, dt) {
+    const out = [], today = this.day();
     for (const a of this.board.animals) {
       // Wer heute erst gekommen ist, zeigt sich den ganzen Tag
       if (!awake(a, this.scene) && this.board.since[a.id] !== today) continue;
-      const w = walk(a.id, this.board, this.ground, this.still ? 0 : dt, now), pic = animal(a.id, this.still ? 0 : w.frame, w.flip), [x, y] = this.mid(w.c, w.r);
-      out.push({ z: w.c + w.r + 0.08, a, c: w.c, r: w.r, pic, x: Math.round(x - pic.width / 2), y: Math.round(y + 4 - pic.height - w.lift), foot: [Math.round(x), Math.round(y)], w: pic.width, lift: w.lift });
+      const w = walk(a.id, this.board, this.ground, this.still ? 0 : dt, now), pic = animal(a.id, this.still ? 0 : w.frame, w.flip), [x, y] = this.mid(w.c, w.r), grid = (v) => Math.round(v * this.zoom) / this.zoom;
+      out.push({ z: w.c + w.r + 0.08, a, c: w.c, r: w.r, pic, x: grid(x - pic.width / 2), y: grid(y + 4 - pic.height - w.lift), foot: [grid(x), grid(y)], w: pic.width, lift: w.lift });
     }
-    return out.sort((i, j) => i.z - j.z);
+    return out;
   }
 
   day() { const d = new Date(Date.now() - 4 * 3_600_000); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 
-  draw(now, dt) {
-    const g = this.layer.getContext('2d'), { W, H } = this, { placed, land } = this.board, taken = new Set(placed.keys()), dx = this.mx + cam;
+  /** Die Insel mit allem, was darauf wächst */
+  land(now) {
+    const g = this.cv.getContext('2d'), { W, H } = this, { placed, land } = this.board, taken = new Set(placed.keys()), dx = this.mx + cam;
     g.clearRect(0, 0, W, H);
-    const pic = landPic(land, this.ground, taken), set = (l, a = 1) => { g.globalAlpha = a; g.drawImage(l.pic, l.x0 + dx, l.y0 + this.oy); g.globalAlpha = 1; };
+    const pic = this.soil = landPic(land, this.ground, taken), set = (l, a = 1) => { g.globalAlpha = a; g.drawImage(l.pic, l.x0 + dx, l.y0 + this.oy); g.globalAlpha = 1; };
     const f = risen && !this.still ? (now - risen.t) / RISE : 1;
     if (f < 1) { const old = land.filter((p) => String(p) !== risen.plot); set(landPic(old, ground(placed, old), taken)); set(pic, Math.ceil(f * 8) / 8); } else set(pic);
     if (this.plan) this.fields(g, placed);
-    this.drawn = this.things(now, dt);
-    const faint = this.plan || this.open;
-    for (const t of this.drawn) {
-      if (t.p) this.plant(g, t.p, now);
-      else {
-        g.fillStyle = 'rgba(24,44,28,.25)';
-        const s = Math.max(2, (t.w >> 1) - (t.lift > 8 ? 2 : 1));
-        g.fillRect(t.foot[0] - s, t.foot[1] + 3, s * 2, 2);
-        g.globalAlpha = faint ? 0.5 : 1;
-        g.drawImage(t.pic, t.x, t.y);
-        g.globalAlpha = 1;
-      }
-    }
+    this.stood = [...placed.values()].map((p) => ({ z: p.c + p.r, p })).sort((i, j) => i.z - j.z);
+    for (const t of this.stood) this.plant(g, t.p, now);
     const aim = this.plan && this.aimed, img = aim && !placed.has(`${aim.c},${aim.r}`) && pics.get(this.plan);
     if (img) { const [x, y] = this.mid(aim.c, aim.r); g.globalAlpha = 0.8; g.drawImage(img, x - img.width / 2, y + 3 - img.height); g.globalAlpha = 1; }
-    const light = !faint && tint(this.scene.sun);
+    const light = this.light = !this.plan && !this.open && tint(this.scene.sun);
     if (light) { g.globalCompositeOperation = 'source-atop'; g.fillStyle = light; g.fillRect(0, 0, W, H); g.globalCompositeOperation = 'source-over'; }
-    if (!faint) for (const t of this.drawn) if (t.a) this.hint(g, t, now);
+    if (this.open) this.places(g);
+  }
 
-    const out = this.cv.getContext('2d'), time = this.still ? 0 : now;
-    out.clearRect(0, 0, W, H);
-    this.disc = backdrop(out, W, H, TOP, this.back, time);
-    if (this.back === 'meer') {
-      // Kleine Wellen an der Erde
-      out.fillStyle = 'rgba(255,255,255,.55)';
-      const beat = Math.floor(time / 700);
-      for (const [x, y] of pic.rim) { const k = rnd((x + 999) >> 2, beat, 12); if (k < 0.7) out.fillRect(x + dx, y + this.oy + (k < 0.3 ? 1 : 0), 1, 1); }
-    }
-    if (this.back === 'huegel' || this.back === 'berge') { out.fillStyle = 'rgba(8,20,24,.2)'; for (const [x, y] of pic.rim) out.fillRect(x + dx, y + this.oy, 1, 4); } // Schatten am Boden
-    out.drawImage(this.layer, 0, 0);
-    if (this.open) this.places(out);
-    if (this.back !== 'schlicht') falling(out, W, H, time);
+  /** Was am Rand der Insel auf die Landschaft fällt: im Meer kleine Wellen, auf Wiesen ein Schatten */
+  rim(now, fresh = false) {
+    return { fresh, draw: (g) => {
+      const { rim } = this.soil, dx = this.mx + cam;
+      if (this.back === 'meer') {
+        g.fillStyle = 'rgba(255,255,255,.55)';
+        const beat = Math.floor(now / 700);
+        for (const [x, y] of rim) { const k = rnd((x + 999) >> 2, beat, 12); if (k < 0.7) g.fillRect(x + dx, y + this.oy + (k < 0.3 ? 1 : 0), 1, 1); }
+      } else { g.fillStyle = 'rgba(8,20,24,.2)'; for (const [x, y] of rim) g.fillRect(x + dx, y + this.oy, 1, 4); }
+    } };
+  }
+
+  /** Die Tiere auf ihrer eigenen Ebene. Was vor ihnen steht, wird dort noch einmal darübergemalt und verdeckt sie so. */
+  animals(now, dt) {
+    const fauna = this.fauna = this.awake(now, dt), faint = this.plan || this.open;
+    const blink = Math.floor(now / 420) % 3, flash = spark && now - spark.t < SPARK ? now : 0;
+    const look = fauna.map((t) => [t.a.id, t.x, t.y, ...t.foot, pics.size].join()).join('|') + [fauna.map((t) => (t.pic.key ??= ++nr)), blink, flash, this.light, cam];
+    if (look === this.last) return false; // nichts hat sich gerührt
+    this.last = look;
+    const list = this.drawn = [...this.stood, ...fauna].sort((i, j) => i.z - j.z); // von hinten nach vorn
+    fauna.sort((i, j) => i.z - j.z);
+    const g = this.zoo.getContext('2d'), s = this.zoom;
+    g.setTransform(s, 0, 0, s, 0, 0);
+    g.imageSmoothingEnabled = false;
+    for (const [x, y, w, h] of this.dirty || []) g.clearRect(x, y, w, h);
+    const areas = fauna.map((t) => { const y = Math.min(t.y, t.foot[1]), h = Math.max(t.y + t.pic.height, t.foot[1] + 5) - y; return [Math.floor(t.x) - 1, Math.floor(y) - 1, t.w + 3, Math.ceil(h) + 3]; });
+    this.dirty = areas.map(([x, y, w, h]) => [x - 20, y - 20, w + 40, h + 40]); // ringsum Platz fürs Funkeln
+    fauna.forEach((t, i) => {
+      const [ax, ay, aw, ah] = areas[i], n = Math.max(2, (t.w >> 1) - (t.lift > 8 ? 2 : 1));
+      g.fillStyle = 'rgba(24,44,28,.25)';
+      g.fillRect(t.foot[0] - n, t.foot[1] + 3, n * 2, 2);
+      g.globalAlpha = faint ? 0.5 : 1;
+      g.drawImage(t.pic, t.x, t.y);
+      g.globalAlpha = 1;
+      if (faint) return;
+      for (let k = list.indexOf(t) + 1; k < list.length; k++) {
+        const p = list[k].p, img = p && pics.get(p.plant.id);
+        if (!img || p.key === born?.key) continue;
+        const [mx, my] = this.mid(p.c, p.r), px = mx - img.width / 2, py = my + 3 - img.height;
+        const x0 = Math.max(ax, px), y0 = Math.max(ay, py), x1 = Math.min(ax + aw, px + img.width), y1 = Math.min(ay + ah, py + img.height);
+        if (x1 > x0 && y1 > y0) g.drawImage(img, x0 - px, y0 - py, x1 - x0, y1 - y0, x0, y0, x1 - x0, y1 - y0);
+      }
+    });
+    if (this.light && areas.length) { g.beginPath(); for (const a of areas) g.rect(...a); g.globalCompositeOperation = 'source-atop'; g.fillStyle = this.light; g.fill(); g.globalCompositeOperation = 'source-over'; }
+    if (!faint) for (const t of fauna) this.hint(g, t, now);
+    return true;
   }
 
   /** Noch nicht entdeckt: ein kleines Funkeln über dem Tier. Gerade entdeckt: Funken ringsum. */

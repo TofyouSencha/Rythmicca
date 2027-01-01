@@ -13,6 +13,7 @@ import * as tasks from './views/tasks.js';
 import * as review from './views/review.js';
 import * as settings from './views/settings.js';
 import * as spiel from './views/spiel.js';
+import './pixelsky.js'; // der Himmel auf „Heute“ als Pixelbild
 import { gameOn } from './spiel.js';
 import { initTimer, openTimer, timerRunning } from './views/timer.js';
 import { complete } from './views/common.js';

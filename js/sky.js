@@ -16,13 +16,13 @@ import { getState } from './store.js';
 import { icon } from './ui.js';
 import { bed, planted } from './garden.js';
 import { weather, refreshWeather } from './weather.js';
-import { PREFIX } from './env.js';
+import { BETA, PREFIX } from './env.js';
 import { wetness, puddlesAt, puddlesHtml } from './puddles.js';
 import { meteorNight, nightDate } from './meteors.js';
 
 const PAUSE_KEY = `${PREFIX}skyPaused`;
-const paused = () => localStorage.getItem(PAUSE_KEY) === '1';
-const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+export const paused = () => localStorage.getItem(PAUSE_KEY) === '1';
+export const still = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // Sonnenhöhe -> Himmel oben, Himmel am Horizont, Hügel hinten, Hügel vorn
 const COLORS = [
@@ -101,11 +101,11 @@ let seq = 0;
 
 // Uhr der Dauerbewegungen: Angehalten steht sie, danach geht es an derselben Stelle weiter
 let held = paused() ? 0 : null, lag = 0;
-const motion = () => held ?? performance.now() - lag;
+export const motion = () => held ?? performance.now() - lag;
 function hold(on) { if (on) held = motion(); else { lag = performance.now() - held; held = null; } }
 const setPhase = (el) => el.style.setProperty('--ph', `${-(motion() / 1000).toFixed(2)}s`);
 /** Attribute, `$stil` und `text` setzen, aber nur, was sich geändert hat */
-function put(el, props) {
+export function put(el, props) {
   const kept = (el.kept ??= {});
   for (const k in props) {
     const v = String(props[k]);
@@ -129,13 +129,14 @@ function meteors(n, W, H, fill, rx = 0.66, ry = -0.5) {
 }
 const TAIL = (id) => `<linearGradient id="${id}"><stop offset="0" stop-color="#CFE0FF" stop-opacity="0"/><stop offset="1" stop-color="#fff"/></linearGradient>`;
 /** Dasselbe als Hintergrund für den Hinweis auf „Heute“ */
-export const meteorArt = () => `<svg class="met-art${paused() ? ' paused' : ''}" viewBox="0 0 600 150" preserveAspectRatio="xMaxYMin slice" aria-hidden="true" style="--ph:${-(motion() / 1000).toFixed(2)}s">
-  <defs>${TAIL('met-art')}</defs>${STARS.map((s) => `<circle cx="${(s.x * 600).toFixed(0)}" cy="${(s.y * 150).toFixed(0)}" r="${s.r.toFixed(2)}" fill="#fff" opacity=".5"/>`).join('')}${meteors(7, 600, 130, 'url(#met-art)', 0.75, -0.8)}</svg>`;
+export const meteorArt = () => (BETA ? '<px-meteors class="met-art"></px-meteors>' : `<svg class="met-art${paused() ? ' paused' : ''}" viewBox="0 0 600 150" preserveAspectRatio="xMaxYMin slice" aria-hidden="true" style="--ph:${-(motion() / 1000).toFixed(2)}s">
+  <defs>${TAIL('met-art')}</defs>${STARS.map((s) => `<circle cx="${(s.x * 600).toFixed(0)}" cy="${(s.y * 150).toFixed(0)}" r="${s.r.toFixed(2)}" fill="#fff" opacity=".5"/>`).join('')}${meteors(7, 600, 130, 'url(#met-art)', 0.75, -0.8)}</svg>`);
 
 const LOW_SUN = 1.25; // nah am Horizont wirkt die Sonne größer
 const circle = (r) => `M${-r} 0a${r} ${r} 0 1 1 ${2 * r} 0a${r} ${r} 0 1 1 ${-2 * r} 0Z`;
 
-class SkyView extends HTMLElement {
+/** In der Beta zeichnet js/pixelsky.js dasselbe als Pixelbild: Es ersetzt `art`, `wire`, `layout`, `buildWeather`, `marks` und `paint`. */
+export class SkyView extends HTMLElement {
   connectedCallback() {
     if (!this.svg) this.build();
     this.intro = !alive && performance.now() - lastSeen > 1500 && !still() && !paused() && document.visibilityState === 'visible';
@@ -167,7 +168,28 @@ class SkyView extends HTMLElement {
     // Dauerbewegungen laufen nach jedem Neuzeichnen der Seite an derselben Stelle weiter
     setPhase(this);
     const id = `sky${++seq}`;
-    this.innerHTML = `
+    this.innerHTML = `${this.art(id)}
+      <span class="s-lbl from"></span><span class="s-lbl to"></span>
+      <button type="button" class="s-pause"></button>`;
+    this.svg = this.firstElementChild;
+    this.gid = id;
+    const refs = {};
+    this.el = (c) => (refs[c] ??= this.querySelector(c));
+    this.wire(id);
+    const btn = this.el('.s-pause');
+    const show = () => {
+      this.classList.toggle('paused', paused());
+      btn.innerHTML = icon(paused() ? 'play' : 'pause', 14);
+      btn.setAttribute('aria-label', paused() ? 'Himmelsanimation starten' : 'Himmelsanimation anhalten');
+      btn.title = btn.getAttribute('aria-label');
+    };
+    btn.addEventListener('click', () => { localStorage.setItem(PAUSE_KEY, paused() ? '0' : '1'); hold(paused()); show(); });
+    show();
+  }
+
+  /** Die Teile des Bildes, von hinten nach vorn */
+  art(id) {
+    return `
       <svg role="img" focusable="false">
         <defs>
           <linearGradient id="${id}-g" x1="0" y1="0" x2="0" y2="1"><stop offset="0"/><stop offset=".62"/><stop offset="1"/></linearGradient>
@@ -196,25 +218,13 @@ class SkyView extends HTMLElement {
         <g class="w-all"></g>
       </svg>
       ${bed(planted([today()]), matchMedia('(min-width: 1560px)').matches ? 2 : 1.5)}
-      <svg class="s-fall" aria-hidden="true"></svg>
-      <span class="s-lbl from"></span><span class="s-lbl to"></span>
-      <button type="button" class="s-pause"></button>`;
-    this.svg = this.firstElementChild;
-    this.gid = id;
-    const refs = {};
-    this.el = (c) => (refs[c] ??= this.querySelector(c));
+      <svg class="s-fall" aria-hidden="true"></svg>`;
+  }
+
+  wire(id) {
     this.stops = [...this.querySelectorAll(`#${id}-g stop`)]; this.waterStops = [...this.querySelectorAll(`#${id}-w stop`)];
     const box = this.el('.s-wet');
     box.addEventListener('animationend', (e) => { if (e.target === box) box.classList.remove('form'); });
-    const btn = this.el('.s-pause');
-    const show = () => {
-      this.classList.toggle('paused', paused());
-      btn.innerHTML = icon(paused() ? 'play' : 'pause', 14);
-      btn.setAttribute('aria-label', paused() ? 'Himmelsanimation starten' : 'Himmelsanimation anhalten');
-      btn.title = btn.getAttribute('aria-label');
-    };
-    btn.addEventListener('click', () => { localStorage.setItem(PAUSE_KEY, paused() ? '0' : '1'); hold(paused()); show(); });
-    show();
   }
 
   /** Feste Teile an die aktuelle Größe anpassen */
@@ -312,8 +322,6 @@ class SkyView extends HTMLElement {
     this.y = (alt) => yH - Math.max(alt, -90) * k;
     this.discY = (alt) => this.y(alt) + sink * (1 - clamp((alt - RISE_ALT) / 3, 0, 1)) ** 2;
     this.x = (t) => pad + clamp(t, 0, 1) * (W - 2 * pad);
-    const d = s.pts.map((a, i) => `${i ? 'L' : 'M'}${this.x(i / (s.pts.length - 1)).toFixed(1)} ${Math.min(this.y(a), this.H + 20).toFixed(1)}`).join('');
-    put(this.el('.s-arc'), { d });
 
     // Beschriftung
     const [a, b] = s.day ? ['↑', '↓'] : ['↓', '↑'];
@@ -334,6 +342,15 @@ class SkyView extends HTMLElement {
     const times = s.polar ? '' : `. ${word(s.day)} ${clock(s.start)}, ${word(!s.day)} ${clock(s.end)}`;
     put(this.svg, { 'aria-label': `${skyText(s)}${times}${now ? `. Wetter: ${now}` : ''}` });
 
+    this.marks(s);
+    if (this.intro) { this.intro = false; this.play(); } else if (!this.playing) this.paint(s.ts);
+  }
+
+  /** Was für den ganzen Tag bzw. die ganze Nacht gleich bleibt: Bahn, Sternschnuppen, Mondphase */
+  marks(s) {
+    const { W, yH, r } = this;
+    put(this.el('.s-arc'), { d: s.pts.map((a, i) => `${i ? 'L' : 'M'}${this.x(i / (s.pts.length - 1)).toFixed(1)} ${Math.min(this.y(a), this.H + 20).toFixed(1)}`).join('') });
+
     // Sternschnuppen nur in besonderen Nächten, je nach Stärke mehr oder weniger
     const m = meteorNight(nightDate(s.ts, this.pos), this.pos);
     redraw(this.el('.s-meteors'), m ? meteors(clamp(Math.round(m.rate / 10), 4, 9), W, yH, `url(#${this.gid}-tail)`) : '');
@@ -342,8 +359,6 @@ class SkyView extends HTMLElement {
     const flip = (s.phase.p > 0.5) !== (this.pos.lat < 0) ? 'scale(-1 1)' : '';
     put(this.el('.s-mlit'), { d: moonPath(s.phase.p, r), transform: flip });
     this.disc = s.day ? { d: circle(r), flip: '' } : { d: moonPath(s.phase.p, r), flip };
-
-    if (this.intro) { this.intro = false; this.play(); } else if (!this.playing) this.paint(s.ts);
   }
 
   /** Beim Öffnen im Zeitraffer vom Beginn des Tages bzw. der Nacht bis jetzt */
@@ -431,4 +446,4 @@ class SkyView extends HTMLElement {
     });
   }
 }
-customElements.define('sky-view', SkyView);
+if (!BETA) customElements.define('sky-view', SkyView);
