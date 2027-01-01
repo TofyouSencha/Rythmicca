@@ -24,7 +24,7 @@ assert.deepEqual(rule['default-src'], ["'none'"]);
 assert.ok(!/'unsafe-(inline|eval)'/.test(rule['script-src'].join(' ')), 'Skripte nur aus eigenen Dateien');
 
 // Jede Adresse, die die App abruft, ist erlaubt (Links zum Anklicken und Seitenwechsel zählen nicht)
-const LINKS = ['aistudio.google.com', 'github.com', 'accounts.google.com/o/oauth2', 'open-meteo.com'];
+const LINKS = ['aistudio.google.com', 'github.com', 'accounts.google.com/o/oauth2', 'open-meteo.com', 'www.nabu.de/', 'www.planet-wissen.de/']; // die letzten beiden: Quellen der Steckbriefe
 const allowed = [...rule['connect-src'], ...rule['script-src']].filter((x) => x.startsWith('https://'));
 for (const [f, src] of js) {
   for (const [url] of src.matchAll(/https:\/\/[a-z][^'"` )<]*/g)) {

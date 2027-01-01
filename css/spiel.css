@@ -1,10 +1,19 @@
 /* Das Spiel (nur in der Beta): js/views/spiel.js und js/insel.js */
 spiel-insel { display: block; outline: none; -webkit-tap-highlight-color: transparent; }
-spiel-insel canvas { display: block; margin: 0 auto; image-rendering: pixelated; }
-spiel-insel[plan] { cursor: crosshair; }
+spiel-insel canvas { display: block; margin: 0 auto; image-rendering: pixelated; border-radius: 22px; }
+spiel-insel.wide { touch-action: pan-y; cursor: grab; user-select: none; }
+spiel-insel[plan], spiel-insel[grow] { cursor: crosshair; }
 #view spiel-insel:focus-visible { outline: none; }
-spiel-insel:focus-visible canvas { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 20px; }
-.ga-isle { margin: 0 -16px; }
+spiel-insel:focus-visible canvas { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ga-isle { position: relative; }
+.ga-scene {
+  position: absolute; right: 10px; top: 10px; display: inline-flex; align-items: center; gap: 6px; min-height: 34px; padding: 0 12px; border: 0; border-radius: var(--round); cursor: pointer;
+  background: color-mix(in srgb, var(--surface) 78%, transparent); color: var(--ink); font: 600 13px/1 var(--font);
+}
+.ga-scene::after { content: ''; position: absolute; inset: -7px; } /* größere Fläche zum Antippen */
+.ga-new { display: flex; margin: 0 auto 16px; }
+.ga-land { max-width: 300px; margin: 0 auto 18px; text-align: center; font-size: 13px; color: var(--muted); }
+.ga-land i { display: block; height: 6px; margin-bottom: 6px; border-radius: 3px; background: linear-gradient(var(--accent) 0 0) 0 / calc(var(--p) * 100%) 100% no-repeat var(--surface-2); }
 .ga-line { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 52px; padding: 4px 6px; text-align: center; color: var(--ink-2); }
 .ga-line span { min-width: 0; overflow-wrap: anywhere; }
 .ga-line .btn { flex: none; }
@@ -18,26 +27,36 @@ spiel-insel:focus-visible canvas { outline: 2px solid var(--accent); outline-off
 .ga-pick button.on { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent-soft); }
 .ga-pick b { position: absolute; top: 4px; right: 4px; min-width: 20px; padding: 1px 5px; border-radius: var(--round); background: var(--surface); color: var(--ink); font-size: 12px; font-weight: 600; }
 .ga-animals { display: grid; grid-template-columns: repeat(auto-fill, minmax(76px, 1fr)); gap: 14px 6px; margin: 0; padding: 0; list-style: none; }
-.ga-animals li { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ga-animals li, .ga-animals button { display: flex; flex-direction: column; align-items: center; text-align: center; }
+.ga-animals button { width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .ga-animals i { display: grid; place-items: center; width: 100%; height: 60px; border-radius: 18px; background: var(--surface-2); }
-.ga-animals .on i { background: var(--mw-2); }
+.ga-animals .on i { background: #7fae8c; } /* in beiden Designs hell genug für dunkles Fell */
+.ga-animals .here i { box-shadow: inset 0 0 0 2px var(--accent-soft); }
 .ga-animals img { width: auto; height: auto; zoom: 3; }
 .ga-animals li:not(.on) img { filter: brightness(0); opacity: .22; }
 [data-theme="dark"] .ga-animals li:not(.on) img { filter: brightness(0) invert(1); opacity: .2; }
 .ga-animals b { margin-top: 5px; font-size: 13px; font-weight: 600; }
 .ga-animals li:not(.on) b { color: var(--muted); }
 .ga-animals span { font-size: 12px; line-height: 1.3; color: var(--muted); }
+.ga-portrait { display: grid; place-items: end center; height: 132px; padding-bottom: 20px; border-radius: 20px; background: linear-gradient(#a9cbdc 66%, #7fae8c 66%); }
+.ga-portrait img { width: auto; height: auto; zoom: 6; }
+.ga-board h3 { margin: 18px 0 6px; font-size: 15px; }
+.ga-board dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; margin: 0; }
+.ga-board dt { color: var(--muted); }
+.ga-board dd { margin: 0; }
+.ga-board ul { margin: 0 0 12px; padding-left: 18px; }
+.ga-board li + li { margin-top: 5px; }
 .ga-info { display: flex; align-items: center; gap: 16px; }
 .ga-info .px { flex: none; }
 .ga-week .ga-link { display: block; padding: 4px 0 calc(100px + env(safe-area-inset-bottom)); text-align: center; text-decoration: none; }
 .ga-week .btn { margin-top: 4px; }
-/* Sechs Punkte in der unteren Leiste */
-/* Jeder Punkt so breit wie sein Wort, der Rest wird verteilt: passt mit jeder Schrift */
-.tabbar:has(> :nth-child(6)) { display: flex; padding: 6px 4px; gap: 0; }
-.tabbar:has(> :nth-child(6)) a { flex: 1 1 auto; padding-inline: 2px; }
+/* Sechs Punkte in der unteren Leiste: Jeder Punkt so breit wie sein Wort, der Rest wird verteilt: passt mit jeder Schrift */
+@media (max-width: 959.98px) {
+  .tabbar:has(> :nth-child(6)) { display: flex; padding: 6px 4px; gap: 0; }
+  .tabbar:has(> :nth-child(6)) a { flex: 1 1 auto; padding-inline: 2px; }
+}
 @media (max-width: 400px) { .tabbar:has(> :nth-child(6)) a { font-size: 10px; } }
 @media (min-width: 960px) {
-  .ga-isle { margin: 0; }
   .ga-week .ga-link { padding-bottom: 28px; }
 }
 @media (min-width: 1100px) {

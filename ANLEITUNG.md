@@ -180,9 +180,12 @@ Daten überall gleich.
 - **Bäume:** Für eine **große** Aufgabe, also eine wichtige oder eine mit mindestens zwei Schritten, pflanzt du einen Baum: Eiche, Birke oder Fichte. Noch einen gibt es, wenn
   in einer Woche jede geplante Gewohnheit abgehakt ist. Er steht in der Wochenwiese.
 - **Spiel (nur in der Beta):** Alles Abgehakte der letzten 14 Tage und alles Neue liegt als Pflanze in einem Korb. Wähle eine
-  aus und tippe auf ein Feld der kargen Insel. Der Boden wird grün, und nach und nach kehren acht Tiere zurück. Tippe eine
-  Pflanze an, um zu sehen, wofür sie steht, oder um sie umzusetzen. Nimmst du ein Häkchen zurück, verschwindet die Pflanze,
-  die Tiere bleiben. In **Woche** steht die Insel dort, wo sonst die Wiese ist. Ausschalten: Einstellungen → Darstellung.
+  aus und tippe auf ein Feld der kargen Insel. Der Boden wird grün, und nach und nach kehren acht Tiere zurück. In der Liste
+  „Tiere“ sind sie zuerst nur Umrisse. Tippe ein Tier auf der Insel an, dann ist es entdeckt und bekommt Farbe. Ein Tipp in
+  der Liste öffnet danach seinen Steckbrief. Tippe eine Pflanze an, um zu sehen, wofür sie steht, oder um sie umzupflanzen.
+  Nimmst du ein Häkchen zurück, verschwindet die Pflanze, die Tiere bleiben. Sind drei Viertel der Felder bewachsen, gibt es
+  **neues Land**: 5 × 5 Felder, und du wählst, wo sie anliegen. Wird die Insel breiter als der Bildschirm, zieh sie zur Seite.
+  Der Himmel zeigt Sonne, Mond und Wetter wie auf „Heute“. Den **Hintergrund** wechselt der Knopf oben rechts im Bild. In **Woche** steht die Insel dort, wo sonst die Wiese ist. Ausschalten: Einstellungen → Darstellung.
   **Daten neu holen** ganz oben füllt den Korb mit dem, was du in der Hauptversion abgehakt hast. Die Insel bleibt stehen.
 - **Wetter:** Der Himmel auf „Heute“ zeigt Wolken, Regen, Schnee oder Gewitter an deinem Ort. Dafür muss unter
   Einstellungen → Ort für Himmel und Wetter ein Ort stehen. Die Daten kommen von Open-Meteo, das dabei nur den

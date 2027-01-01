@@ -10,7 +10,7 @@ let bad = 0; const ok = (c, m, x = '') => { if (!c) bad++; console.log(c ? '✓'
 const clock = (hour) => `{const RD=Date; const t0=performance.now(); const base=new RD(2026,5,18,${hour},0).getTime(); Date=class extends RD{constructor(...a){a.length?super(...a):super(Date.now())} static now(){return Math.floor(base+performance.now()-t0)}};}`;
 const H = `const S=await import('/beta/js/store.js'),L=await import('/beta/js/logic.js'),T=await import('/beta/js/time.js'),P=await import('/beta/js/spiel.js'); const w=ms=>new Promise(r=>setTimeout(r,ms)); const $=(q,e=document)=>e.querySelector(q),$$=(q,e=document)=>[...e.querySelectorAll(q)]; const dlg=()=>$('dialog[open]');
   const isle=()=>$('#view spiel-insel'), line=()=>$('.ga-line').textContent.trim(), n=()=>P.board().placed.size;
-  const pos=(c,r,up=0)=>{const b=$('canvas',isle()).getBoundingClientRect(),k=b.width/336; return [b.left+(168+(c-r)*16)*k,b.top+(44+(c+r)*8+8-up)*k]};
+  const pos=(c,r,up=0)=>{const e=isle(),[x,y]=e.client(c,r); return [x,y-up*e.cv.clientHeight/e.H]};
   const tap=async(c,r,up)=>{const [x,y]=pos(c,r,up); isle().dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:x,clientY:y,detail:1})); await w(120)};
   const choose=async(id)=>{$('[data-act=choose][data-id="'+id+'"]').click(); await w(80)};`;
 const DATA = `const now=Date.now(), day=864e5; const add=(id,o)=>S.put('tasks',id,{id,title:o.title||id,dur:30,important:false,done:true,doneAt:now-3600e3,createdAt:1,...o});
@@ -25,8 +25,9 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   await p.ev(SEED.replaceAll("'/js/", "'/beta/js/").replaceAll('__N__', '1').replaceAll('__M__', '4') + `S.setSettings({theme:'${theme}'}); S.setMeta({onboarded:true});` + DATA);
   await sleep(300); await p.ev(`location.hash='#/spiel'`); await sleep(200); await p.S('Page.reload'); await sleep(1100);
   let r;
-  r = await p.ev(H + `const b=$('canvas',isle()).getBoundingClientRect(); return [$('#view h1').textContent,$$('.tabbar a').length,$$('.tabbar a').every(a=>a.scrollWidth<=a.clientWidth+1),line(),n(),$$('.ga-animals li.on').length,$$('.ga-pick button').length,(b.width*devicePixelRatio/336)%1<.01,b.left>=0&&b.right<=innerWidth,document.documentElement.scrollWidth<=innerWidth]`);
-  ok(r.slice(0, 4).join() === `Spiel,6,true,Wähle eine Pflanze aus dem Korb.` && r[4] === 0 && r[5] === 0 && r[6] === 12 && r.slice(7).every(Boolean), t('eigener Menüpunkt, karge Insel, voller Korb, scharf und ganz im Bild'), r); await p.shot(`${SHOTS}spiel-${w}-a.png`);
+  r = await p.ev(H + `const b=$('canvas',isle()).getBoundingClientRect(); return [$('#view h1').textContent,$$('.tabbar a').length,$$('.tabbar a').every(a=>a.scrollWidth<=a.clientWidth+1),line(),n(),$$('.ga-animals li.on').length,$$('.ga-pick button').length,Math.abs(b.width*devicePixelRatio/$('canvas',isle()).width-isle().zoom)<.01&&isle().zoom>=(innerWidth<800?3:2),b.left>=0&&b.right<=innerWidth,document.documentElement.scrollWidth<=innerWidth]`);
+  ok(r.slice(0, 4).join() === `Spiel,6,true,Wähle eine Pflanze aus dem Korb.` && r[4] === 0 && r[5] === 0 && r[6] === 12 && r.slice(7).every(Boolean), t('eigener Menüpunkt, karge Insel, voller Korb, scharf und ganz im Bild'), r);
+  r = await p.ev(H + `const v=q=>{const e=$(q); return !!e&&e.getClientRects().length>0}; return [v('.tabbar'),v('.side nav')||v('#side-nav')]`); ok(r[0] === mob && r[1] === !mob, t('nur eine Menüleiste'), r); await p.shot(`${SHOTS}spiel-${w}-a.png`);
   if (mob) { // auch mit einer breiten Schrift (Verdana, auf GitHub DejaVu) passt jedes Wort in die Leiste
     r = await p.ev(H + `const bar=$('.tabbar'); bar.style.fontFamily='Verdana,"DejaVu Sans"'; const a=$$('a',bar), b=bar.getBoundingClientRect(); const o=[a.every(x=>x.scrollWidth<=x.clientWidth+1),a.every(x=>{const q=x.getBoundingClientRect(); return q.left>=b.left&&q.right<=b.right}),a.map(x=>Math.round(x.getBoundingClientRect().width)).join(' ')]; return o`);
     ok(r[0] && r[1], t('die Leiste passt auch mit breiter Schrift'), r); await p.shot(`${SHOTS}spiel-${w}-f.png`); await p.ev(`document.querySelector('.tabbar').style.fontFamily=''`);
@@ -35,14 +36,21 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   r = await p.ev(H + `await choose('tulpe'); const a=isle().getAttribute('plan'); await tap(4,4); const b=[n(),line()]; await tap(4,4); return [a,...b,n(),$('.ga-pick .on b')?.textContent]`);
   ok(r[0] === 'tulpe' && r[1] === 1 && /^Gepflanzt für: .*Rückgängig$/.test(r[2]) && r[3] === 1 && r[4] === '3', t('Tulpe gepflanzt, besetztes Feld bleibt, wie es ist'), r);
   r = await p.ev(H + `if(dlg()){$('[data-act=__close]',dlg()).click(); await w(350)} const back=$('[data-act=undo]'); if(!back) return 'kein Rückgängig'; back.click(); await w(80); return n()`); ok(r === 0, t('Rückgängig'), r);
-  r = await p.ev(H + `await tap(0,0); await tap(9,9); await tap(0,9); await tap(9,0); return [n(),[...P.board().placed.keys()].join(' '),$('.ga-pick .on')?.dataset.id,line()]`);
-  ok(r[0] === 4 && r[1].split(' ').sort().join(' ') === '0,0 0,9 9,0 9,9' && !r[2] && /Gepflanzt|zurückgekehrt/.test(r[3]), t('alle vier Ecken treffen genau, danach ist diese Art aufgebraucht'), r);
-  ok(await p.ev(H + `return $$('.ga-animals li.on b').map(x=>x.textContent).join()`) === 'Marienkäfer', t('der Marienkäfer ist da'));
-  // Ansehen und umsetzen: Tipp auf die Blüte, nicht nur auf den Boden
+  r = await p.ev(H + `await tap(0,0); await tap(9,9); await tap(0,9); const first=[line(),$('.ga-pick .on')?.dataset.id]; await choose('tulpe'); await tap(9,0); return [n(),[...P.board().placed.keys()].join(' '),$('.ga-pick .on')?.dataset.id,...first]`);
+  ok(r[0] === 4 && r[1].split(' ').sort().join(' ') === '0,0 0,9 9,0 9,9' && !r[2] && /^Ein neues Tier ist da!/.test(r[3]) && !r[4], t('alle vier Ecken treffen genau, danach ist diese Art aufgebraucht'), r);
+  // Entdecken: erst nur ein Umriss, nach dem Antippen auf der Insel in Farbe, dann der Steckbrief
+  r = await p.ev(H + `return [$$('.ga-animals li.on').length,$$('.ga-animals li.here').length,$('.ga-animals li').textContent,$$('.ga-animals button').length]`);
+  ok(r.join() === '0,1,?da, tagsüber,0', t('der Marienkäfer ist da, aber noch ein Umriss'), r);
+  const hunt = (id) => `await w(200); const e=isle(), a=e.drawn.find(x=>x.a?.id==='${id}'); if(!a) return 'nicht unterwegs'; const b=e.cv.getBoundingClientRect(),k=b.width/e.W; e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:b.left+(a.x+a.w/2)*k,clientY:b.top+(a.y+a.pic.height/2)*k,detail:1})); await w(250);`;
+  r = await p.ev(H + hunt('marienkaefer') + `return [line(),$('.ga-animals li.on b')?.textContent]`); ok(r.join() === 'Marienkäfer entdeckt!Steckbrief,Marienkäfer', t('angetippt und entdeckt'), r);
+  r = await p.ev(H + `$('.ga-animals li.on button').click(); await w(350); const d=dlg(); return [$('h2',d).textContent,$('dl',d).textContent,$$('li',d).length,$('a',d).href,d.scrollWidth<=d.clientWidth]`);
+  ok(r[0] === 'Marienkäfer' && /Magalles GrüneKommt ab3 PflanzenUnterwegstagsüberEntdeckt.*Juni/.test(r[1]) && r[2] === 3 && /nabu\.de/.test(r[3]) && r[4], t('Steckbrief mit Spiel und Natur'), r); await p.shot(`${SHOTS}spiel-${w}-g.png`);
+  r = await p.ev(H + `$('[data-act=__close]',dlg()).click(); await w(350);` + hunt('marienkaefer') + `const o=!!dlg(); if(o) $('[data-act=__close]',dlg()).click(); await w(350); return o`); ok(r === true, t('noch einmal antippen öffnet den Steckbrief'), r);
+  // Ansehen und umpflanzen: Tipp auf die Blüte, nicht nur auf den Boden
   r = await p.ev(H + `await w(100); await tap(9,9,18); await w(350); const d=dlg(); if(!d) return ['kein Fenster']; const o=[$('h2',d).textContent,$('.ga-info p',d).textContent]; return o`);
   ok(/Anruf|Wäsche|Einkauf|Brief/.test(r[0]) && /^TulpeGeschafft am .*Juni/.test(r[1]), t('Blüte antippen zeigt, wofür sie steht'), r); await p.shot(`${SHOTS}spiel-${w}-b.png`);
-  r = await p.ev(H + `$('[data-act=move]',dlg()).click(); await w(450); const a=line(); await tap(6,6); return [a,P.board().placed.has('9,9'),P.board().placed.has('6,6'),n()]`);
-  ok(r.join() === 'Wohin soll Tulpe?Abbrechen,false,true,4', t('umgesetzt'), r);
+  r = await p.ev(H + `const m=$('[data-act=move]',dlg()).textContent; $('[data-act=move]',dlg()).click(); await w(450); const a=line(); await tap(6,6); return [m,a,P.board().placed.has('9,9'),P.board().placed.has('6,6'),n()]`);
+  ok(r.join() === 'Umpflanzen,Wohin soll Tulpe?Abbrechen,false,true,4', t('umgepflanzt'), r);
   r = await p.ev(H + `await tap(6,6); await w(350); $('[data-act=back]',dlg()).click(); await w(450); return [n(),P.board().animals.length]`); ok(r.join() === '3,1', t('zurück in den Korb, das Tier bleibt'), r);
   // Mit der Tastatur
   r = await p.ev(H + `await choose('lavendel'); isle().focus(); const k=x=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:x,bubbles:true,cancelable:true})); k('ArrowRight'); k('ArrowDown'); const a=isle().getAttribute('aria-label'); k('Enter'); await w(150); return [a,P.board().placed.get('5,5')?.plant.id,document.activeElement===isle()]`);
@@ -50,11 +58,32 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   // Viel pflanzen: Wiese, Wald, alle Tiere
   await p.ev(H + `const spots=[[2,2],[7,1],[1,6],[3,7],[8,4],[5,1],[6,8]]; let i=0; const all=()=>P.board().basket.flatMap(g=>g.items); for(const x of all().filter(x=>x.kind==='tree')) P.place(x.key,...spots[i++]);
     let f=0; for(const x of all().filter(x=>x.kind!=='tree')){ while(f<100&&(P.board().placed.has((f*37%100%10)+','+Math.floor((f*37%100)/10)))) f++; P.place(x.key,f*37%100%10,Math.floor((f*37%100)/10)); } dispatchEvent(new Event('rhythmus:refresh')); await w(1200);`);
-  r = await p.ev(H + `return [P.board().animals.length,$$('.ga-animals li.on').length,$('.ga-side .card').textContent.trim(),line()]`); ok(r[0] === 8 && r[1] === 8 && /^Korb\s*Leer/.test(r[2]), t('alle acht Tiere, Korb leer'), r); await p.shot(`${SHOTS}spiel-${w}-d.png`);
+  r = await p.ev(H + `return [P.board().animals.length,$$('.ga-animals li.on, .ga-animals li.here').length,$('.ga-side .card').textContent.trim(),line()]`); ok(r[0] === 8 && r[1] === 8 && /^Korb\s*Leer/.test(r[2]), t('alle acht Tiere, Korb leer'), r); await p.shot(`${SHOTS}spiel-${w}-d.png`);
   r = await p.ev(H + `const c=$('canvas',isle()), g=c.getContext('2d'), snap=()=>g.getImageData(0,0,c.width,c.height).data.join(); const a=snap(); await w(1500); return a!==snap()`); ok(r, t('die Tiere bewegen sich'));
+  // Hintergründe durchwählen
+  r = await p.ev(H + `const o=[], px=()=>{const c=$('canvas',isle()); return [...c.getContext('2d').getImageData(3,3,1,1).data].join(' ')+'|'+[...c.getContext('2d').getImageData(3,c.height-3,1,1).data].join(' ')}; for(let i=0;i<5;i++){ o.push([$('.ga-scene').textContent.trim(),px()]); $('.ga-scene').click(); await w(200); } return o`);
+  ok(r.map((x) => x[0]).join() === 'Meer,Hügel,Berge,Wolken,Schlicht' && new Set(r.map((x) => x[1])).size === 5 && r[4][1] === '0 0 0 0|0 0 0 0', t('fünf Hintergründe'), r);
+  r = await p.ev(H + `const e=isle(), d=e.disc, b=e.cv.getBoundingClientRect(), k=b.width/e.W; if(!d) return 'kein Gestirn'; e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:b.left+d.x*k,clientY:b.top+Math.max(1,d.y-d.r+1)*k,detail:1})); await w(100); return line()`);
+  ok(hour === 14 ? /^Sonne, Untergang um 21:\d\d$/.test(r) : /Mond|Sichel|Viertel|kein Gestirn/i.test(r), t('Sonne oder Mond wie auf Heute'), r);
   await p.S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await p.ev(`dispatchEvent(new Event('rhythmus:refresh'))`); await sleep(300);
   r = await p.ev(H + `const c=$('canvas',isle()), g=c.getContext('2d'), snap=()=>g.getImageData(0,0,c.width,c.height).data.join(); const a=snap(); await w(900); return a===snap()`); ok(r, t('bei „weniger Bewegung“ steht das Bild still'));
   await p.S('Emulation.setEmulatedMedia', { features: [] });
+  // Neues Land: erst wenn drei Viertel bewachsen sind
+  r = await p.ev(H + `return [$('.ga-land span')?.textContent,!!$('[data-act=grow]')]`); ok(r.join() === 'Noch 30 Pflanzen bis zu neuem Land,false', t('zeigt, wie weit es noch ist'), r);
+  await p.ev(H + `const now=Date.now(); for(let i=0;i<34;i++) S.put('tasks','n'+i,{id:'n'+i,title:'Neu '+i,dur:30,important:false,done:true,doneAt:now-3600e3,createdAt:1,flower:'tulpe'});
+    const free=P.fieldsOf(P.board().land).filter(([c,r])=>!P.board().placed.has(c+','+r)); P.board().basket.flatMap(g=>g.items).slice(0,30).forEach((x,i)=>P.place(x.key,...free[i])); dispatchEvent(new Event('rhythmus:refresh')); await w(300);`);
+  const plot = (x, y) => `{const e=isle(),[X,Y]=e.client(${x}*5+2,${y}*5+2); e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:X,clientY:Y,detail:1})); await w(200)}`;
+  r = await p.ev(H + `$('[data-act=grow]').click(); await w(200); return [line(),isle().open.length]`); ok(r.join() === 'Wo soll das neue Land hin?Abbrechen,8', t('acht Plätze zur Auswahl'), r); await p.shot(`${SHOTS}spiel-${w}-h.png`);
+  r = await p.ev(H + plot(2, 2) + `const a=P.board().fields; $('[data-act=stop]')?.click(); await w(100); $('[data-act=grow]')?.click(); await w(100);` + plot(-1, 0) + `const b=P.board().fields, c=line(); $('[data-act=undo]').click(); await w(150); return [a,b,c,P.board().fields]`);
+  ok(r.join() === '100,125,Deine Insel ist gewachsen! Rückgängig,100', t('Land anlegen und zurücknehmen'), r);
+  r = await p.ev(H + `$('[data-act=grow]').click(); await w(150);` + plot(2, 0) + `await w(1200); await choose('tulpe'); await tap(12,3); return [P.board().placed.get('12,3')?.plant.id,$('.ga-land span').textContent,document.documentElement.scrollWidth<=innerWidth]`);
+  ok(r.join() === 'tulpe,Noch 18 Pflanzen bis zu neuem Land,true', t('auf dem neuen Land gepflanzt'), r); await p.shot(`${SHOTS}spiel-${w}-i.png`);
+  // Sehr groß: seitlich ziehen, und danach zählt das Loslassen nicht als Antippen
+  r = await p.ev(H + `const k='rhythmicca-beta.spiel', s=JSON.parse(localStorage.getItem(k)), keep=JSON.stringify(s); s.land=[[2,0],[3,0],[4,0],[0,2],[0,3],[0,4]]; localStorage.setItem(k,JSON.stringify(s)); dispatchEvent(new StorageEvent('storage',{key:k,newValue:JSON.stringify(s)})); dispatchEvent(new Event('rhythmus:refresh')); await w(300);
+    const e=isle(), b=e.cv.getBoundingClientRect(), y=b.top+b.height/2, x=b.left+b.width/2, before=e.client(0,0)[0], n0=n(), f=(t,X,o)=>e.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:X,clientY:y,pointerId:1,button:0,buttons:1,...o})); e.setPointerCapture=()=>{}; f('pointerdown',x); f('pointermove',x-30); f('pointermove',x-60); f('pointerup',x-60); e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,clientX:x-60,clientY:y,detail:1})); await w(150);
+    const o=[e.slack,Math.round(before-isle().client(0,0)[0]),n()-n0,!!dlg(),document.documentElement.scrollWidth<=innerWidth]; localStorage.setItem(k,keep); dispatchEvent(new StorageEvent('storage',{key:k,newValue:keep})); dispatchEvent(new Event('rhythmus:refresh')); return o`);
+  ok(mob ? r[0] > 0 && Math.abs(r[1] - 60) < 3 && r[2] === 0 && !r[3] && r[4] : r[4] && !r[3], t('große Insel lässt sich ziehen'), r);
+  await p.ev(H + `$('[data-act=stop]')?.click()`);
   // Woche: Insel statt Wiese
   await p.ev(`location.hash='#/woche'`); await sleep(900);
   r = await p.ev(H + `const m=$('.meadow'); m.scrollIntoView({block:'end'}); await w(300); return [$('h2',m).textContent,!!$('spiel-insel canvas',m),!!$('.mw-land',m),/geschafft/.test($('.mw-head p',m).textContent),document.documentElement.scrollWidth<=innerWidth]`);

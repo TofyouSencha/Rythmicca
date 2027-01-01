@@ -56,7 +56,7 @@ assert.equal(P.board().placed.get('5,5').key, 'task|gerade');
 assert.ok(left().includes('task|heute'), 'sie liegt dann wieder im Korb');
 
 // ---------- Boden ----------
-const G = (list) => P.ground(new Map(list.map(([kind, c, r]) => [`${c},${r}`, { kind, c, r }]))).flat();
+const G = (list) => [...P.ground(new Map(list.map(([kind, c, r]) => [`${c},${r}`, { kind, c, r }]))).values()];
 const n = (g, v) => g.filter((x) => x === v).length;
 assert.equal(n(G([['grass', 4, 4]]), 1), 1);
 assert.equal(n(G([['mini', 4, 4]]), 1), 1);
@@ -95,7 +95,51 @@ for (let i = 0; i < 70; i++) done(`v${i}`, { flower: 'tulpe' });
 for (const k of left()) { if (P.board().placed.size === 100) break; put(k); }
 assert.equal(P.board().placed.size, 100);
 assert.ok(P.board().left > 0);
-assert.ok(P.ground(P.board().placed).flat().every(Boolean), 'alles grün');
+assert.ok([...P.ground(P.board().placed).values()].every(Boolean), 'alles grün');
+
+// ---------- Entdecken: erst nach dem Antippen in Farbe ----------
+assert.deepEqual(P.board().found, {}, 'da, aber noch unbekannt');
+assert.equal(P.discover('reh'), true);
+assert.equal(P.discover('reh'), false, 'nur einmal neu');
+assert.equal(P.discover('drache'), false);
+assert.deepEqual(Object.keys((await fresh()).board().found), ['reh'], 'bleibt gemerkt');
+for (const a of P.ANIMALS) {
+  assert.ok(a.facts.length >= 2 && a.when && a.likes.startsWith('mag '), a.id);
+  assert.match(a.more[1], /^https:\/\/www\.(nabu|planet-wissen)\.de\//);
+}
+
+// ---------- Neues Land ----------
+assert.equal(P.board().fields, 100);
+assert.deepEqual(P.growth(P.board()), { goal: 75, left: 0 }, 'ab drei Vierteln gibt es neues Land');
+assert.equal(P.spots(P.board().land).length, 8);
+assert.equal(P.addLand(2, 2), false, 'nicht nur über Eck');
+assert.equal(P.addLand(3, 0), false, 'nicht mit Abstand');
+assert.equal(P.addLand(0, 0), false, 'nicht doppelt');
+assert.equal(P.addLand(-1, 1), true);
+assert.equal(P.board().fields, 125);
+const spare = left()[0], other = left()[1];
+assert.deepEqual(P.place(spare, -5, 9), [], 'auf dem neuen Land lässt sich pflanzen');
+assert.equal(P.place(other, -6, 9), null); assert.equal(P.place(other, -1, 4), null, 'daneben nicht');
+assert.equal(P.dropLand(-1, 1), false, 'bewachsenes Land bleibt');
+assert.equal((await fresh()).board().placed.size, 101, 'steht auch nach dem Neustart');
+P.take(spare);
+assert.equal(P.dropLand(-1, 1), true, 'Rückgängig');
+assert.equal(P.dropLand(0, 0), false, 'der Anfang bleibt immer');
+assert.equal(P.board().fields, 100);
+P.addLand(2, 0); P.addLand(3, 0); // 150 Felder, 113 Pflanzen nötig
+assert.deepEqual(P.growth(P.board()), { goal: 113, left: 13 });
+assert.equal(P.addLand(4, 0), false, 'erst wieder pflanzen');
+{ // ganz groß: nie breiter als fünf Stücke, dann ist Schluss
+  const all = []; for (let x = -1; x < 4; x++) for (let y = 0; y < 5; y++) all.push([x, y]);
+  assert.equal(P.growth({ placed: new Map(), land: all }), null);
+  assert.equal(P.fieldsOf(all).length, 625);
+  assert.ok(P.spots([[0, 0], [1, 0], [0, 1], [1, 1], [2, 0], [3, 0], [4, 0]]).every(([x]) => x >= 0 && x < 5));
+}
+
+// ---------- Hintergrund ----------
+assert.equal(P.scenery(), 'meer');
+assert.deepEqual([1, 2, 3, 4, 5].map(() => P.nextScene()), ['Hügel', 'Berge', 'Wolken', 'Schlicht', 'Meer']);
+P.nextScene(); assert.equal((await fresh()).scenery(), 'huegel');
 
 // Nach „Alles zurücksetzen“ ist sie wieder karg
 const keep = mem.get(KEY);
@@ -114,8 +158,9 @@ for (let h = 0; h < 24; h += 0.5) assert.ok(see({ hour: h, sun: h > 7 && h < 17 
 // ---------- Kaputter Speicher ----------
 mem.set(KEY, '{kaputt');
 assert.equal((await fresh()).board().placed.size, 0);
-mem.set(KEY, JSON.stringify({ start: 'x', at: { 'task|heute': [3, 99], 'task|b2': [2, 2], x: null }, animals: { drache: t, reh: t } }));
+mem.set(KEY, JSON.stringify({ start: 'x', at: { 'task|heute': [3, 99], 'task|b2': [2, 2], x: null }, animals: { drache: t, reh: t }, found: { drache: t }, land: [[2, 0], [9, 9], 'x', [2, 0], null, [1, 0]], scene: 'toString' }));
 const m = (await fresh()).board();
 assert.deepEqual([[...m.placed.keys()], m.animals.map((a) => a.id)], [['2,2'], ['reh']]);
+assert.deepEqual([m.fields, m.found], [125, {}], 'loses Land fällt weg');
 
 console.log('✓ Spiel: alle Prüfungen bestanden');

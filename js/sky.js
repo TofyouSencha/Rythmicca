@@ -26,8 +26,8 @@ const COLORS = [
   [12, '#5C9FDC', '#CFE5F2', '#447262', '#2C5145'],
   [35, '#4692D8', '#BFE1F6', '#4A7D67', '#305A4A'],
 ];
-const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-function colors(alt) {
+export const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+export function colors(alt) {
   let i = COLORS.findIndex((c) => c[0] > alt);
   if (i === 0) return COLORS[0].slice(1);
   if (i < 0) return COLORS[COLORS.length - 1].slice(1);
@@ -38,13 +38,13 @@ function colors(alt) {
   });
 }
 /** Bei dichter Bewölkung wird der Himmel grauer und dunkler. `f` = 0 (klar) bis 1 (bedeckt) */
-function overcast(color, f, dim) {
+export function overcast(color, f, dim) {
   if (!f) return color;
   const c = color[0] === '#' ? rgb(color) : color.match(/\d+/g).map(Number);
   const l = (c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11) * dim;
   return `rgb(${c.map((v, i) => Math.round(v + (l * [0.95, 0.99, 1.06][i] - v) * f * 0.85)).join(' ')})`;
 }
-const mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
+export const mix = (a, b, f) => a.map((v, i) => Math.round(v + (b[i] - v) * f));
 const css = (c) => `rgb(${c.join(' ')})`;
 const frac = (v) => v - Math.floor(v);
 const clock = (ts) => fmtClock(ts + 30_000); // auf die Minute gerundet
@@ -82,7 +82,7 @@ const STARS = Array.from({ length: 46 }, (_, i) => {
 
 // Wolkenfarbe am Tag je Wetter; nachts mischt sie sich mit dem Himmel, bleibt aber deckend
 const CLOUD_DAY = { storm: '#98A2B5', rain: '#D5DCE6', snow: '#D5DCE6', fog: '#D5DCE6' };
-const toRgb = (c) => (c[0] === '#' ? rgb(c) : c.match(/\d+/g).map(Number));
+export const toRgb = (c) => (c[0] === '#' ? rgb(c) : c.match(/\d+/g).map(Number));
 const CLOUD = 'M8 22a9 9 0 0 1 2-17.6A13 13 0 0 1 34 3a10 10 0 0 1 14 7 7 7 0 0 1-2 12Z';
 
 // Damit der Zeitraffer beim minütlichen Aktualisieren nicht jedes Mal von vorn läuft. Beim Neuzeichnen wird
