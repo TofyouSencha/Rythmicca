@@ -3,7 +3,7 @@
 // er wird weder synchronisiert noch irgendwo anders gespeichert.
 
 import { icon, openSheet, toast } from './ui.js';
-import { toMin, hhmm, iso } from './time.js';
+import { toMin, hhmm, iso, parseIso, weekdayIdx, WEEKDAYS_LONG } from './time.js';
 import { PREFIX } from './env.js';
 
 const KEY_STORE = `${PREFIX}geminiKey`;
@@ -108,8 +108,8 @@ const SCHEMA = {
 
 function prompt(todayIso) {
   return `You read a screenshot of a work schedule (shift plan) from a German employee's work app.
-Today is ${todayIso}. Extract EVERY calendar day that is visible in the screenshot.
-For each day return the date (YYYY-MM-DD; infer month and year from the screenshot and today's date — dates are usually in the near future or recent past),
+Today is ${WEEKDAYS_LONG[weekdayIdx(todayIso)]}, ${todayIso}. Extract EVERY calendar day that is visible in the screenshot.
+For each day return the date (YYYY-MM-DD; infer month and year from the screenshot and today's date — dates are usually in the near future or recent past. If the plan crosses New Year, December and January belong to different years; weekdays shown in the picture must match the date),
 whether it is a day off, and the shift start and end time in 24h HH:MM format.
 Treat days marked as frei, Frei, X, Urlaub, U, Ruhetag, krank, "-" or with no shift as off.
 If a day off is marked as vacation or sick leave (Urlaub, U, krank, K), put "Urlaub" or "krank" in label.
@@ -132,7 +132,7 @@ export async function readShifts(blob, todayIso = iso(new Date())) {
   const text = r.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('') || '';
   let data;
   try { data = JSON.parse(text); } catch { throw new Error('Die Antwort von Gemini war unvollständig. Bitte nochmal versuchen.'); }
-  return { days: normalize(data.days || []), note: data.note || '' };
+  return { days: normalize(data.days || [], todayIso), note: data.note || '' };
 }
 
 const TIME = /^([01]?\d|2[0-4]):([0-5]\d)$/;
@@ -143,21 +143,35 @@ function cleanTime(t) {
   return `${String(h).padStart(2, '0')}:${m[2]}`;
 }
 
+/**
+ * Auf Schichtplänen steht oft kein Jahr, und rund um Neujahr rät Gemini dann manchmal falsch (Januar 2026 statt 2027).
+ * Liegt derselbe Tag mit einem anderen Jahr nah an heute, ist der gemeint.
+ */
+export function nearYear(date, todayIso) {
+  const away = (d) => Math.round((parseIso(d) - parseIso(todayIso)) / 864e5);
+  for (const k of [1, -1]) {
+    const other = `${Number(date.slice(0, 4)) + k}${date.slice(4)}`;
+    if (iso(parseIso(other)) === other && away(other) >= -45 && away(other) <= 120 && Math.abs(away(other)) < Math.abs(away(date))) return other;
+  }
+  return date;
+}
+
 /** Antwort prüfen und in das Format der App bringen */
-function normalize(days) {
+export function normalize(days, todayIso) {
   const out = new Map();
   for (const d of days) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '')) continue;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(d.date || '') || iso(parseIso(d.date)) !== d.date) continue;
+    const date = nearYear(d.date, todayIso);
     const start = cleanTime(d.start), end = cleanTime(d.end);
     if (d.off || !start) {
       // Schichtname ohne Uhrzeit (z. B. "Früh"): Art erkennen, Zeiten ergänzt die App
       const guess = d.off ? null : /fr(ü|ue)h|^f$/i.test(d.label || '') ? 'early' : /sp(ä|ae)t|^s$/i.test(d.label || '') ? 'late' : null;
       const away = /urlaub|^u$/i.test(d.label || '') ? 'vacation' : /krank|^k$/i.test(d.label || '') ? 'sick' : 'off';
-      out.set(d.date, { date: d.date, type: guess || away, start: null, end: null, label: d.label || '', unsure: !d.off && away === 'off' });
+      out.set(date, { date, type: guess || away, start: null, end: null, label: d.label || '', unsure: !d.off && away === 'off' });
       continue;
     }
     const type = toMin(start) < 12 * 60 ? 'early' : 'late';
-    out.set(d.date, { date: d.date, type, start, end: end || hhmm(toMin(start) + 8.5 * 60), label: d.label || '', unsure: !end });
+    out.set(date, { date, type, start, end: end || hhmm(toMin(start) + 8.5 * 60), label: d.label || '', unsure: !end });
   }
   return [...out.values()].sort((a, b) => a.date.localeCompare(b.date));
 }
