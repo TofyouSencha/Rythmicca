@@ -17,8 +17,8 @@ const HEAD_START = 13; // so viele Tage vor dem ersten Öffnen zählen mit, zusa
 export const PLOT = 5;
 /** Größer als so viele Stücke nebeneinander wird sie in keine Richtung */
 export const SPAN = 5;
-/** Steht auf diesem Anteil der Felder etwas, gibt es ein neues Landstück. Der Rest bleibt frei zum Gestalten. */
-export const SHARE = 0.75;
+/** Steht auf diesem Anteil der Felder etwas, gibt es ein neues Landstück. Niedrig, damit die Insel luftig bleibt. */
+export const SHARE = 0.375;
 const START = [[0, 0], [1, 0], [0, 1], [1, 1]];
 
 /** Hintergründe zum Durchwählen (gezeichnet in js/kulisse.js) */

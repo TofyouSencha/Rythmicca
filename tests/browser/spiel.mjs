@@ -55,6 +55,7 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   // Mit der Tastatur
   r = await p.ev(H + `await choose('lavendel'); isle().focus(); const k=x=>document.activeElement.dispatchEvent(new KeyboardEvent('keydown',{key:x,bubbles:true,cancelable:true})); k('ArrowRight'); k('ArrowDown'); const a=isle().getAttribute('aria-label'); k('Enter'); await w(150); return [a,P.board().placed.get('5,5')?.plant.id,document.activeElement===isle()]`);
   ok(/Feld 6, 6: frei/.test(r[0]) && r[1] === 'lavendel' && r[2], t('pflanzen mit der Tastatur'), r); await p.ev(H + `if(!isle().getAttribute('plan')) await choose('lavendel'); isle().aim({c:6,r:3})`); await p.shot(`${SHOTS}spiel-${w}-c.png`); await p.ev(H + `await choose('lavendel')`);
+  r = await p.ev(H + `const fehlt=38-P.board().placed.size; return [fehlt>1&&$('.ga-land span')?.textContent==='Noch '+fehlt+' Pflanzen bis zu neuem Land',!!$('[data-act=grow]')]`); ok(r.join() === 'true,false', t('zeigt, wie weit es noch ist'), r);
   // Viel pflanzen: Wiese, Wald, alle Tiere
   await p.ev(H + `const spots=[[2,2],[7,1],[1,6],[3,7],[8,4],[5,1],[6,8]]; let i=0; const all=()=>P.board().basket.flatMap(g=>g.items); for(const x of all().filter(x=>x.kind==='tree')) P.place(x.key,...spots[i++]);
     let f=0; for(const x of all().filter(x=>x.kind!=='tree')){ while(f<100&&(P.board().placed.has((f*37%100%10)+','+Math.floor((f*37%100)/10)))) f++; P.place(x.key,f*37%100%10,Math.floor((f*37%100)/10)); } dispatchEvent(new Event('rhythmus:refresh')); await w(1200);`);
@@ -68,16 +69,15 @@ const one = async ([w, h, mob, theme, dpr, hour]) => {
   await p.S('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] }); await p.ev(`dispatchEvent(new Event('rhythmus:refresh'))`); await sleep(300);
   r = await p.ev(H + `const c=$('canvas',isle()), g=c.getContext('2d'), snap=()=>g.getImageData(0,0,c.width,c.height).data.join(); const a=snap(); await w(900); return a===snap()`); ok(r, t('bei „weniger Bewegung“ steht das Bild still'));
   await p.S('Emulation.setEmulatedMedia', { features: [] });
-  // Neues Land: erst wenn drei Viertel bewachsen sind
-  r = await p.ev(H + `return [$('.ga-land span')?.textContent,!!$('[data-act=grow]')]`); ok(r.join() === 'Noch 30 Pflanzen bis zu neuem Land,false', t('zeigt, wie weit es noch ist'), r);
-  await p.ev(H + `const now=Date.now(); for(let i=0;i<34;i++) S.put('tasks','n'+i,{id:'n'+i,title:'Neu '+i,dur:30,important:false,done:true,doneAt:now-3600e3,createdAt:1,flower:'tulpe'});
-    const free=P.fieldsOf(P.board().land).filter(([c,r])=>!P.board().placed.has(c+','+r)); P.board().basket.flatMap(g=>g.items).slice(0,30).forEach((x,i)=>P.place(x.key,...free[i])); dispatchEvent(new Event('rhythmus:refresh')); await w(300);`);
+  // Neues Land: sobald gut ein Drittel bewachsen ist, hier 45 von 100 Feldern
+  r = await p.ev(H + `return [P.board().placed.size,!!$('.ga-land'),!!$('[data-act=grow]')]`); ok(r.join() === '45,false,true', t('genug gewachsen: neues Land ist da'), r);
+  await p.ev(H + `const now=Date.now(); for(let i=0;i<34;i++) S.put('tasks','n'+i,{id:'n'+i,title:'Neu '+i,dur:30,important:false,done:true,doneAt:now-3600e3,createdAt:1,flower:'tulpe'}); dispatchEvent(new Event('rhythmus:refresh')); await w(300);`);
   const plot = (x, y) => `{const e=isle(),[X,Y]=e.client(${x}*5+2,${y}*5+2); e.dispatchEvent(new MouseEvent('click',{bubbles:true,clientX:X,clientY:Y,detail:1})); await w(200)}`;
   r = await p.ev(H + `$('[data-act=grow]').click(); await w(200); return [line(),isle().open.length]`); ok(r.join() === 'Wo soll das neue Land hin?Abbrechen,8', t('acht Plätze zur Auswahl'), r); await p.shot(`${SHOTS}spiel-${w}-h.png`);
   r = await p.ev(H + plot(2, 2) + `const a=P.board().fields; $('[data-act=stop]')?.click(); await w(100); $('[data-act=grow]')?.click(); await w(100);` + plot(-1, 0) + `const b=P.board().fields, c=line(); $('[data-act=undo]').click(); await w(150); return [a,b,c,P.board().fields]`);
   ok(r.join() === '100,125,Deine Insel ist gewachsen! Rückgängig,100', t('Land anlegen und zurücknehmen'), r);
   r = await p.ev(H + `$('[data-act=grow]').click(); await w(150);` + plot(2, 0) + `await w(1200); await choose('tulpe'); await tap(12,3); return [P.board().placed.get('12,3')?.plant.id,$('.ga-land span').textContent,document.documentElement.scrollWidth<=innerWidth]`);
-  ok(r.join() === 'tulpe,Noch 18 Pflanzen bis zu neuem Land,true', t('auf dem neuen Land gepflanzt'), r); await p.shot(`${SHOTS}spiel-${w}-i.png`);
+  ok(r.join() === 'tulpe,Noch 1 Pflanze bis zu neuem Land,true', t('auf dem neuen Land gepflanzt'), r); await p.shot(`${SHOTS}spiel-${w}-i.png`);
   // Sehr groß: seitlich ziehen, und danach zählt das Loslassen nicht als Antippen
   r = await p.ev(H + `const k='rhythmicca-beta.spiel', s=JSON.parse(localStorage.getItem(k)), keep=JSON.stringify(s); s.land=[[2,0],[3,0],[4,0],[0,2],[0,3],[0,4]]; localStorage.setItem(k,JSON.stringify(s)); dispatchEvent(new StorageEvent('storage',{key:k,newValue:JSON.stringify(s)})); dispatchEvent(new Event('rhythmus:refresh')); await w(300);
     const e=isle(), b=e.cv.getBoundingClientRect(), y=b.top+b.height/2, x=b.left+b.width/2, before=e.client(0,0)[0], n0=n(), f=(t,X,o)=>e.dispatchEvent(new PointerEvent(t,{bubbles:true,clientX:X,clientY:y,pointerId:1,button:0,buttons:1,...o})); e.setPointerCapture=()=>{}; f('pointerdown',x); f('pointermove',x-30); f('pointermove',x-60); f('pointerup',x-60); e.dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,clientX:x-60,clientY:y,detail:1})); await w(150);

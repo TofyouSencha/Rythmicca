@@ -186,7 +186,7 @@ Daten überall gleich.
   aus und tippe auf ein Feld der kargen Insel. Der Boden wird grün, und nach und nach kehren acht Tiere zurück. In der Liste
   „Tiere“ sind sie zuerst nur Umrisse. Tippe ein Tier auf der Insel an, dann ist es entdeckt und bekommt Farbe. Ein Tipp in
   der Liste öffnet danach seinen Steckbrief. Tippe eine Pflanze an, um zu sehen, wofür sie steht, oder um sie umzupflanzen.
-  Nimmst du ein Häkchen zurück, verschwindet die Pflanze, die Tiere bleiben. Sind drei Viertel der Felder bewachsen, gibt es
+  Nimmst du ein Häkchen zurück, verschwindet die Pflanze, die Tiere bleiben. Ist gut ein Drittel der Felder bewachsen, gibt es
   **neues Land**: 5 × 5 Felder, und du wählst, wo sie anliegen. Wird die Insel breiter als der Bildschirm, zieh sie zur Seite.
   Der Himmel zeigt Sonne, Mond und Wetter wie auf „Heute“. Den **Hintergrund** wechselt der Knopf oben rechts im Bild. In **Woche** steht die Insel dort, wo sonst die Wiese ist. Ausschalten: Einstellungen → Darstellung.
   **Daten neu holen** ganz oben füllt den Korb mit dem, was du in der Hauptversion abgehakt hast. Die Insel bleibt stehen.

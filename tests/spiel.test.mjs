@@ -110,7 +110,8 @@ for (const a of P.ANIMALS) {
 
 // ---------- Neues Land ----------
 assert.equal(P.board().fields, 100);
-assert.deepEqual(P.growth(P.board()), { goal: 75, left: 0 }, 'ab drei Vierteln gibt es neues Land');
+assert.deepEqual(P.growth(P.board()), { goal: 38, left: 0 }, 'ab gut einem Drittel gibt es neues Land');
+for (const [size, left] of [[0, 38], [37, 1], [38, 0]]) assert.equal(P.growth({ placed: { size }, land: P.board().land }).left, left);
 assert.equal(P.spots(P.board().land).length, 8);
 assert.equal(P.addLand(2, 2), false, 'nicht nur über Eck');
 assert.equal(P.addLand(3, 0), false, 'nicht mit Abstand');
@@ -126,9 +127,9 @@ P.take(spare);
 assert.equal(P.dropLand(-1, 1), true, 'Rückgängig');
 assert.equal(P.dropLand(0, 0), false, 'der Anfang bleibt immer');
 assert.equal(P.board().fields, 100);
-P.addLand(2, 0); P.addLand(3, 0); // 150 Felder, 113 Pflanzen nötig
-assert.deepEqual(P.growth(P.board()), { goal: 113, left: 13 });
-assert.equal(P.addLand(4, 0), false, 'erst wieder pflanzen');
+for (const p of [[2, 0], [3, 0], [4, 0], [2, 1], [3, 1], [4, 1], [0, 2]]) assert.equal(P.addLand(...p), true, String(p));
+assert.deepEqual(P.growth(P.board()), { goal: 104, left: 4 }, '275 Felder, 104 Pflanzen nötig');
+assert.equal(P.addLand(1, 2), false, 'erst wieder pflanzen');
 { // ganz groß: nie breiter als fünf Stücke, dann ist Schluss
   const all = []; for (let x = -1; x < 4; x++) for (let y = 0; y < 5; y++) all.push([x, y]);
   assert.equal(P.growth({ placed: new Map(), land: all }), null);
