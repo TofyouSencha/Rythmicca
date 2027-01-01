@@ -1,7 +1,7 @@
 // Service Worker: Die App startet sofort und auch offline, weil alle Dateien auf dem Gerät liegen.
 // VERSION ist ein Fingerabdruck der Dateien unten. Nur wenn er sich ändert, holen sich die Geräte die neue
 // Fassung. Nach jeder Änderung: node tests/version.test.mjs --write
-const VERSION = 'rhythmus-f9b8e2af';
+const VERSION = 'rhythmus-b8cbc4e8';
 // Die Beta (Ordner /beta/) hat ihren eigenen Speicher, damit sich die beiden nie gegenseitig aufräumen
 const BETA = new URL(self.registration.scope).pathname.endsWith('/beta/');
 const CACHE = (BETA ? 'beta-' : '') + VERSION;
@@ -12,7 +12,7 @@ const FILES = [
   './js/ui.js', './js/google.js', './js/highlights.js', './js/ics.js', './js/gemini.js',
   './js/views/common.js', './js/views/today.js', './js/views/arrange.js', './js/views/rest.js', './js/views/quickadd.js', './js/views/week.js', './js/views/habits.js',
   './js/views/tasks.js', './js/views/review.js', './js/views/settings.js', './js/views/import.js', './js/views/timer.js', './js/views/widget.js',
-  './flowers/flowers.js', './flowers/gaensebluemchen.png', './flowers/sonnenblume.png', './flowers/pusteblume.png', './flowers/klatschmohn.png', './flowers/kornblume.png', './flowers/tulpe.png', './flowers/osterglocke.png', './flowers/schneegloeckchen.png', './flowers/lavendel.png', './flowers/vergissmeinnicht.png', './flowers/knospe.png', './flowers/setzling.png', './flowers/eiche.png', './flowers/birke.png', './flowers/fichte.png', './flowers/gluecksklee.png', './flowers/fliegenpilz.png', './flowers/heidelbeere.png',
+  './flowers/flowers.js', './flowers/gaensebluemchen.png', './flowers/sonnenblume.png', './flowers/pusteblume.png', './flowers/klatschmohn.png', './flowers/kornblume.png', './flowers/tulpe.png', './flowers/osterglocke.png', './flowers/schneegloeckchen.png', './flowers/lavendel.png', './flowers/vergissmeinnicht.png', './flowers/knospe.png', './flowers/setzling.png', './flowers/wiesengras.png', './flowers/wollgras.png', './flowers/zittergras.png', './flowers/eiche.png', './flowers/birke.png', './flowers/fichte.png', './flowers/gluecksklee.png', './flowers/fliegenpilz.png', './flowers/heidelbeere.png',
   './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png',
 ];
 

@@ -1,19 +1,21 @@
 // Landschaft (Heute und Woche): Jede erledigte Gewohnheit, Aufgabe und jeder abgehakte Termin ist eine Blume (als Mini-Version eine
-// Mini-Pflanze), jede wichtige Aufgabe und jede vollständig geschaffte Woche ein Baum. Die Bilder und ihre Listen liegen in flowers/ und lassen sich dort austauschen.
+// Mini-Pflanze), jede Unteraufgabe ein Gras, jede große Aufgabe und jede vollständig geschaffte Woche ein Baum. Die Bilder und ihre Listen liegen in flowers/ und lassen sich dort austauschen.
 
-import { FLOWERS, TREES, MINIS, BUD, SAPLING } from '../flowers/flowers.js';
+import { FLOWERS, TREES, MINIS, GRASSES, BUD, SAPLING } from '../flowers/flowers.js';
 import { list, get, getState } from './store.js';
-import { getPlan, getCheck, getDay, weekDone } from './logic.js';
+import { getPlan, getCheck, getDay, weekDone, isBig, subsOf } from './logic.js';
 import { spontanBlock } from './merge.js';
 import { addDays, fmtDateShort, today, weekDates, weekStart } from './time.js';
 import { esc } from './ui.js';
 
-export { FLOWERS, TREES, MINIS };
+export { FLOWERS, TREES, MINIS, GRASSES };
 
 /** Pflanze zu einer Kennung. Nichts gewählt oder nicht mehr vorhanden: Knospe bzw. Setzling */
-export const plantOf = (id, tree = false) => (tree ? TREES : [...FLOWERS, ...MINIS]).find((f) => f.id === id) || (tree ? SAPLING : BUD);
+export const plantOf = (id, tree = false) => (tree ? TREES : [...FLOWERS, ...MINIS, ...GRASSES]).find((f) => f.id === id) || (tree ? SAPLING : BUD);
+/** Gras einer Unteraufgabe: Es wächst ohne Nachfrage, welche Art, ergibt sich aus der Kennung und bleibt deshalb gleich */
+export const grassOf = (s) => GRASSES.find((f) => f.id === s.flower) || GRASSES[[...s.id].reduce((n, c) => (n * 31 + c.charCodeAt(0)) % 9973, 7) % GRASSES.length];
 const src = (f) => `flowers/${f.id}.png`;
-const sizeOf = (f) => (f === SAPLING || TREES.includes(f) ? 48 : MINIS.includes(f) ? 24 : 32);
+const sizeOf = (f) => (f === SAPLING || TREES.includes(f) ? 48 : MINIS.includes(f) || GRASSES.includes(f) ? 24 : 32);
 
 /** Kantenlänge eines Bildes, sodass jeder Bildpunkt auf ganze Gerätepixel fällt: Nur so bleibt es scharf */
 export function spriteSize(scale, px = 32) {
@@ -25,7 +27,7 @@ export const sprite = (f, scale) => `<img class="px" src="${src(f)}" alt="" styl
 
 /**
  * Alles Geschaffte an diesen Tagen, in der Reihenfolge, in der es gepflanzt wurde:
- * { key, kind: 'routine' | 'event' | 'task' | 'week', tree, flower, title, date, at }
+ * { key, kind: 'routine' | 'event' | 'task' | 'sub' | 'week', tree, flower, title, date, at }
  * Bei Gewohnheiten zählt genau das, was auch in der Tagesliste abgehakt ist.
  */
 export function planted(dates) {
@@ -41,9 +43,13 @@ export function planted(dates) {
   for (const c of list('checks')) if (c.kind === 'routine' && c.done && (c.flower || c.spontan) && on.has(c.date) && !seen.has(same(c))) add(c, c);
   for (const c of list('checks')) if (c.kind === 'event' && c.done && on.has(c.date)) out.push({ key: `${c.date}|${c.blockId}`, kind: 'event', tree: false, flower: c.flower, title: c.title, date: c.date, at: c.doneAt || 0 });
   for (const t of Object.values(getState().tasks)) {
+    for (const s of subsOf(t)) {
+      const day = s.done && today(s.doneAt);
+      if (day && on.has(day)) out.push({ key: `sub|${t.id}|${s.id}`, kind: 'sub', tree: false, flower: grassOf(s).id, title: s.title, date: day, at: s.doneAt });
+    }
     const date = t.done && t.doneAt && today(t.doneAt);
     if (!date || !on.has(date) || (t.deleted && !t.flower)) continue; // aufgeräumte Aufgaben behalten ihre Blume
-    out.push({ key: `task|${t.id}`, kind: 'task', tree: !!t.important, flower: t.flower, title: t.title, date, at: t.doneAt });
+    out.push({ key: `task|${t.id}`, kind: 'task', tree: isBig(t), flower: t.flower, title: t.title, date, at: t.doneAt });
   }
   const ws = [...on].sort()[0];
   if (on.size === 7 && weekDone(ws)) {
@@ -62,7 +68,7 @@ export function harvest(dates) {
   const trees = dates.filter((d) => addDays(weekStart(d), 6) === d && !(on.size === 7 && on.has(weekStart(d))))
     .flatMap((d) => planted(weekDates(weekStart(d))).filter((c) => c.kind === 'week'));
   for (const c of [...planted(dates), ...trees]) { const f = plantOf(c.flower, c.tree); n.set(f, (n.get(f) || 0) + 1); }
-  const open = (f) => f === BUD || f === SAPLING, order = [...TREES, ...FLOWERS, ...MINIS, SAPLING, BUD];
+  const open = (f) => f === BUD || f === SAPLING, order = [...TREES, ...FLOWERS, ...MINIS, ...GRASSES, SAPLING, BUD];
   return [...n].map(([plant, k]) => ({ plant, n: k })).sort((a, b) => open(a.plant) - open(b.plant) || b.n - a.n || order.indexOf(a.plant) - order.indexOf(b.plant));
 }
 
@@ -87,7 +93,7 @@ export function meadow(dates, title, empty) {
   const all = planted(dates);
   const n = all.length, days = new Set(all.map((c) => c.date).filter(Boolean)).size;
   const count = (kind, one, many) => { const k = all.filter((c) => c.kind === kind).length; return k ? [k === 1 ? one : `${k} ${many}`] : []; };
-  const what = [...count('routine', 'eine Gewohnheit', 'Gewohnheiten'), ...count('task', 'eine Aufgabe', 'Aufgaben'), ...count('event', 'ein Termin', 'Termine')].join(', ').replace(/, ([^,]*)$/, ' und $1');
+  const what = [...count('routine', 'eine Gewohnheit', 'Gewohnheiten'), ...count('task', 'eine Aufgabe', 'Aufgaben'), ...count('sub', 'ein kleiner Schritt', 'kleine Schritte'), ...count('event', 'ein Termin', 'Termine')].join(', ').replace(/, ([^,]*)$/, ' und $1');
   const sum = `${what[0]?.toUpperCase()}${what.slice(1)} an ${days === 1 ? 'einem Tag' : `${days} Tagen`} geschafft${all.some((c) => c.kind === 'week') ? '. Alle geplanten Gewohnheiten sind dabei: Dafür steht ein Baum.' : ''}`;
   return `
     <section class="meadow" aria-label="${esc(title)}">

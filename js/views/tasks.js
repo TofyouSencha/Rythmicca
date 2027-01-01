@@ -1,18 +1,20 @@
 import { esc, icon, openSheet, toast } from '../ui.js';
 import { fmt, fmtDur, fmtDateShort, uid, today, weekStart } from '../time.js';
 import { list, put, remove, get } from '../store.js';
-import { taskSchedule, toggleTask, unplan, planTask, applyDue, applyDur, relabel, tidyTasks, getPlan } from '../logic.js';
-import { taskPlant, calField, calOf, followImportant } from './common.js';
+import { taskSchedule, toggleTask, subsOf, subPatch, unplan, planTask, applyDue, applyDur, relabel, tidyTasks, getPlan } from '../logic.js';
+import { taskPlant, subList, onSub, calField, calOf, followImportant } from './common.js';
 import { arrangeSheet, arrangeBtn, flowHtml } from './arrange.js';
 import { dateInput } from '../datefield.js';
 
 let showDone = false;
+const unfolded = new Set(); // Aufgaben, deren Schritte gerade zu sehen sind
 
 const dayName = (d) => (d === today() ? 'heute' : fmtDateShort(d));
 
 function row(t) {
   const sch = !t.done ? taskSchedule(t.id) : null;
   const overdue = t.due && !t.done && t.due < today();
+  const subs = subsOf(t), open = subs.length && unfolded.has(t.id);
   return `
     <div class="task ${t.done ? 'done' : ''}" data-act="edit" data-id="${t.id}" role="button" tabindex="0">
       <button class="chk ${t.done ? 'on' : ''}" data-act="toggle" data-id="${t.id}" aria-label="Erledigt">${icon('check', 16)}</button>
@@ -22,10 +24,11 @@ function row(t) {
           <span>${fmtDur(t.dur)}</span>
           ${t.due ? `<span class="${overdue ? 'warn' : ''}">bis ${dayName(t.due)}</span>` : ''}
           ${sch ? `<span class="planned">${icon('calendar', 12)} ${dayName(sch.date)} · ${fmt(sch.start)}</span>` : ''}
+          ${subs.length ? `<button class="sub-n ${open ? 'open' : ''}" data-act="subs" data-id="${t.id}" aria-expanded="${!!open}" aria-label="Schritte: ${subs.filter((s) => s.done).length} von ${subs.length} erledigt">${subs.filter((s) => s.done).length}/${subs.length} ${icon('down', 14)}</button>` : ''}
         </div>
       </div>
       <button class="star ${t.important ? 'on' : ''}" data-act="star" data-id="${t.id}" aria-label="Wichtig">${icon('star', 18)}</button>
-    </div>`;
+    </div>${open ? subList(t) : ''}`;
 }
 
 /** Kleine Aufgabentafel für „Heute“: Wichtiges groß und zuerst, der Rest klein und knapp darunter */
@@ -79,6 +82,7 @@ export function render() {
         <label class="switch small"><input type="checkbox" name="important"><span>wichtig</span></label>
         <button class="btn primary">${icon('plus', 16)} Hinzufügen</button>
       </div>
+      ${subField('', 'subs-neu')}
     </form>`, important: `
     <section class="card">
       <div class="card-head"><h2>${icon('star', 16)} Wichtig</h2><span class="count">${imp.length}</span></div>
@@ -95,11 +99,20 @@ export function render() {
 
 const durOptions = () => [15, 30, 45, 60, 90, 120, 180].map((m) => `<option value="${m}" ${m === 30 ? 'selected' : ''}>${fmtDur(m)}</option>`).join('');
 
+/** Große Aufgabe aufteilen: ein Schritt je Zeile. Zugeklappt, solange es keine gibt */
+const subField = (text = '', keep = '') => `
+  <details class="fold sub-fold" ${keep ? `data-keep="${keep}"` : ''} ${text ? 'open' : ''}>
+    <summary>In kleine Schritte aufteilen</summary>
+    <textarea name="subs" rows="3" placeholder="Ein Schritt pro Zeile" aria-label="Schritte, einer pro Zeile">${esc(text)}</textarea>
+  </details>`;
+const showSubs = (dlg) => { dlg.querySelector('.sub-fold').open = !!dlg.querySelector('[name=subs]').value; };
+
 function addTask(form) {
   const id = uid(), f = new FormData(form), important = f.get('important') === 'on';
   put('tasks', id, {
     id, title: String(f.get('title')).trim(), dur: Number(f.get('dur')) || 30, due: f.get('due') || null,
     important, cal: calOf(form, 'task', { important }), done: false, createdAt: Date.now(),
+    ...subPatch(null, f.get('subs')),
   });
   return id;
 }
@@ -109,7 +122,7 @@ export function taskSheet() {
   const planned = !!getPlan(weekStart(today()));
   openSheet({
     title: 'Neue Aufgabe',
-    draft: { key: 'task:new' },
+    draft: { key: 'task:new', after: showSubs },
     body: `
       <form data-act="save" class="stack">
         <label class="field"><span>Was?</span><input name="title" required autofocus autocomplete="off"></label>
@@ -118,6 +131,7 @@ export function taskSheet() {
           <label class="field grow"><span>Deadline (optional)</span>${dateInput('due', '', `min="${today()}"`)}</label>
         </div>
         <label class="switch"><input type="checkbox" name="important" data-act="imp"><span>Wichtig</span></label>
+        ${subField()}
         ${calField('task', {})}
         ${planned ? '<label class="switch"><input type="checkbox" name="plan" checked><span>Gleich einplanen<br><span class="muted small">in die nächste freie Lücke</span></span></label>' : ''}
         <div class="row end"><button class="btn primary">${icon('plus', 16)} Hinzufügen</button></div>
@@ -135,7 +149,7 @@ export function taskSheet() {
 function editor(t) {
   openSheet({
     title: 'Aufgabe',
-    draft: { key: `task:${t.id}` },
+    draft: { key: `task:${t.id}`, after: showSubs },
     body: `
       <form data-act="save" class="stack">
         <label class="field"><span>Titel</span><input name="title" value="${esc(t.title)}" required></label>
@@ -144,6 +158,7 @@ function editor(t) {
           <label class="field grow"><span>Deadline</span>${dateInput('due', t.due)}</label>
         </div>
         <label class="switch"><input type="checkbox" name="important" data-act="imp" ${t.important ? 'checked' : ''}><span>Wichtig</span></label>
+        ${subField(subsOf(t).map((s) => s.title).join('\n'))}
         ${calField('task', t)}
         <label class="field"><span>Notiz</span><textarea name="note" rows="2">${esc(t.note || '')}</textarea></label>
         <div class="row between gap">
@@ -159,6 +174,7 @@ function editor(t) {
           put('tasks', t.id, {
             title: String(f.get('title')).trim(), dur: Math.max(5, Number(f.get('dur')) || 30),
             due: f.get('due') || null, important, cal: calOf(form, 'task', { ...t, important }), note: String(f.get('note') || '').trim(),
+            ...subPatch(get('tasks', t.id), f.get('subs')),
           });
           close();
           relabel(t.id);
@@ -183,6 +199,7 @@ export const handlers = {
       if (!String(f.get('title') || '').trim()) return;
       addTask(form);
       form.dataset.done = '1';
+      form.querySelector('details').open = false;
       toast('Hinzugefügt');
       requestAnimationFrame(() => document.querySelector('.quick-add [name=title]')?.focus());
     },
@@ -195,6 +212,11 @@ export const handlers = {
       toggleTask(t.id, !t.done);
       if (!t.done) taskPlant(t.id);
     },
+    subs: (el, e) => {
+      e.stopPropagation();
+      if (!unfolded.delete(el.dataset.id)) unfolded.add(el.dataset.id);
+    },
+    sub: (el) => { onSub(el.dataset.id); },
     star: (el, e) => {
       e.stopPropagation();
       const t = get('tasks', el.dataset.id);

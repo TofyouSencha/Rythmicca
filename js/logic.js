@@ -814,6 +814,44 @@ export function toggleTask(id, done) {
   put('tasks', id, done ? { done: true, doneAt: Date.now() } : { done: false, doneAt: null, flower: null });
 }
 
+// ---------- Unteraufgaben ----------
+// Jede steht als eigene Angabe `sub_<Kennung>` in ihrer Aufgabe: { title, n, done, doneAt, flower }. Der Abgleich vergleicht
+// Aufgaben Angabe für Angabe. So können Handy und PC verschiedene Schritte abhaken, ohne sich zu überschreiben.
+
+/** Unteraufgaben einer Aufgabe in ihrer Reihenfolge */
+export const subsOf = (t) => Object.entries(t || {}).filter(([k, s]) => s && k.startsWith('sub_')).map(([k, s]) => ({ ...s, id: k.slice(4) }))
+  .sort((a, b) => a.n - b.n || a.id.localeCompare(b.id));
+
+/** Große Aufgabe: wichtig oder in mehrere Schritte aufgeteilt. Dafür gibt es einen Baum. */
+export const isBig = (t) => !!t?.important || subsOf(t).length > 1;
+
+/** Aus dem Textfeld (ein Schritt je Zeile) werden die Angaben für `put`. Was schon da war, behält Haken und Gras, auch umbenannt. */
+export function subPatch(t, text) {
+  const lines = String(text || '').split('\n').map((x) => x.trim()).filter(Boolean), old = subsOf(t), left = new Set(old);
+  const take = (s) => { if (s) left.delete(s); return s || null; };
+  const same = lines.map((x) => take([...left].find((s) => s.title === x)));
+  const found = same.map((s, i) => s || take(left.has(old[i]) ? old[i] : null));
+  const out = Object.fromEntries([...left].map((s) => [`sub_${s.id}`, null]));
+  lines.forEach((title, n) => {
+    const { id = uid(), ...s } = found[n] || { done: false, doneAt: null, flower: null };
+    out[`sub_${id}`] = { ...s, title, n };
+  });
+  return out;
+}
+
+function putSub(t, id, patch) {
+  const s = t?.[`sub_${id}`];
+  if (s) put('tasks', t.id, { [`sub_${id}`]: { ...s, ...patch } });
+  return !!s;
+}
+export const setSubFlower = (taskId, id, flower) => putSub(getState().tasks[taskId], id, { flower });
+/** Unteraufgabe abhaken. Gibt zurück, ob damit alle Schritte einer noch offenen Aufgabe geschafft sind. */
+export function toggleSub(taskId, id, done) {
+  const found = putSub(getState().tasks[taskId], id, done ? { done: true, doneAt: Date.now() } : { done: false, doneAt: null, flower: null });
+  const t = getState().tasks[taskId];
+  return found && done && !t.done && subsOf(t).every((s) => s.done);
+}
+
 /** Ist jede geplante Gewohnheit dieser Woche abgehakt? */
 export function weekDone(ws) {
   const b = (getPlan(ws)?.blocks || []).filter((x) => x.kind === 'routine');

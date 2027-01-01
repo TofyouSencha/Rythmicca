@@ -1,6 +1,6 @@
 // Blumen und Bäume zum Pflanzen. Jede Art ist ein quadratisches Bild in diesem Ordner: <id>.png mit
 // durchsichtigem Hintergrund, der Stiel oder Stamm steht unten in der Mitte.
-// Blumen haben höchstens 32 x 32 Pixel, Bäume 48 x 48, Mini-Pflanzen 24 x 24.
+// Blumen haben höchstens 32 x 32 Pixel, Bäume 48 x 48, Mini-Pflanzen und Gräser 24 x 24.
 //
 // Austauschen: das Bild unter demselben Namen ersetzen. Neu oder weg: hier eine Zeile ergänzen oder löschen.
 // Danach: node tests/version.test.mjs --write
@@ -18,7 +18,7 @@ export const FLOWERS = [
   { id: 'vergissmeinnicht', name: 'Vergissmeinnicht' },
 ];
 
-/** Für wichtige Aufgaben und für Wochen, in denen jede geplante Gewohnheit geschafft ist */
+/** Für große Aufgaben (wichtig oder in Schritte aufgeteilt) und für Wochen, in denen jede geplante Gewohnheit geschafft ist */
 export const TREES = [
   { id: 'eiche', name: 'Eiche' },
   { id: 'birke', name: 'Birke' },
@@ -30,6 +30,13 @@ export const MINIS = [
   { id: 'gluecksklee', name: 'Glücksklee' },
   { id: 'fliegenpilz', name: 'Fliegenpilz' },
   { id: 'heidelbeere', name: 'Heidelbeere' },
+];
+
+/** Für Unteraufgaben, also die kleinen Schritte einer Aufgabe */
+export const GRASSES = [
+  { id: 'wiesengras', name: 'Wiesengras' },
+  { id: 'wollgras', name: 'Wollgras' },
+  { id: 'zittergras', name: 'Zittergras' },
 ];
 
 /** Geschafft, aber noch nichts ausgesucht */

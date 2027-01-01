@@ -4,14 +4,14 @@ import fs from 'node:fs';
 
 const mem = new Map();
 globalThis.localStorage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, String(v)), removeItem: (k) => mem.delete(k) };
-const { FLOWERS, TREES, MINIS, BUD, SAPLING } = await import('../flowers/flowers.js');
+const { FLOWERS, TREES, MINIS, GRASSES, BUD, SAPLING } = await import('../flowers/flowers.js');
 const S = await import('../js/store.js');
 const L = await import('../js/logic.js');
 const T = await import('../js/time.js');
 const G = await import('../js/garden.js');
 
 // ---------- Bilder (gelten auch für ausgetauschte) ----------
-for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]], [24, MINIS]]) {
+for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]], [24, [...MINIS, ...GRASSES]]]) {
   for (const f of all) {
     const b = fs.readFileSync(new URL(`../flowers/${f.id}.png`, import.meta.url));
     assert.equal(b.toString('latin1', 1, 4), 'PNG', `${f.id}: kein PNG`);
@@ -20,7 +20,7 @@ for (const [max, all] of [[32, [...FLOWERS, BUD]], [48, [...TREES, SAPLING]], [2
     assert.equal(w, h, `${f.id}: muss quadratisch sein, sonst wird es verzerrt`);
   }
 }
-const all = [...FLOWERS, ...TREES, ...MINIS, BUD, SAPLING];
+const all = [...FLOWERS, ...TREES, ...MINIS, ...GRASSES, BUD, SAPLING];
 assert.equal(new Set(all.map((f) => f.id)).size, all.length, 'jede id nur einmal');
 
 // ---------- Gewohnheiten: genau, was die Liste als erledigt zeigt ----------

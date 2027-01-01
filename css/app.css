@@ -812,6 +812,18 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; -webkit-user
 .t-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; color: var(--muted); }
 .t-meta .warn { color: var(--warn); font-weight: 600; }
 .t-meta .planned { display: inline-flex; gap: 4px; align-items: center; color: var(--accent); }
+.sub-n { display: inline-flex; align-items: center; gap: 3px; margin: -6px -8px; padding: 6px 8px; border: 0; background: none; color: var(--ink-2); font: inherit; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sub-n .ic { transition: transform .15s; }
+.sub-n.open .ic { transform: rotate(180deg); }
+.task:has(+ .subs) { border-bottom: 0; }
+.subs { list-style: none; margin: 0; padding: 0; }
+.task + .subs { padding: 0 4px 10px 44px; border-bottom: 1px solid var(--line); }
+.task + .subs:last-child { border-bottom: 0; }
+.sub { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; padding: 4px 0; border: 0; background: none; color: var(--ink-2); font: inherit; font-size: 14.5px; text-align: left; cursor: pointer; }
+.sub .chk { flex: none; width: 22px; height: 22px; }
+.sub > span { min-width: 0; overflow-wrap: anywhere; }
+.sub.on > span { color: var(--muted); text-decoration: line-through; }
+.sub-fold textarea { width: 100%; margin-top: 4px; field-sizing: content; }
 .star { border: 0; background: none; color: var(--field); padding: 6px; border-radius: 50%; }
 .star.on { color: var(--k-imp); }
 .star.on .ic { fill: currentColor; }
@@ -831,7 +843,9 @@ body.is-dragging, body.is-dragging * { cursor: grabbing !important; -webkit-user
 .tb-rest .task { padding: 5px 0; gap: 10px; border-bottom: 0; }
 .tb-rest .t-title { font-size: 14.5px; font-weight: 450; color: var(--ink-2); }
 .tb-rest .t-meta { font-size: 12px; }
-.tb-rest .chk { width: 24px; height: 24px; }
+.tb-rest .task + .subs { padding-left: 34px; border-bottom: 0; }
+.tb-imp .task + .subs { border-color: color-mix(in srgb, var(--k-imp) 22%, transparent); }
+.tb-rest .task > .chk { width: 24px; height: 24px; }
 .tb-more { display: inline-block; padding: 6px 0 8px; font-size: 13.5px; }
 
 /* ---------- Rückblick ---------- */

@@ -3,7 +3,7 @@
 import { esc, icon, openSheet, confirmSheet, pick, segmented, toast } from '../ui.js';
 import { fmt, hhmm, fmtDur, fmtDateLong, weekDates, weekStart, weekdayIdx, toMin, nowMin, today, fmtClock, fmtDateShort, diffDays, addDays, uid, DAY, DAY_START, WEEKDAYS } from '../time.js';
 import { put, remove, get, getState, list, recentShiftTimes } from '../store.js';
-import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, toggleTask, spareFor, usualDur, getPlan, calDefault, itemInCalendar, calChoice, setItemCalendar, setKindCalendar, meteorBlock, meteorsOn } from '../logic.js';
+import { FEELINGS, getCheck, setCheck, updateBlock, removeBlock, showerOf, setShower, saveEvent, removeEvent, restoreEvent, skipEvent, nextOf, repeatText, saveDays, getDay, setDay, weekDone, findSpontan, openToday, addSpontan, changeSpontan, removeSpontan, toggleTask, toggleSub, setSubFlower, subsOf, isBig, spareFor, usualDur, getPlan, calDefault, itemInCalendar, calChoice, setItemCalendar, setKindCalendar, meteorBlock, meteorsOn } from '../logic.js';
 import * as google from '../google.js';
 import { BETA } from '../env.js';
 import { levelOf } from '../strength.js';
@@ -11,7 +11,7 @@ import { DEFAULT_SHOWER } from '../settings-defaults.js';
 import { timeInput } from '../timefield.js';
 import { dateInput } from '../datefield.js';
 import { startTimer, timeable, timerFor } from './timer.js';
-import { FLOWERS, TREES, MINIS, plantOf, sprite, grow, blockOf } from '../garden.js';
+import { FLOWERS, TREES, MINIS, GRASSES, plantOf, grassOf, sprite, grow, blockOf } from '../garden.js';
 import { eventBlock } from '../planner.js';
 
 export const SHIFT_LABEL = { early: 'Früh', late: 'Spät', off: 'Frei', vacation: 'Urlaub', sick: 'Krank' };
@@ -134,7 +134,7 @@ export function onCheck(plan, id) {
 /** Knopf „Geschafft“ im Fenster eines Eintrags. Schon abgehakt: führt zur Pflanze. */
 const tickBtn = (b) => {
   if (!isDone(b)) return `<button type="button" class="btn soft" data-act="tick">${icon('check', 17)} Geschafft</button>`;
-  const tree = b.kind === 'task' && !!b.important, f = (b.kind === 'task' ? get('tasks', b.refId) : getCheck(b.date, b.id))?.flower;
+  const tree = b.kind === 'task' && isBig(get('tasks', b.refId)), f = (b.kind === 'task' ? get('tasks', b.refId) : getCheck(b.date, b.id))?.flower;
   return `<button type="button" class="btn soft ticked" data-act="tick">${sprite(plantOf(f, tree), 0.75)} Geschafft <span class="muted small">· Pflanze ändern</span></button>`;
 };
 /** Eintrag im Fenster abhaken oder, wenn er es schon ist, seine Pflanze zeigen */
@@ -157,8 +157,9 @@ export function timerStart(plan, id) { const b = findBlock(plan, id); if (b) sta
 
 /** Blume oder Baum in der Landschaft angetippt: zeigen, was dahintersteht, und ändern lassen */
 export function flowerSheet(key) {
-  const [kind, id] = key.split('|');
+  const [kind, id] = key.replace(/^(sub\|[^|]*)\|/, '$1/').split('|');
   if (kind === 'task') { taskPlant(id, { later: true }); return; }
+  if (kind === 'sub') { subPlant(...id.split('/')); return; }
   if (kind === 'week') { weekPlant(id); return; }
   const b = blockOf(key);
   if (b?.kind === 'event') eventPlant(b, { later: true }); else if (b) doneSheet(b, { later: true });
@@ -182,18 +183,18 @@ function dayBlockSheet(plan, b) {
 }
 
 const pickerHtml = (items, cur) => `
-    <div class="fl-pick ${items === TREES ? 'trees' : items === MINIS ? 'minis' : ''}" role="group" aria-label="${items === TREES ? 'Baum' : items === MINIS ? 'Mini-Pflanze' : 'Blume'} aussuchen">
-      ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, items === MINIS ? 3.4 : 1.5)}</button>`).join('')}
+    <div class="fl-pick ${items === TREES ? 'trees' : items === MINIS || items === GRASSES ? 'minis' : ''}" role="group" aria-label="${items === TREES ? 'Baum' : items === MINIS ? 'Mini-Pflanze' : items === GRASSES ? 'Gras' : 'Blume'} aussuchen">
+      ${items.map((f) => `<button type="button" class="${cur === f.id ? 'on' : ''}" data-act="plant" data-val="${f.id}" aria-pressed="${cur === f.id}" aria-label="${f.name}" title="${f.name}">${sprite(f, items === MINIS || items === GRASSES ? 3.4 : 1.5)}</button>`).join('')}
     </div>`;
 
 /** Nur aussuchen: Ein Tipp pflanzt und schließt das Fenster. `undo` = nimmt den Haken zurück */
-function plantSheet({ title, line, tree, cur, save, key, where = '', undo = null }) {
+function plantSheet({ title, line, tree, grass = false, cur, save, key, where = '', undo = null, undoText = ['Haken entfernen', 'Haken entfernt'] }) {
   let now = cur;
   openSheet({
     title,
-    body: `<p class="ok-line">${icon('check', 16)} <span>${line}</span></p>${pickerHtml(tree ? TREES : FLOWERS, cur)}
+    body: `<p class="ok-line">${icon('check', 16)} <span>${line}</span></p>${pickerHtml(tree ? TREES : grass ? GRASSES : FLOWERS, cur)}
       <p class="fl-name muted">${cur ? `Gepflanzt: ${plantOf(cur, tree).name}` : `Ohne Auswahl wächst hier ${tree ? 'ein Setzling' : 'eine Knospe'}.`}</p>
-      ${undo ? '<div class="row"><button type="button" class="btn ghost" data-act="undo">Haken entfernen</button></div>' : ''}`,
+      ${undo ? '<div class="row"><button type="button" class="btn ghost" data-act="undo">' + undoText[0] + '</button></div>' : ''}`,
     onClose: () => {
       if (!now || now === cur) return;
       grow(key);
@@ -202,22 +203,49 @@ function plantSheet({ title, line, tree, cur, save, key, where = '', undo = null
     handlers: {
       click: {
         plant: (el, _, { close }) => { now = el.dataset.val; save(now); pick(el); close(); },
-        undo: (_, __, { close }) => { undo(); close(); toast('Haken entfernt'); },
+        undo: (_, __, { close }) => { undo(); close(); toast(undoText[1]); },
       },
     },
   });
 }
 
-/** Aufgabe geschafft: Blume aussuchen, bei wichtigen einen Baum */
-export function taskPlant(id, { later = false } = {}) {
+/** Aufgabe geschafft: Blume aussuchen, bei großen einen Baum. `all` = eben war der letzte Schritt dran */
+export function taskPlant(id, { later = false, all = false } = {}) {
   const t = getState().tasks[id];
   if (!t?.done) return;
-  const tree = !!t.important;
+  const tree = isBig(t), what = t.important ? 'Wichtige Aufgabe, erledigt' : tree ? 'Große Aufgabe, erledigt' : 'Erledigt';
   plantSheet({
     title: t.title, tree, cur: plantOf(t.flower, tree).id === t.flower ? t.flower : null, key: `task|${id}`,
-    line: later ? `${tree ? 'Wichtige Aufgabe, erledigt' : 'Erledigt'} am ${fmtDateLong(today(t.doneAt))}` : tree ? 'Wichtiges geschafft! Dafür darfst du einen Baum pflanzen.' : 'Erledigt! Such dir eine Blume aus.',
-    save: (flower) => put('tasks', id, { flower }), undo: later ? () => toggleTask(id, false) : null,
+    line: later ? `${what} am ${fmtDateLong(today(t.doneAt))}`
+      : `${all ? 'Alle Schritte geschafft!' : t.important ? 'Wichtiges geschafft!' : tree ? 'Großes geschafft!' : 'Erledigt!'} ${tree ? 'Dafür darfst du einen Baum pflanzen.' : 'Such dir eine Blume aus.'}`,
+    save: (flower) => put('tasks', id, { flower }), undo: later || all ? () => toggleTask(id, false) : null,
+    ...(all ? { undoText: ['Noch nicht fertig', 'Aufgabe bleibt offen'] } : {}),
   });
+}
+
+/** Gras angetippt: zeigen, für welchen Schritt es steht, und eine andere Art aussuchen lassen */
+function subPlant(taskId, id) {
+  const t = getState().tasks[taskId], s = subsOf(t).find((x) => x.id === id);
+  if (!s?.done) return;
+  plantSheet({
+    title: s.title, grass: true, cur: grassOf(s).id, key: `sub|${taskId}|${id}`, line: `Schritt von „${esc(t.title)}“, erledigt am ${fmtDateLong(today(s.doneAt))}`,
+    save: (flower) => setSubFlower(taskId, id, flower), undo: () => toggleSub(taskId, id, false),
+  });
+}
+
+/** Schritte einer Aufgabe zum Abhaken */
+export const subList = (t) => `<ul class="subs">${subsOf(t).map((s) => `
+    <li><button type="button" class="sub ${s.done ? 'on' : ''}" data-act="sub" data-id="${t.id}|${s.id}" role="checkbox" aria-checked="${!!s.done}">
+      <i class="chk ${s.done ? 'on' : ''}">${icon('check', 13)}</i><span>${esc(s.title)}</span></button></li>`).join('')}</ul>`;
+
+/** Schritt angetippt: Sein Gras wächst sofort. War es der letzte, ist die ganze Aufgabe geschafft. Gibt zurück, ob das so ist. */
+export function onSub(key) {
+  const [taskId, id] = key.split('|'), s = subsOf(get('tasks', taskId)).find((x) => x.id === id);
+  if (!s) return false;
+  const all = toggleSub(taskId, id, !s.done);
+  if (all) { toggleTask(taskId, true); taskPlant(taskId, { all }); return true; }
+  if (!s.done) { toast(`${grassOf({ ...s, flower: null }).name} gepflanzt`); requestAnimationFrame(() => requestAnimationFrame(() => grow(`sub|${key}`))); }
+  return false;
 }
 
 /** Termin geschafft: Blume aussuchen */
@@ -478,7 +506,7 @@ export function blockSheet(plan, id, { edit = false } = {}) {
   const r = b.kind === 'routine' ? get('routines', b.refId) : null;
   const showerDur = existing ? existing.end - existing.start : (r?.shower?.dur || DEFAULT_SHOWER.dur);
   const body = `
-    <div class="row gap wrap tick-row">${tickBtn(b)}${timeable(b, isDone(b)) ? `<button type="button" class="btn soft" data-act="timer">${icon('timer', 17)} ${timerFor(b) ? `Timer öffnen (${timerFor(b)})` : 'Timer starten'}</button>` : ''}</div>
+    <div class="row gap wrap tick-row">${tickBtn(b)}${timeable(b, isDone(b)) ? `<button type="button" class="btn soft" data-act="timer">${icon('timer', 17)} ${timerFor(b) ? `Timer öffnen (${timerFor(b)})` : 'Timer starten'}</button>` : ''}</div>${b.kind === 'task' && subsOf(get('tasks', b.refId)).length ? subList(get('tasks', b.refId)) : ''}
     <form data-act="saveBlock" class="stack">
       <label class="field"><span>Tag</span>
         <select name="date">${days.map((d) => `<option value="${d}" ${d === b.date ? 'selected' : ''}>${fmtDateShort(d)}</option>`).join('')}</select>
@@ -521,6 +549,7 @@ export function blockSheet(plan, id, { edit = false } = {}) {
       click: {
         del: (_, __, { close }) => { const undo = removeBlock(plan.weekStart, b.id); close(); toast('Aus dem Plan entfernt', { label: 'Rückgängig', run: undo }); },
         tick: (_, __, { close }) => { close(); tick(plan, b); },
+        sub: (el, _, { close }) => { if (onSub(el.dataset.id)) close(); else el.closest('.subs').outerHTML = subList(get('tasks', b.refId)); },
         timer: (_, __, { close }) => { close(); startTimer(b); },
       },
     },
