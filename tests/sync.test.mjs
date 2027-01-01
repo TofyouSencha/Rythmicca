@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 const mem = {}, real = setTimeout, FAST = 50;
 globalThis.setTimeout = (f, ms = 0, ...a) => real(f, ms / FAST, ...a);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Auf ein Ergebnis warten statt auf eine feste Zeit, damit ein beschäftigter Computer nichts verfälscht (höchstens 2 Sekunden)
+const until = async (f) => { for (let i = 0; i < 200 && !f(); i++) await wait(10 * FAST); };
 AbortSignal.timeout = (ms) => { const c = new AbortController(); setTimeout(() => c.abort(new DOMException('zu langsam', 'TimeoutError')), ms); return c.signal; };
 globalThis.localStorage = { getItem: (k) => mem[k] ?? null, setItem: (k, v) => { mem[k] = String(v); }, removeItem: (k) => { delete mem[k]; } };
 globalThis.window = globalThis; globalThis.dispatchEvent ||= () => {};
@@ -42,15 +44,15 @@ const DAY = '2026-12-20', write = (note) => S.put('days', DAY, { note }), online
 // Normal: Änderung kommt nach kurzer Zeit an, danach steht nichts mehr aus
 login();
 write('eins'); assert.equal(G.syncPending(), true);
-await wait(4000); assert.equal(online(), 'eins'); assert.equal(G.syncPending(), false);
+await until(() => online() === 'eins' && !G.syncPending()); assert.equal(online(), 'eins'); assert.equal(G.syncPending(), false);
 
 // Während des Hochladens weitergeschrieben: folgt von selbst
 slow = 5000; write('zwei'); await wait(3500); write('drei');
 await wait(6000); assert.equal(G.syncPending(), true, 'der Rest steht noch aus');
-await wait(14000); slow = 0; assert.equal(online(), 'drei'); assert.equal(G.syncPending(), false);
+await until(() => online() === 'drei' && !G.syncPending()); slow = 0; assert.equal(online(), 'drei'); assert.equal(G.syncPending(), false);
 
 // Kein Netz: bleibt vorgemerkt, damit der Minutentakt es erneut versucht
-net = 'weg'; write('vier'); await wait(4000);
+net = 'weg'; write('vier'); await until(() => G.getStatus().state === 'error');
 assert.equal(G.getStatus().state, 'error'); assert.match(G.getStatus().message, /^Keine Verbindung/); assert.equal(G.syncPending(), true);
 net = 'ok'; assert.equal(await G.syncNow(), true); assert.equal(online(), 'vier'); assert.equal(G.syncPending(), false);
 
@@ -65,7 +67,7 @@ delete drive.A.dateiA; assert.equal(await G.syncNow(), true); assert.equal(onlin
 // Anderes Konto ohne Neuladen: eigene Datei, und die des ersten Kontos bleibt, wie sie war
 G.disconnect(); assert.equal(G.syncPending(), false);
 acct = 'B'; login(); assert.equal(await G.syncNow(), true, G.getStatus().message); assert.equal(online(), 'fünf');
-write('sechs'); await wait(4000); assert.equal(online(), 'sechs'); assert.equal(drive.A.dateiA.days[DAY].note, 'fünf');
+write('sechs'); await until(() => online() === 'sechs'); assert.equal(online(), 'sechs'); assert.equal(drive.A.dateiA.days[DAY].note, 'fünf');
 
 // Wechsel mitten im Abgleich: Der Stand des anderen Kontos wird nicht ungesehen überschrieben
 drive.A.dateiA.days['2026-12-01'] = { date: '2026-12-01', note: 'nur in A', _u: 1 };

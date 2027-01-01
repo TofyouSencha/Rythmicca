@@ -178,7 +178,7 @@ Daten überall gleich.
   einer Blume einen Glücksklee, einen Fliegenpilz oder eine Heidelbeere aus. Für die Woche und die Stärke zählt sie
   genauso wie die volle Einheit. Ändern kannst du das später, indem du die Pflanze antippst.
 - **Aufgaben aufteilen:** Beim Anlegen oder Bearbeiten einer Aufgabe auf **In kleine Schritte aufteilen** tippen und je
-  Zeile einen Schritt schreiben. In der Liste steht dann zum Beispiel **1/4**: Antippen klappt die Schritte zum Abhaken auf.
+  Zeile einen Schritt schreiben. Die Schritte stehen gleich zum Abhaken unter der Aufgabe. Ein Tipp auf die Zahl, zum Beispiel **1/4**, klappt sie zu und wieder auf.
   Für jeden Schritt wächst sofort ein Gras, ohne Nachfrage. Mit dem letzten ist die ganze Aufgabe geschafft.
 - **Bäume:** Für eine **große** Aufgabe, also eine wichtige oder eine mit mindestens zwei Schritten, pflanzt du einen Baum: Eiche, Birke oder Fichte. Noch einen gibt es, wenn
   in einer Woche jede geplante Gewohnheit abgehakt ist. Er steht in der Wochenwiese.

@@ -7,14 +7,16 @@ import { arrangeSheet, arrangeBtn, flowHtml } from './arrange.js';
 import { dateInput } from '../datefield.js';
 
 let showDone = false;
-const unfolded = new Set(); // Aufgaben, deren Schritte gerade zu sehen sind
+// Schritte offener Aufgaben stehen gleich da, die von erledigten sind zugeklappt. Hier steht, was davon abweicht.
+const flipped = new Set();
+const foldKey = (t) => `${t.id}|${!!t.done}`;
 
 const dayName = (d) => (d === today() ? 'heute' : fmtDateShort(d));
 
 function row(t) {
   const sch = !t.done ? taskSchedule(t.id) : null;
   const overdue = t.due && !t.done && t.due < today();
-  const subs = subsOf(t), open = subs.length && unfolded.has(t.id);
+  const subs = subsOf(t), open = subs.length && flipped.has(foldKey(t)) === !!t.done;
   return `
     <div class="task ${t.done ? 'done' : ''}" data-act="edit" data-id="${t.id}" role="button" tabindex="0">
       <button class="chk ${t.done ? 'on' : ''}" data-act="toggle" data-id="${t.id}" aria-label="Erledigt">${icon('check', 16)}</button>
@@ -214,7 +216,8 @@ export const handlers = {
     },
     subs: (el, e) => {
       e.stopPropagation();
-      if (!unfolded.delete(el.dataset.id)) unfolded.add(el.dataset.id);
+      const key = foldKey(get('tasks', el.dataset.id));
+      if (!flipped.delete(key)) flipped.add(key);
     },
     sub: (el) => { onSub(el.dataset.id); },
     star: (el, e) => {
